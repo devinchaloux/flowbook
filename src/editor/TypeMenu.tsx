@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { NodeType } from '../format';
 import { useUi } from '../store/uiStore';
 import { setTypeOfSelection } from './commands';
-import { nodeTypeInfo } from './theme';
+import { nodeTypeInfo } from '../shared/theme';
 
 /** "/" menu: type to filter, arrows to move, Enter to change the selected steps' type. */
 export function TypeMenu() {

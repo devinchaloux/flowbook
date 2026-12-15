@@ -7,6 +7,7 @@ import {
   type FlowbookFile,
 } from '../format';
 import { isDirty, useEditor, whenLayoutSettled, type OpenDoc } from '../store/editorStore';
+import { readDefaultBrand } from '../editor/brandDefault';
 import { useUi } from '../store/uiStore';
 import {
   FileChangedError,
@@ -99,6 +100,8 @@ function load(opened: OpenedFile, startedAt: number) {
 export function newWorkbook() {
   if (!confirmDiscard()) return;
   const file = createWorkbook();
+  const brand = readDefaultBrand();
+  if (brand) file.workbook.theme = brand;
   editor().openDoc({
     file,
     fileName: suggestedFileName(file.workbook.title),

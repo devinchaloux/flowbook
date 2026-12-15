@@ -10,7 +10,7 @@ import {
 import { findNode } from '../model/graph';
 import { useActiveSheet, useEditor } from '../store/editorStore';
 import { tidyUp } from './commands';
-import { defaultColor, nodeTypeInfo, paletteColors, paletteNames } from './theme';
+import { defaultColor, nodeTypeInfo, paletteColors, paletteNames } from '../shared/theme';
 
 /** Right-hand panel: details of the selected step or connector, or of the sheet. */
 export function DetailsPanel() {
@@ -402,6 +402,31 @@ function SheetDetails({ sheet }: { sheet: SheetData }) {
         {sheet.layoutMode === 'tidy'
           ? 'Steps arrange themselves as you build. Switch to Freeform to drag them.'
           : 'Drag steps anywhere. Tidy up arranges them once.'}
+      </p>
+      <h3>Client view</h3>
+      <label>
+        Start with branches
+        <select
+          value={sheet.collapseBelowLevel ?? ''}
+          onChange={(e) =>
+            edit('collapse', (s) => {
+              const level = Number(e.target.value);
+              if (level) s.collapseBelowLevel = level;
+              else delete s.collapseBelowLevel;
+            })
+          }
+        >
+          <option value="">All open</option>
+          {[1, 2, 3, 4, 5].map((level) => (
+            <option key={level} value={level}>
+              Closed after level {level}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="hint">
+        Clients start with an overview and open branches themselves. To close a single step’s
+        branch, select it and tick “Start collapsed for clients”.
       </p>
       <h3>Header shown to readers</h3>
       <label>

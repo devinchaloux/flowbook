@@ -15,7 +15,7 @@ export function TopBar({ onNeedFileInput }: { onNeedFileInput: () => void }) {
 
   return (
     <header className="topbar">
-      <div className="brand">Flowbook</div>
+      <div className="app-name">Flowbook</div>
       <div className="actions">
         <button onClick={newWorkbook} disabled={busy}>
           New
@@ -43,6 +43,13 @@ export function TopBar({ onNeedFileInput }: { onNeedFileInput: () => void }) {
       <div className="spacer" />
       {doc && (
         <>
+          <button
+            className="primary"
+            onClick={() => useUi.getState().set({ shareOpen: true })}
+            title="Share a read-only copy with a client"
+          >
+            Share…
+          </button>
           <div className="actions">
             <button
               onClick={() => useEditor.getState().undo()}
@@ -101,7 +108,7 @@ function SaveStatus() {
       ? `Saved ${doc.savedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
       : 'No changes';
   return (
-    <div className={`status save-${saveState}`} aria-live="polite" title={doc.fileName}>
+    <div className={`save-status save-${saveState}`} aria-live="polite" title={doc.fileName}>
       {text}
     </div>
   );

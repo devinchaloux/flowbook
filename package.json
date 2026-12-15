@@ -4,7 +4,7 @@
   "description": "Lightweight workbook-style flowchart and decision-tree builder for RevOps",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build && node scripts/third-party-notices.mjs",
+    "build": "tsc -b && vite build && vite build --config vite.viewer.config.ts && node scripts/third-party-notices.mjs",
     "preview": "vite preview",
     "lint": "eslint .",
     "typecheck": "tsc -b",

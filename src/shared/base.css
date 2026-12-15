@@ -1,0 +1,369 @@
+/* Shared by the editor and the client viewer. */
+
+:root {
+  --ink: #1d2330;
+  --muted: #667085;
+  --line: #d9dee7;
+  --bg: #f6f7f9;
+  --panel: #ffffff;
+  --accent: #2f5bd3;
+  --accent-soft: #e8eefc;
+  --warn-bg: #fff6e0;
+  --warn-line: #f0c36d;
+  --error-bg: #fdecec;
+  --error-line: #e59a9a;
+  --radius: 8px;
+
+  /* Node palette: fill, border, text. Files store the key, never the color. */
+  --neutral-fill: #f2f4f7;
+  --neutral-line: #98a2b3;
+  --blue-fill: #eaf1ff;
+  --blue-line: #5b8def;
+  --green-fill: #e7f6ec;
+  --green-line: #3fa66a;
+  --yellow-fill: #fff7d6;
+  --yellow-line: #d4a72c;
+  --orange-fill: #fff0e3;
+  --orange-line: #e57c2d;
+  --red-fill: #fdecec;
+  --red-line: #d9534f;
+  --purple-fill: #f2ecfd;
+  --purple-line: #8a63d2;
+  --teal-fill: #e3f6f5;
+  --teal-line: #2a9d99;
+
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+button,
+.button {
+  font: inherit;
+  padding: 5px 11px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--ink);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+button:hover:not(:disabled),
+.button:hover {
+  border-color: var(--accent);
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+button.danger {
+  color: #b42318;
+}
+button.link {
+  border: none;
+  background: none;
+  color: var(--accent);
+  padding: 0 4px;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+input,
+select,
+textarea {
+  font: inherit;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--ink);
+  width: 100%;
+}
+textarea {
+  resize: vertical;
+}
+input[type='checkbox'],
+input[type='radio'] {
+  width: auto;
+}
+input[aria-invalid='true'] {
+  border-color: var(--error-line);
+}
+kbd {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  padding: 0 5px;
+}
+
+.sheet-header {
+  padding: 10px 16px 8px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.sheet-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.sheet-header h1 {
+  font-size: 17px;
+  margin: 0;
+}
+.sheet-header .meta {
+  color: var(--muted);
+  font-size: 13px;
+}
+.sheet-header .summary {
+  margin: 4px 0 0;
+  color: var(--muted);
+  max-width: 900px;
+}
+.status-live,
+.status-draft,
+.status-proposed,
+.status-deprecated {
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 10px;
+  padding: 1px 8px;
+  min-width: 0;
+}
+.status-live {
+  background: var(--green-fill);
+  color: #1e7a46;
+}
+.status-draft {
+  background: var(--neutral-fill);
+  color: var(--muted);
+}
+.status-proposed {
+  background: var(--blue-fill);
+  color: var(--accent);
+}
+.status-deprecated {
+  background: var(--red-fill);
+  color: #b42318;
+}
+
+/* Nodes */
+.shape {
+  position: relative;
+  min-width: 140px;
+  max-width: 240px;
+  min-height: 44px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border: 1.5px solid var(--line-color);
+  background: var(--fill-color);
+  border-radius: 8px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.shape.selected {
+  box-shadow:
+    0 0 0 2px var(--panel),
+    0 0 0 4px var(--accent);
+}
+.shape-label {
+  white-space: pre-wrap;
+}
+.shape .placeholder {
+  color: var(--muted);
+  font-style: italic;
+}
+.shape-pill {
+  border-radius: 999px;
+  padding: 10px 20px;
+}
+.shape-note {
+  border-style: dashed;
+  border-radius: 2px;
+  text-align: left;
+  align-items: flex-start;
+}
+.shape-container {
+  border-style: dashed;
+  background: transparent;
+  min-width: 220px;
+  min-height: 120px;
+  justify-content: flex-start;
+}
+.shape-diamond {
+  border: none;
+  background: transparent;
+  min-width: 170px;
+  min-height: 80px;
+  padding: 18px 36px;
+}
+.diamond-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  overflow: visible;
+}
+.diamond-bg polygon {
+  fill: var(--fill-color);
+  stroke: var(--line-color);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+.shape-diamond.selected {
+  box-shadow: none;
+}
+.shape-diamond.selected .diamond-bg polygon {
+  stroke: var(--accent);
+  stroke-width: 3px;
+}
+.shape-tag {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--line-color);
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+.shape-meta {
+  display: flex;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.shape .react-flow__handle {
+  width: 8px;
+  height: 8px;
+  background: var(--panel);
+  border: 1.5px solid var(--accent);
+  opacity: 0;
+}
+.shape:hover .react-flow__handle,
+.shape.selected .react-flow__handle {
+  opacity: 1;
+}
+.label-editor {
+  border: none;
+  background: transparent;
+  text-align: center;
+  padding: 0;
+  resize: none;
+  overflow: hidden;
+  outline: none;
+  min-width: 110px;
+  line-height: 1.3;
+}
+.label-editor.edge {
+  min-width: 60px;
+  font-size: 12px;
+}
+
+.color-neutral {
+  --fill-color: var(--neutral-fill);
+  --line-color: var(--neutral-line);
+}
+.color-blue {
+  --fill-color: var(--blue-fill);
+  --line-color: var(--blue-line);
+}
+.color-green {
+  --fill-color: var(--green-fill);
+  --line-color: var(--green-line);
+}
+.color-yellow {
+  --fill-color: var(--yellow-fill);
+  --line-color: var(--yellow-line);
+}
+.color-orange {
+  --fill-color: var(--orange-fill);
+  --line-color: var(--orange-line);
+}
+.color-red {
+  --fill-color: var(--red-fill);
+  --line-color: var(--red-line);
+}
+.color-purple {
+  --fill-color: var(--purple-fill);
+  --line-color: var(--purple-line);
+}
+.color-teal {
+  --fill-color: var(--teal-fill);
+  --line-color: var(--teal-line);
+}
+
+/* React Flow's own buttons keep their look */
+.react-flow__controls-button {
+  padding: 4px;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  display: flex;
+  justify-content: center;
+}
+.react-flow__controls-button svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* Connectors */
+.react-flow__edge-path.edge-path {
+  stroke: #7a8599;
+  stroke-width: 1.5px;
+}
+.react-flow__edge-path.edge-path.selected {
+  stroke: var(--accent);
+  stroke-width: 2.5px;
+}
+/* Edges joined to a selected step are lifted to z-index 1000; keep their labels above them. */
+.react-flow__edgelabel-renderer {
+  z-index: 1001;
+}
+
+.edge-label {
+  position: absolute;
+  pointer-events: all;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 1px 8px;
+  font-size: 12px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.edge-label.selected {
+  border-color: var(--accent);
+}

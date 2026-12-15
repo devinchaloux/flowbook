@@ -46,6 +46,26 @@ export const LayoutDirection = z.enum(['down', 'right']);
 const Id = z.string().min(1).max(64);
 const IsoDate = z.iso.datetime({ offset: true });
 
+export const BrandFont = z.enum(['system', 'humanist', 'geometric', 'serif']);
+export const HeaderStyle = z.enum(['light', 'brand']);
+
+/**
+ * The look of client deliverables: whoever uses Flowbook sets their own name, logo, color
+ * and font. Nothing organization-specific is built into the code.
+ */
+export const BrandTheme = z.object({
+  name: z.string().max(100).default(''),
+  logo: z.string().startsWith('data:image/').max(1_000_000).optional(),
+  /** Main color for headers, highlights and selected tabs, as #rrggbb. */
+  primary: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .default('#2f5bd3'),
+  /** Plain white header, or a header in the main color. */
+  header: HeaderStyle.default('light'),
+  font: BrandFont.default('system'),
+});
+
 export const Point = z.object({ x: z.number(), y: z.number() });
 
 export const NodeStyle = z.object({
@@ -95,7 +115,8 @@ export const SheetMetadata = z.object({
   status: SheetStatus.optional(),
   owner: z.string().max(200).optional(),
   lastReviewed: z.iso.date().optional(),
-  sourceUrl: z.url().optional(),
+  // Web links only: a javascript: link from a crafted file or view-only link would run code.
+  sourceUrl: z.url({ protocol: /^https?$/ }).optional(),
   summary: z.string().max(5000).optional(),
 });
 
@@ -107,6 +128,8 @@ export const Sheet = z.object({
   layoutMode: LayoutMode.default('tidy'),
   layoutDirection: LayoutDirection.default('down'),
   viewport: z.object({ x: z.number(), y: z.number(), zoom: z.number().positive() }).optional(),
+  /** In the viewer, steps at this level (1 = the first steps) start with their branches closed. */
+  collapseBelowLevel: z.number().int().min(1).max(20).optional(),
   nodes: z.array(FlowNode).default([]),
   edges: z.array(FlowEdge).default([]),
 });
@@ -118,6 +141,7 @@ export const Workbook = z.object({
   /** Client logo as a data: URI, embedded so the file stays self-contained. */
   clientLogo: z.string().startsWith('data:image/').max(1_000_000).optional(),
   description: z.string().max(5000).default(''),
+  theme: BrandTheme.optional(),
   createdAt: IsoDate,
   updatedAt: IsoDate,
 });
@@ -128,6 +152,8 @@ export const FlowbookFileV1 = z
     version: z.literal(1),
     workbook: Workbook,
     sheets: z.array(Sheet).min(1),
+    /** Set on client deliverables (HTML exports and links): when the snapshot was taken. */
+    exportedAt: IsoDate.optional(),
   })
   .superRefine((file, ctx) => {
     const sheetIds = new Set<string>();
@@ -204,3 +230,6 @@ export type SheetStatus = z.infer<typeof SheetStatus>;
 export type PaletteColor = z.infer<typeof PaletteColor>;
 export type LayoutMode = z.infer<typeof LayoutMode>;
 export type LayoutDirection = z.infer<typeof LayoutDirection>;
+export type BrandThemeData = z.infer<typeof BrandTheme>;
+export type BrandFont = z.infer<typeof BrandFont>;
+export type HeaderStyle = z.infer<typeof HeaderStyle>;

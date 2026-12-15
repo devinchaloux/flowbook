@@ -76,12 +76,13 @@ export async function openSample(
   files: Files,
   name = 'Example.flowbook',
   text = sample,
+  firstTab = 'Inbound lead routing',
 ) {
   await page.goto('./');
   await files.write(name, text);
   await files.pick(name);
   await page.getByRole('button', { name: 'Open a file…' }).click();
-  await expect(page.getByRole('tab', { name: 'Inbound lead routing' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: firstTab })).toBeVisible();
 }
 
 export async function newWorkbook(page: Page) {
@@ -98,4 +99,106 @@ export async function typeLabel(
 ) {
   await page.keyboard.type(text);
   if (finish) await page.keyboard.press(finish);
+}
+
+/**
+ * A made-up routing workbook for viewer tests: a region decision with three branches, where
+ * two branches merge back into one step. Branches start closed at level 3.
+ *
+ *   Lead comes in > Which region? > North America / EMEA / APAC
+ *   North America > Check company size > Enterprise AE / SMB rep
+ *   EMEA > Check language > German team / English team
+ *   SMB rep, German team, English team > Notify the owner
+ */
+export function routingWorkbook(): string {
+  const spec: [string, string, string, string | null, string?][] = [
+    ['start', 'Lead comes in', 'terminal', null],
+    ['region', 'Which region?', 'decision', 'start'],
+    ['na', 'North America queue', 'process', 'region', 'NA'],
+    ['emea', 'EMEA queue', 'process', 'region', 'EMEA'],
+    ['apac', 'APAC queue', 'process', 'region', 'APAC'],
+    ['size', 'Check company size', 'decision', 'na'],
+    ['ent', 'Enterprise AE', 'process', 'size', '500+'],
+    ['smb', 'SMB rep', 'process', 'size', 'Under 500'],
+    ['lang', 'Check language', 'decision', 'emea'],
+    ['de', 'German team', 'process', 'lang', 'German'],
+    ['en', 'English team', 'process', 'lang', 'Other'],
+    ['partner', 'Partner hand-off', 'process', 'apac'],
+    ['notify', 'Notify the owner', 'process', 'smb'],
+  ];
+  const depth: Record<string, number> = {};
+  const perRow: Record<number, number> = {};
+  const nodes = spec.map(([id, label, type, parent]) => {
+    depth[id] = parent ? depth[parent]! + 1 : 0;
+    const col = (perRow[depth[id]!] = (perRow[depth[id]!] ?? 0) + 1) - 1;
+    return {
+      id,
+      type,
+      label,
+      details: id === 'ent' ? 'Owned by the enterprise team lead.' : '',
+      position: { x: col * 220, y: depth[id]! * 140 },
+    };
+  });
+  const edges = spec
+    .filter((s) => s[3])
+    .map(([id, , , parent, label]) => ({
+      id: `e-${id}`,
+      source: parent!,
+      target: id,
+      ...(label ? { label } : {}),
+    }))
+    .concat(
+      ['de', 'en'].map((from) => ({ id: `e-${from}-notify`, source: from, target: 'notify' })),
+    );
+  const at = '2026-12-01T12:00:00.000Z';
+  return JSON.stringify({
+    format: 'flowbook',
+    version: 1,
+    workbook: {
+      id: 'wb-routing',
+      title: 'Northwind routing',
+      client: 'Northwind Traders',
+      description: '',
+      createdAt: at,
+      updatedAt: at,
+      theme: { name: 'Studio North', primary: '#7c3aed', header: 'brand', font: 'system' },
+    },
+    sheets: [
+      {
+        id: 'routing',
+        title: 'Lead routing',
+        kind: 'decisionTree',
+        metadata: { status: 'live' },
+        layoutMode: 'tidy',
+        layoutDirection: 'down',
+        collapseBelowLevel: 3,
+        nodes,
+        edges,
+      },
+    ],
+  });
+}
+
+/** Open the Share dialog and read the view-only link it shows. */
+export async function shareLink(
+  page: Page,
+  scope: 'Whole workbook' | 'This sheet only' = 'Whole workbook',
+) {
+  await page.getByRole('button', { name: 'Share…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Share with a client' });
+  await dialog.getByRole('radio', { name: new RegExp(scope) }).check();
+  const box = dialog.getByRole('textbox', { name: 'View-only link' });
+  await expect(box).toHaveValue(/\/flowbook\/view\/#d=/);
+  // The link updates shortly after a change; wait until it settles.
+  let value = '';
+  await expect
+    .poll(async () => {
+      const next = await box.inputValue();
+      const same = next === value;
+      value = next;
+      return same;
+    })
+    .toBe(true);
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  return value;
 }
