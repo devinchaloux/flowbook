@@ -1,6 +1,7 @@
 import { produce, type Draft } from 'immer';
 import { create } from 'zustand';
 import type { FlowbookFile, SheetData } from '../format';
+import { containersFirst, growContainers, isContainer } from '../model/containers';
 import type { Size } from '../model/graph';
 
 /**
@@ -55,6 +56,8 @@ export interface EditOptions {
   layout?: boolean;
   /** Node to keep still during that layout, usually the one being worked on. */
   anchor?: string;
+  /** Leave containers' saved boxes alone (while dragging, so a step can be dragged out). */
+  grow?: false;
 }
 
 interface EditorState {
@@ -72,8 +75,12 @@ interface EditorState {
   layoutRunning: boolean;
   /** Node to keep still during the next layout. */
   layoutAnchor: string | null;
+  /** Fit the whole sheet in view once the next layout lands (new sheets from templates). */
+  fitPending: boolean;
   saveState: SaveState;
   log: LogEntry[];
+  /** Where "Back" returns to after following a link to another sheet. */
+  sheetBack: { sheetId: string; nodeId: string } | null;
 
   openDoc(doc: OpenDoc): void;
   closeDoc(): void;
@@ -85,11 +92,12 @@ interface EditorState {
   ): void;
   undo(): void;
   redo(): void;
-  setActiveSheet(id: string): void;
+  setActiveSheet(id: string, back?: { sheetId: string; nodeId: string } | null): void;
   select(selection: Partial<Selection>): void;
   setEditing(editing: Editing | null): void;
   setSizes(sizes: Record<string, Size>): void;
-  requestLayout(anchor?: string | null): void;
+  requestLayout(anchor?: string | null, options?: { fit?: boolean }): void;
+  fitDone(): void;
   layoutDone(): void;
   setLayoutRunning(running: boolean): void;
   setSaveState(state: SaveState): void;
@@ -126,8 +134,10 @@ export const useEditor = create<EditorState>()((set, get) => ({
   layoutPending: false,
   layoutRunning: false,
   layoutAnchor: null,
+  fitPending: false,
   saveState: 'idle',
   log: [],
+  sheetBack: null,
 
   openDoc(doc) {
     set({
@@ -141,6 +151,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
       sizes: {},
       layoutPending: false,
       saveState: 'idle',
+      sheetBack: null,
     });
   },
 
@@ -164,8 +175,15 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const { doc, past, lastMerge, activeSheetId } = get();
     if (!doc) return;
     const before = doc.file;
+    const sizes = get().sizes;
     const after = produce(before, (draft) => {
       recipe(draft);
+      // Keep containers drawn behind their steps, and their saved boxes around them.
+      const sheet = draft.sheets.find((x) => x.id === activeSheetId) ?? draft.sheets[0];
+      if (sheet && sheet.nodes.some(isContainer)) {
+        containersFirst(sheet);
+        if (options.grow !== false) growContainers(sheet, sizes);
+      }
     });
     if (after === before) return;
     const stamped = produce(after, (draft) => {
@@ -228,10 +246,11 @@ export const useEditor = create<EditorState>()((set, get) => ({
     });
   },
 
-  setActiveSheet(id) {
+  setActiveSheet(id, back = null) {
     if (get().activeSheetId === id) return;
     set({
       activeSheetId: id,
+      sheetBack: back,
       selection: { nodes: [], edges: [] },
       editing: null,
       sizes: {},
@@ -273,8 +292,16 @@ export const useEditor = create<EditorState>()((set, get) => ({
     set({ sizes: next, ...(grew && tidy ? { layoutPending: true } : {}) });
   },
 
-  requestLayout(anchor = null) {
-    set({ layoutPending: true, layoutAnchor: anchor });
+  requestLayout(anchor = null, options = {}) {
+    set({
+      layoutPending: true,
+      layoutAnchor: anchor,
+      ...(options.fit ? { fitPending: true } : {}),
+    });
+  },
+
+  fitDone() {
+    set({ fitPending: false });
   },
 
   layoutDone() {

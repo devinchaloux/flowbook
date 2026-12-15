@@ -17,6 +17,9 @@ interface UiState {
   shortcutsOpen: boolean;
   settingsOpen: boolean;
   shareOpen: boolean;
+  outlineOpen: boolean;
+  /** Choosing a template: for a new workbook, or for a new sheet in this one. */
+  templatesOpen: false | 'workbook' | 'sheet';
   busy: boolean;
   error: string | null;
   conflict: FileChangedError | null;
@@ -30,6 +33,8 @@ export const useUi = create<UiState>()((set) => ({
   shortcutsOpen: false,
   settingsOpen: false,
   shareOpen: false,
+  outlineOpen: false,
+  templatesOpen: false,
   busy: false,
   error: null,
   conflict: null,

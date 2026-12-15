@@ -139,6 +139,18 @@ kbd {
   font-size: 17px;
   margin: 0;
 }
+.sheet-header .back-link {
+  font: inherit;
+  font-size: 13px;
+  color: var(--accent);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+.sheet-header .back-link:hover {
+  text-decoration: underline;
+}
 .sheet-header .meta {
   color: var(--muted);
   font-size: 13px;
@@ -251,6 +263,10 @@ kbd {
   stroke-width: 3px;
 }
 .shape-tag {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -258,12 +274,40 @@ kbd {
   font-weight: 700;
   margin-bottom: 2px;
 }
+.shape-tag .icon {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+.shape-tag .subline {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shape.text-large .shape-label,
+.shape.text-large .label-editor {
+  font-size: 17px;
+  font-weight: 600;
+}
 .shape-meta {
   display: flex;
   gap: 8px;
   font-size: 11px;
   color: var(--muted);
   margin-top: 4px;
+}
+.shape-meta .sheet-link {
+  font: inherit;
+  color: var(--accent);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .shape .react-flow__handle {
   width: 8px;
@@ -366,4 +410,99 @@ kbd {
 }
 .edge-label.selected {
   border-color: var(--accent);
+}
+
+/* Legend */
+.legend {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  max-width: 240px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+}
+.legend-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.legend-swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  border: 1.5px solid var(--line-color);
+  background: var(--fill-color);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Containers: groups and swimlanes. The box lets clicks through to the steps and canvas
+   inside it; only its title bar picks it up. */
+.react-flow__node-container {
+  pointer-events: none !important;
+}
+.container {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border: 1.5px dashed var(--line-color);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--fill-color) 35%, transparent);
+}
+.container-lane {
+  border-style: solid;
+  border-radius: 4px;
+}
+.container.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.container-header {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 8px 14px 4px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink);
+  cursor: grab;
+}
+.container-header .placeholder {
+  color: var(--muted);
+  font-weight: 400;
+  font-style: italic;
+}
+.container-rail .container-header {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40px;
+  max-width: none;
+  padding: 12px 0;
+  justify-content: center;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  background: var(--fill-color);
+  border-left: 1.5px solid var(--line-color);
+}
+.container .react-flow__handle {
+  opacity: 0;
+  pointer-events: none;
+}
+.container-summary {
+  border-style: dashed;
+  border-width: 2px;
+  padding-bottom: 18px;
 }

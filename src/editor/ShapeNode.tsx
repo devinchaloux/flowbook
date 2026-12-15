@@ -3,6 +3,7 @@ import { memo } from 'react';
 import type { FlowNodeData } from '../format';
 import { ShapeView } from '../shared/ShapeView';
 import { useEditor } from '../store/editorStore';
+import { openLinkedSheet } from './commands';
 import { LabelEditor } from './LabelEditor';
 
 export type ShapeNodeData = { node: FlowNodeData; linkTitle?: string };
@@ -15,6 +16,7 @@ export const ShapeNode = memo(function ShapeNode({ id, data, selected }: NodePro
     <ShapeView
       node={node}
       linkTitle={linkTitle}
+      onOpenLink={() => openLinkedSheet(id)}
       className={`${selected ? 'selected' : ''}${editing ? ' editing' : ''}`}
       label={
         editing ? (

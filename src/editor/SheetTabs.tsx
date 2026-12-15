@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { createSheet, newId, type SheetData } from '../format';
 import { useEditor } from '../store/editorStore';
+import { useUi } from '../store/uiStore';
 
 /** Excel-style sheet tabs: click to switch, double-click to rename, drag to reorder, ⋯ for more. */
 export function SheetTabs() {
@@ -145,8 +146,19 @@ export function SheetTabs() {
           </div>
         );
       })}
-      <button className="tab add" aria-label="Add sheet" onClick={addSheet}>
+      <button
+        className="tab add"
+        aria-label="Add sheet"
+        title="Add a blank sheet"
+        onClick={addSheet}
+      >
         +
+      </button>
+      <button
+        className="tab from-template"
+        onClick={() => useUi.getState().set({ templatesOpen: 'sheet' })}
+      >
+        From template…
       </button>
     </nav>
   );

@@ -26,6 +26,8 @@ export type Fragment = z.infer<typeof Fragment>;
 /** The selected nodes plus every connector between two of them. */
 export function copyFragment(sheet: SheetData, nodeIds: string[]): Fragment | null {
   const nodes = new Set(nodeIds);
+  // A copied container brings its steps.
+  for (const n of sheet.nodes) if (n.parentId && nodes.has(n.parentId)) nodes.add(n.id);
   if (nodes.size === 0) return null;
   return {
     kind: MARKER,

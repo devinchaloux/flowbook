@@ -1,4 +1,4 @@
-import type { NodeType, SheetData } from '../format';
+import { createSheet, type ContainerStyle, type NodeType, type SheetData } from '../format';
 import { alignNodes, distributeNodes, type AlignMode, type DistributeAxis } from '../model/align';
 import { copyFragment, parseFragment, pasteFragment, serializeFragment } from '../model/clipboard';
 import {
@@ -15,6 +15,8 @@ import {
   DEFAULT_SIZE,
 } from '../model/graph';
 import { nearestInDirection, type Direction } from '../model/navigation';
+import { addOutline, parseOutline } from '../model/outline';
+import { groupNodes, isContainer, setContainer, ungroup } from '../model/containers';
 import { getActiveSheet, nextEditSession, useEditor } from '../store/editorStore';
 
 /**
@@ -163,6 +165,10 @@ export function addChildOfSelection(type?: NodeType) {
   const sheet = getActiveSheet();
   if (!id || !sheet) return;
   const parent = findNode(sheet, id);
+  if (isContainer(parent)) {
+    addInsideContainer(id, type);
+    return;
+  }
   let created = '';
   const sizes = store().sizes;
   const branches = !type && isDecision(parent) && childrenOf(sheet, id).length === 0;
@@ -175,6 +181,69 @@ export function addChildOfSelection(type?: NodeType) {
     { layout: true, anchor: id },
   );
   startEditingNode(created, { isNew: true });
+}
+
+/** A new, unconnected step inside a container (Tab on a selected container). */
+function addInsideContainer(containerId: string, type?: NodeType) {
+  const sheet = getActiveSheet();
+  if (!sheet) return;
+  const sizes = store().sizes;
+  const node = makeNode(
+    type ?? (sheet.kind === 'hubspotWorkflow' ? 'hubspot.action' : 'process'),
+    '',
+    {
+      x: 0,
+      y: 0,
+    },
+  );
+  store().editSheet(
+    (s) => {
+      s.nodes.push(node);
+      setContainer(s, node.id, containerId, sizes, true);
+    },
+    { layout: true, anchor: containerId },
+  );
+  startEditingNode(node.id, { isNew: true });
+}
+
+// ---------------------------------------------------------------------------
+// Groups and swimlanes
+
+/** Ctrl/⌘+G: put the selected steps in a group (or a lane) and name it. */
+export function groupSelection(style: ContainerStyle = 'group') {
+  const ids = store().selection.nodes;
+  const sizes = store().sizes;
+  let created: string | null = null;
+  store().editSheet((s) => void (created = groupNodes(s, ids, sizes, style)), {
+    layout: true,
+    anchor: ids[0],
+  });
+  // Name it right away; Escape leaves it unnamed rather than undoing the group.
+  if (created) startEditingNode(created);
+}
+
+/** Ctrl/⌘+Shift+G: remove the selected containers, keeping their steps. */
+export function ungroupSelection() {
+  const sheet = getActiveSheet();
+  if (!sheet) return;
+  const ids = store().selection.nodes;
+  const containers = ids.filter((id) => isContainer(findNode(sheet, id)));
+  if (!containers.length) return;
+  const members = sheet.nodes.filter((n) => n.parentId && containers.includes(n.parentId));
+  store().editSheet((s) => ungroup(s, containers), { layout: true });
+  store().select({ nodes: members.map((n) => n.id), edges: [] });
+}
+
+/** Move a step into a container, or out with null. */
+export function moveToContainer(nodeId: string, containerId: string | null) {
+  const sheet = getActiveSheet();
+  if (!sheet) return;
+  const sizes = store().sizes;
+  const freeform = sheet.layoutMode === 'freeform';
+  store().editSheet((s) => setContainer(s, nodeId, containerId, sizes, freeform), {
+    layout: true,
+    anchor: nodeId,
+  });
 }
 
 /** Enter: add a node beside the selected one, under the same parent. */
@@ -243,6 +312,53 @@ export function selectAll() {
 }
 
 // ---------------------------------------------------------------------------
+// Links between sheets
+
+/** Open the sheet a step links to, remembering where to come back to. */
+export function openLinkedSheet(nodeId: string) {
+  const sheet = getActiveSheet();
+  const target = sheet && findNode(sheet, nodeId)?.linkToSheetId;
+  if (!sheet || !target) return;
+  store().setActiveSheet(target, { sheetId: sheet.id, nodeId });
+}
+
+/** Return to the step whose link was followed. */
+export function goBack() {
+  const back = store().sheetBack;
+  if (!back) return;
+  store().setActiveSheet(back.sheetId);
+  if (getActiveSheet()?.id === back.sheetId) store().select({ nodes: [back.nodeId], edges: [] });
+}
+
+/** Make a new sheet named after the step, link the step to it, and keep working here. */
+export function linkToNewSheet(nodeId: string) {
+  const sheet = getActiveSheet();
+  const node = sheet && findNode(sheet, nodeId);
+  if (!sheet || !node) return;
+  const kind = node.type.startsWith('hubspot.') ? 'hubspotWorkflow' : sheet.kind;
+  const created = createSheet(linkTitleFor(node.label), kind);
+  store().edit(
+    (file) => {
+      const index = file.sheets.findIndex((s) => s.id === sheet.id);
+      file.sheets.splice(index + 1, 0, created);
+      const n = file.sheets.find((s) => s.id === sheet.id)?.nodes.find((x) => x.id === nodeId);
+      if (n) n.linkToSheetId = created.id;
+    },
+    { layout: true, anchor: nodeId },
+  );
+}
+
+/** "Enroll in SMB nurture" -> "SMB nurture": drop the verb people use for a jump. */
+export function linkTitleFor(label: string): string {
+  const title = label
+    .trim()
+    .replace(/^(enroll in|enrolls in|go to|goes to|see|continue in|continues in)\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .slice(0, 200);
+  return title || 'New sheet';
+}
+
+// ---------------------------------------------------------------------------
 // Clipboard
 
 export function copySelectionText(): string | null {
@@ -250,6 +366,32 @@ export function copySelectionText(): string | null {
   if (!sheet) return null;
   const fragment = copyFragment(sheet, store().selection.nodes);
   return fragment ? serializeFragment(fragment) : null;
+}
+
+/**
+ * Add steps from an indented outline. With one step selected they hang from it; otherwise
+ * they start at `origin`. Returns how many steps were added.
+ */
+export function addOutlineText(text: string, origin: { x: number; y: number }): number {
+  const sheet = getActiveSheet();
+  if (!sheet) return 0;
+  const items = parseOutline(text, { hubspot: sheet.kind === 'hubspotWorkflow' });
+  const parentId = singleSelectedNode() ?? undefined;
+  const parent = parentId ? findNode(sheet, parentId) : undefined;
+  let ids: string[] = [];
+  store().editSheet(
+    (s) => {
+      ids = addOutline(s, items, {
+        origin: parent ? parent.position : origin,
+        ...(parent ? { parentId: parent.id } : {}),
+      });
+    },
+    { layout: true, anchor: parent?.id },
+  );
+  if (ids.length) store().select({ nodes: ids, edges: [] });
+  // On a sheet that was empty, show the whole new diagram.
+  if (sheet.nodes.length === 0) store().requestLayout(null, { fit: true });
+  return ids.length;
 }
 
 /** Paste copied Flowbook nodes. Returns false if the text isn't a Flowbook fragment. */

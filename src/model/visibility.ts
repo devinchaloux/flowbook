@@ -1,4 +1,5 @@
-import type { SheetData } from '../format';
+import type { FlowEdgeData, SheetData } from '../format';
+import { isContainer, membersByContainer } from './containers';
 
 /**
  * Expand and collapse for the viewer.
@@ -100,12 +101,18 @@ export function levelsOf(sheet: SheetData): Map<string, number> {
   return level;
 }
 
-/** What the author asked clients to see first: chosen steps, and every step at one level. */
+/**
+ * What the author asked clients to see first: chosen steps and containers, and every step at
+ * one level.
+ */
 export function defaultCollapsed(sheet: SheetData): Set<string> {
   const collapsed = new Set<string>();
   const levels = sheet.collapseBelowLevel ? levelsOf(sheet) : null;
+  for (const [id, members] of membersByContainer(sheet)) {
+    if (members.length && sheet.nodes.find((n) => n.id === id)?.defaultCollapsed) collapsed.add(id);
+  }
   for (const node of sheet.nodes) {
-    if (!hasChildren(sheet, node.id)) continue;
+    if (isContainer(node) || !hasChildren(sheet, node.id)) continue;
     // Only steps at that level close; opening one then shows its whole branch.
     const atLevel = levels !== null && levels.get(node.id) === sheet.collapseBelowLevel;
     if (node.defaultCollapsed || atLevel) collapsed.add(node.id);
@@ -113,9 +120,16 @@ export function defaultCollapsed(sheet: SheetData): Set<string> {
   return collapsed;
 }
 
-/** Every step that has something under it: "Collapse all" leaves only the starting steps. */
+/**
+ * "Collapse all": every step that has something under it, and every container with steps in
+ * it, leaving only the starting steps and closed containers.
+ */
 export function allCollapsible(sheet: SheetData): Set<string> {
-  return new Set(sheet.nodes.filter((n) => hasChildren(sheet, n.id)).map((n) => n.id));
+  const ids = new Set(
+    sheet.nodes.filter((n) => !isContainer(n) && hasChildren(sheet, n.id)).map((n) => n.id),
+  );
+  for (const [id, members] of membersByContainer(sheet)) if (members.length) ids.add(id);
+  return ids;
 }
 
 /**
@@ -182,4 +196,91 @@ export function searchSheet(sheet: SheetData, query: string): string[] {
     )
     .sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
     .map((n) => n.id);
+}
+
+// ---------------------------------------------------------------------------
+// Containers
+
+export interface ReaderView {
+  /** The sheet as drawn: closed containers stand in for their steps. */
+  sheet: SheetData;
+  visible: Set<string>;
+  /** For each visible collapsed step: how many steps it hides. */
+  hiddenBy: Map<string, number>;
+  /** Closed containers and how many steps each holds. */
+  closed: Map<string, number>;
+}
+
+/**
+ * What readers see, with containers and branches open or closed. A closed container becomes a
+ * single step: connectors to and from its steps attach to it instead, so the flow still reads
+ * through it. Closing a container hides only what's inside it; closing a step hides its branch.
+ */
+export function readerView(sheet: SheetData, collapsed: ReadonlySet<string>): ReaderView {
+  const members = membersByContainer(sheet);
+  const closed = new Map<string, number>();
+  const standIn = new Map<string, string>();
+  for (const [id, ids] of members) {
+    if (!collapsed.has(id) || ids.length === 0) continue;
+    closed.set(id, ids.length);
+    for (const m of ids) standIn.set(m, id);
+  }
+  const at = (id: string) => standIn.get(id) ?? id;
+
+  const seen = new Set<string>();
+  const edges: FlowEdgeData[] = [];
+  for (const e of sheet.edges) {
+    const source = at(e.source);
+    const target = at(e.target);
+    const key = `${source}>${target}`;
+    if (source === target || seen.has(key)) continue;
+    seen.add(key);
+    edges.push(source === e.source && target === e.target ? e : { ...e, source, target });
+  }
+  const view: SheetData = {
+    ...sheet,
+    nodes: sheet.nodes
+      .filter((n) => !standIn.has(n.id))
+      .map((n) => {
+        if (!closed.has(n.id)) return n;
+        // Drawn as a step, so its saved box size doesn't apply.
+        const { size: _size, ...rest } = n;
+        void _size;
+        return rest;
+      }),
+    edges,
+  };
+
+  // Branches close at steps; containers aren't branches.
+  const branches = new Set([...collapsed].filter((id) => !members.has(id)));
+  const { visible, hiddenBy } = computeVisibility(view, branches);
+  // An open container shows only while some step in it does.
+  for (const [id, ids] of members) {
+    if (ids.length && !closed.has(id) && !ids.some((m) => visible.has(m))) visible.delete(id);
+  }
+  return { sheet: view, visible, hiddenBy, closed };
+}
+
+/** Is a step on screen with these containers and branches closed? */
+export function isShown(sheet: SheetData, collapsed: ReadonlySet<string>, id: string): boolean {
+  return readerView(sheet, collapsed).visible.has(id);
+}
+
+/** Open whatever hides `target`: its container, then the branches on the way to it. */
+export function revealStep(
+  sheet: SheetData,
+  collapsed: ReadonlySet<string>,
+  target: string,
+): Set<string> {
+  const next = new Set(collapsed);
+  const parent = sheet.nodes.find((n) => n.id === target)?.parentId;
+  if (parent && next.has(parent)) next.delete(parent);
+  const view = readerView(sheet, next);
+  if (view.visible.has(target)) return next;
+  const branches = new Set(
+    [...next].filter((id) => !isContainer(sheet.nodes.find((n) => n.id === id))),
+  );
+  const opened = reveal(view.sheet, branches, target);
+  for (const id of branches) if (!opened.has(id)) next.delete(id);
+  return next;
 }

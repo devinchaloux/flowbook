@@ -9,6 +9,7 @@ import {
 } from '../files/fileActions';
 import { listDrafts, type RecoveryDraft } from '../files/recovery';
 import { useEditor } from '../store/editorStore';
+import { useUi } from '../store/uiStore';
 
 export function StartScreen({ onNeedFileInput }: { onNeedFileInput: () => void }) {
   const [recent, setRecent] = useState<RecentFile[]>([]);
@@ -34,6 +35,9 @@ export function StartScreen({ onNeedFileInput }: { onNeedFileInput: () => void }
       <div className="actions">
         <button className="primary" onClick={newWorkbook}>
           New workbook
+        </button>
+        <button onClick={() => useUi.getState().set({ templatesOpen: 'workbook' })}>
+          New from a template…
         </button>
         <button onClick={() => void openFile().then((ok) => ok || onNeedFileInput())}>
           Open a file…

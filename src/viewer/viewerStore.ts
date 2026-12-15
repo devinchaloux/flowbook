@@ -3,9 +3,9 @@ import { create } from 'zustand';
 import type { FlowbookFile, SheetData } from '../format';
 import {
   allCollapsible,
-  computeVisibility,
   defaultCollapsed,
-  reveal,
+  isShown,
+  revealStep,
   searchSheet,
 } from '../model/visibility';
 
@@ -22,9 +22,14 @@ interface ViewerState {
   match: number;
   /** Bumped to ask the canvas to center on the selected step. */
   focusTick: number;
+  /** Where "Back" returns to after following a link to another sheet. */
+  back: { sheetId: string; nodeId: string } | null;
 
   load(file: FlowbookFile): void;
   showSheet(id: string): void;
+  /** Follow a step's link to another sheet. */
+  followLink(nodeId: string): void;
+  goBack(): void;
   toggle(nodeId: string): void;
   expandAll(): void;
   collapseAll(): void;
@@ -54,8 +59,8 @@ export const useViewer = create<ViewerState>()((set, get) => {
   const showNode = (sheet: SheetData, id: string) => {
     const s = get();
     const collapsed = collapsedOf(s, sheet);
-    if (!computeVisibility(sheet, collapsed).visible.has(id)) {
-      setCollapsed(sheet, reveal(sheet, collapsed, id), id);
+    if (!isShown(sheet, collapsed, id)) {
+      setCollapsed(sheet, revealStep(sheet, collapsed, id), id);
     }
     set((x) => ({ selected: id, focusTick: x.focusTick + 1 }));
   };
@@ -69,13 +74,37 @@ export const useViewer = create<ViewerState>()((set, get) => {
     query: '',
     match: 0,
     focusTick: 0,
+    back: null,
 
     load(file) {
-      set({ file, sheetId: file.sheets[0]?.id ?? null, collapsed: {}, selected: null, query: '' });
+      set({
+        file,
+        sheetId: file.sheets[0]?.id ?? null,
+        collapsed: {},
+        selected: null,
+        query: '',
+        back: null,
+      });
     },
 
     showSheet(id) {
-      set({ sheetId: id, selected: null, query: '', match: 0, toggled: null });
+      set({ sheetId: id, selected: null, query: '', match: 0, toggled: null, back: null });
+    },
+
+    followLink(nodeId) {
+      const from = activeSheet(get());
+      const target = from?.nodes.find((n) => n.id === nodeId)?.linkToSheetId;
+      if (!from || !get().file?.sheets.some((s) => s.id === target)) return;
+      get().showSheet(target!);
+      set({ back: { sheetId: from.id, nodeId } });
+    },
+
+    goBack() {
+      const { back, file } = get();
+      const sheet = back && file?.sheets.find((s) => s.id === back.sheetId);
+      if (!back || !sheet) return;
+      get().showSheet(sheet.id);
+      showNode(sheet, back.nodeId);
     },
 
     toggle(nodeId) {
@@ -87,8 +116,7 @@ export const useViewer = create<ViewerState>()((set, get) => {
       setCollapsed(sheet, next, nodeId);
       // A selected step that just got hidden is no longer selected.
       const { selected } = get();
-      if (selected && !computeVisibility(sheet, next).visible.has(selected))
-        set({ selected: null });
+      if (selected && !isShown(sheet, next, selected)) set({ selected: null });
     },
 
     expandAll() {

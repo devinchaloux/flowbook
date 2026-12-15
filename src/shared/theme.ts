@@ -62,6 +62,7 @@ export const paletteNames: Record<PaletteColor, string> = {
 /** Default color per type when the author hasn't picked one. */
 export function defaultColor(type: NodeType): PaletteColor {
   if (type === 'note') return 'yellow';
+  if (type === 'container') return 'neutral';
   if (type === 'terminal' || type === 'hubspot.trigger' || type === 'hubspot.end') return 'teal';
   if (type === 'decision' || type === 'hubspot.branch') return 'purple';
   if (type.startsWith('hubspot.')) return 'orange';
