@@ -1,0 +1,83 @@
+{
+  "format": "flowbook",
+  "version": 1,
+  "workbook": {
+    "id": "wb-example",
+    "title": "Example Co. RevOps workflows",
+    "client": "Example Co.",
+    "description": "Made-up sample workbook used for tests and demos.",
+    "createdAt": "2026-12-15T12:00:00.000Z",
+    "updatedAt": "2026-12-15T12:00:00.000Z"
+  },
+  "sheets": [
+    {
+      "id": "sheet-routing",
+      "title": "Inbound lead routing",
+      "kind": "hubspotWorkflow",
+      "metadata": {
+        "status": "live",
+        "owner": "RevOps",
+        "lastReviewed": "2026-12-01",
+        "summary": "Assigns new inbound leads to the right team by company size."
+      },
+      "layoutMode": "tidy",
+      "nodes": [
+        {
+          "id": "n1",
+          "type": "hubspot.trigger",
+          "label": "Contact created from demo form",
+          "details": "",
+          "position": { "x": 0, "y": 0 },
+          "hubspot": { "objectType": "Contact", "criteria": "Form submission: Request a demo", "reenrollment": false }
+        },
+        {
+          "id": "n2",
+          "type": "hubspot.branch",
+          "label": "Company size?",
+          "details": "Uses the Number of employees property on the associated company.",
+          "position": { "x": 0, "y": 120 },
+          "hubspot": { "property": "numberofemployees" }
+        },
+        {
+          "id": "n3",
+          "type": "hubspot.action",
+          "label": "Rotate to Enterprise team",
+          "details": "",
+          "position": { "x": -160, "y": 240 },
+          "hubspot": { "actionType": "Rotate record to owner" }
+        },
+        {
+          "id": "n4",
+          "type": "hubspot.action",
+          "label": "Enroll in SMB nurture",
+          "details": "",
+          "position": { "x": 160, "y": 240 },
+          "linkToSheetId": "sheet-nurture"
+        }
+      ],
+      "edges": [
+        { "id": "e1", "source": "n1", "target": "n2" },
+        { "id": "e2", "source": "n2", "target": "n3", "label": "500 or more" },
+        { "id": "e3", "source": "n2", "target": "n4", "label": "Under 500" }
+      ]
+    },
+    {
+      "id": "sheet-nurture",
+      "title": "SMB nurture",
+      "kind": "decisionTree",
+      "metadata": { "status": "draft" },
+      "layoutMode": "tidy",
+      "nodes": [
+        { "id": "m1", "type": "terminal", "label": "Start", "details": "", "position": { "x": 0, "y": 0 } },
+        { "id": "m2", "type": "decision", "label": "Opened last email?", "details": "", "position": { "x": 0, "y": 120 } },
+        { "id": "m3", "type": "process", "label": "Send case study", "details": "", "position": { "x": -160, "y": 240 } },
+        { "id": "m4", "type": "process", "label": "Wait 7 days, resend", "details": "", "position": { "x": 160, "y": 240 } }
+      ],
+      "edges": [
+        { "id": "f1", "source": "m1", "target": "m2" },
+        { "id": "f2", "source": "m2", "target": "m3", "label": "Yes" },
+        { "id": "f3", "source": "m2", "target": "m4", "label": "No" }
+      ]
+    }
+  ]
+}

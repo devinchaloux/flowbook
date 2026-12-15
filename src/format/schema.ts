@@ -1,0 +1,202 @@
+import { z } from 'zod';
+
+/**
+ * The .flowbook file format, version 1.
+ *
+ * A .flowbook file is a JSON document holding one workbook and all of its sheets.
+ * Any change to this shape needs a new version number and an upgrade step in migrate.ts,
+ * so that older files and older view-only links keep opening.
+ */
+export const FORMAT_ID = 'flowbook';
+export const CURRENT_VERSION = 1;
+
+/** Fixed palette keys. Colors are resolved by the theme, so files never hold raw hex values. */
+export const PaletteColor = z.enum([
+  'neutral',
+  'blue',
+  'green',
+  'yellow',
+  'orange',
+  'red',
+  'purple',
+  'teal',
+]);
+
+export const NodeType = z.enum([
+  // General shapes
+  'process',
+  'decision',
+  'terminal',
+  'note',
+  'container',
+  // HubSpot workflow kit
+  'hubspot.trigger',
+  'hubspot.branch',
+  'hubspot.delay',
+  'hubspot.action',
+  'hubspot.goal',
+  'hubspot.end',
+]);
+
+export const SheetKind = z.enum(['flowchart', 'decisionTree', 'hubspotWorkflow']);
+export const SheetStatus = z.enum(['live', 'draft', 'proposed', 'deprecated']);
+export const LayoutMode = z.enum(['tidy', 'freeform']);
+
+const Id = z.string().min(1).max(64);
+const IsoDate = z.iso.datetime({ offset: true });
+
+export const Point = z.object({ x: z.number(), y: z.number() });
+
+export const NodeStyle = z.object({
+  color: PaletteColor.optional(),
+});
+
+/** Structured HubSpot fields. All optional: authors fill in what they know. */
+export const HubspotFields = z.object({
+  objectType: z.string().max(100).optional(),
+  actionType: z.string().max(100).optional(),
+  property: z.string().max(200).optional(),
+  value: z.string().max(2000).optional(),
+  criteria: z.string().max(5000).optional(),
+  reenrollment: z.boolean().optional(),
+});
+
+export const FlowNode = z.object({
+  id: Id,
+  type: NodeType,
+  label: z.string().max(500),
+  details: z.string().max(20000).default(''),
+  position: Point,
+  size: z.object({ width: z.number().positive(), height: z.number().positive() }).optional(),
+  parentId: Id.optional(),
+  style: NodeStyle.optional(),
+  hubspot: HubspotFields.optional(),
+  /** In the viewer, start with this node's branch collapsed. */
+  defaultCollapsed: z.boolean().optional(),
+  /** Clicking this node opens another sheet in the same workbook. */
+  linkToSheetId: Id.optional(),
+});
+
+export const FlowEdge = z.object({
+  id: Id,
+  source: Id,
+  target: Id,
+  label: z.string().max(200).optional(),
+  style: z
+    .object({
+      line: z.enum(['solid', 'dashed', 'dotted']).optional(),
+      shape: z.enum(['orthogonal', 'straight', 'curved']).optional(),
+    })
+    .optional(),
+});
+
+export const SheetMetadata = z.object({
+  status: SheetStatus.optional(),
+  owner: z.string().max(200).optional(),
+  lastReviewed: z.iso.date().optional(),
+  sourceUrl: z.url().optional(),
+  summary: z.string().max(5000).optional(),
+});
+
+export const Sheet = z.object({
+  id: Id,
+  title: z.string().min(1).max(200),
+  kind: SheetKind,
+  metadata: SheetMetadata.default({}),
+  layoutMode: LayoutMode.default('tidy'),
+  viewport: z.object({ x: z.number(), y: z.number(), zoom: z.number().positive() }).optional(),
+  nodes: z.array(FlowNode).default([]),
+  edges: z.array(FlowEdge).default([]),
+});
+
+export const Workbook = z.object({
+  id: Id,
+  title: z.string().min(1).max(200),
+  client: z.string().max(200).default(''),
+  /** Client logo as a data: URI, embedded so the file stays self-contained. */
+  clientLogo: z.string().startsWith('data:image/').max(1_000_000).optional(),
+  description: z.string().max(5000).default(''),
+  createdAt: IsoDate,
+  updatedAt: IsoDate,
+});
+
+export const FlowbookFileV1 = z
+  .object({
+    format: z.literal(FORMAT_ID),
+    version: z.literal(1),
+    workbook: Workbook,
+    sheets: z.array(Sheet).min(1),
+  })
+  .superRefine((file, ctx) => {
+    const sheetIds = new Set<string>();
+    file.sheets.forEach((sheet, s) => {
+      if (sheetIds.has(sheet.id)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `Duplicate sheet id "${sheet.id}"`,
+          path: ['sheets', s, 'id'],
+        });
+      }
+      sheetIds.add(sheet.id);
+    });
+
+    file.sheets.forEach((sheet, s) => {
+      const nodeIds = new Set<string>();
+      sheet.nodes.forEach((node, n) => {
+        if (nodeIds.has(node.id)) {
+          ctx.addIssue({
+            code: 'custom',
+            message: `Duplicate node id "${node.id}"`,
+            path: ['sheets', s, 'nodes', n, 'id'],
+          });
+        }
+        nodeIds.add(node.id);
+      });
+      sheet.nodes.forEach((node, n) => {
+        if (node.parentId !== undefined && !nodeIds.has(node.parentId)) {
+          ctx.addIssue({
+            code: 'custom',
+            message: `Node "${node.id}" is inside missing container "${node.parentId}"`,
+            path: ['sheets', s, 'nodes', n, 'parentId'],
+          });
+        }
+        if (node.linkToSheetId !== undefined && !sheetIds.has(node.linkToSheetId)) {
+          ctx.addIssue({
+            code: 'custom',
+            message: `Node "${node.id}" links to missing sheet "${node.linkToSheetId}"`,
+            path: ['sheets', s, 'nodes', n, 'linkToSheetId'],
+          });
+        }
+      });
+      const edgeIds = new Set<string>();
+      sheet.edges.forEach((edge, e) => {
+        if (edgeIds.has(edge.id)) {
+          ctx.addIssue({
+            code: 'custom',
+            message: `Duplicate edge id "${edge.id}"`,
+            path: ['sheets', s, 'edges', e, 'id'],
+          });
+        }
+        edgeIds.add(edge.id);
+        for (const end of ['source', 'target'] as const) {
+          if (!nodeIds.has(edge[end])) {
+            ctx.addIssue({
+              code: 'custom',
+              message: `Connector "${edge.id}" points to missing node "${edge[end]}"`,
+              path: ['sheets', s, 'edges', e, end],
+            });
+          }
+        }
+      });
+    });
+  });
+
+export type FlowbookFile = z.infer<typeof FlowbookFileV1>;
+export type WorkbookData = FlowbookFile['workbook'];
+export type SheetData = FlowbookFile['sheets'][number];
+export type FlowNodeData = SheetData['nodes'][number];
+export type FlowEdgeData = SheetData['edges'][number];
+export type NodeType = z.infer<typeof NodeType>;
+export type SheetKind = z.infer<typeof SheetKind>;
+export type SheetStatus = z.infer<typeof SheetStatus>;
+export type PaletteColor = z.infer<typeof PaletteColor>;
