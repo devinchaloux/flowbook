@@ -112,7 +112,7 @@ _Last updated: 2026-12-15 (v2: changed to a file-based app with no accounts)_
 
 Used by both the exported HTML file and view-only links.
 
-- **Branding:** our brand throughout, with the **client's logo** in the header (the agreed default). It shows the workbook title, the sheet tabs that were included, and each sheet's metadata header.
+- **Branding:** a configurable **brand theme** (name, logo, colors, fonts) for whoever is using Flowbook, with the **client's logo** in the header (the agreed default). No organization's branding is built into the code. It shows the workbook title, the sheet tabs that were included, and each sheet's metadata header.
 - Pan, zoom, fit to screen, and works on phones and tablets.
 - **Expand and collapse:**
   - A collapsed node shows a badge such as "+7".
@@ -135,7 +135,7 @@ Used by both the exported HTML file and view-only links.
 - **View-only link:** the data is compressed into the part of the link after the `#`, and the link opens the viewer on GitHub Pages. The export shows the link length and recommends the HTML file instead when the link is too long.
 - **PDF (vector):**
   - Options are **fit to one page** or **split across pages** for each sheet.
-  - Includes an optional **cover page** (our brand plus the client logo, workbook title, client, date and version label) and a contents page.
+  - Includes an optional **cover page** (the brand theme plus the client logo, workbook title, client, date and version label) and a contents page.
   - Each sheet starts on a new page, with its metadata header and legend.
   - Includes an optional **appendix** listing every node's notes and details, so a printed copy loses nothing.
 - **PNG and SVG** of the current sheet, at the current expand/collapse state or fully expanded.
@@ -229,6 +229,7 @@ Size estimates assume one developer. **S** is about 1 to 2 days, **M** is about 
 
 ### Phase 2: Viewer and interactive deliverables (M to L)
 
+- [ ] Add the brand theme setting (name, logo, colors, fonts), used by the viewer and every export.
 - [ ] Build the read-only viewer: branding with the client logo, sheet tabs, metadata header, pan and zoom, details on click, search.
 - [ ] Add expand and collapse: default state, badges, expand and collapse all, and correct handling where branches merge.
 - [ ] Add path highlighting and the mobile layout.
@@ -273,15 +274,17 @@ Size estimates assume one developer. **S** is about 1 to 2 days, **M** is about 
 
 ## 7. Decisions log
 
-| Date       | Decision                                                                                                               |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------- |
-| 2026-12-15 | **File-based app with no accounts.** Workbooks are `.flowbook` files stored in Box. The app is hosted on GitHub Pages. |
-| 2026-12-15 | **Storage is Box**, through Box Drive.                                                                                 |
-| 2026-12-15 | **Anyone at the company can edit by default**, handled with Box team folder permissions.                               |
-| 2026-12-15 | **Branding:** our brand plus the client's logo on the viewer and PDF cover.                                            |
-| 2026-12-15 | **HubSpot import moved to the backlog**, because client API tokens are rarely available.                               |
+| Date       | Decision                                                                                                                                                                                               |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2026-12-15 | **File-based app with no accounts.** Workbooks are `.flowbook` files stored in Box. The app is hosted on GitHub Pages.                                                                                 |
+| 2026-12-15 | **Storage is Box**, through Box Drive.                                                                                                                                                                 |
+| 2026-12-15 | **Anyone at the company can edit by default**, handled with Box team folder permissions.                                                                                                               |
+| 2026-12-15 | **Branding:** a configurable brand theme plus the client's logo on the viewer and PDF cover.                                                                                                           |
+| 2026-12-15 | **HubSpot import moved to the backlog**, because client API tokens are rarely available.                                                                                                               |
+| 2026-12-15 | **Ownership:** Flowbook is the personal work of its author, kept in a personal GitHub account. Organizations use it under a separate written license.                                                  |
+| 2026-12-15 | **License: all rights reserved** (see `LICENSE`). The repository stays public, but no use rights are granted beyond GitHub's own terms.                                                                |
+| 2026-12-15 | **Hosting stays with the owner** at the personal GitHub Pages address, which view-only links depend on. A licensee that needs independence can host its own copy of the static site under its license. |
 
 ## 8. Open questions (none block Phase 0)
 
-1. **Long-term home for the repository:** it's under a personal GitHub account today. View-only links depend on its GitHub Pages address. Should it move to a company GitHub organization, or get a custom domain, before client links go out?
-2. **Browsers:** the plan assumes the team edits in Chrome or Edge. Is anyone on Safari only?
+1. **Browsers:** the plan assumes the team edits in Chrome or Edge. Is anyone on Safari only?
