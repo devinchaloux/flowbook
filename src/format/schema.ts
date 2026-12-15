@@ -41,6 +41,7 @@ export const NodeType = z.enum([
 export const SheetKind = z.enum(['flowchart', 'decisionTree', 'hubspotWorkflow']);
 export const SheetStatus = z.enum(['live', 'draft', 'proposed', 'deprecated']);
 export const LayoutMode = z.enum(['tidy', 'freeform']);
+export const LayoutDirection = z.enum(['down', 'right']);
 
 const Id = z.string().min(1).max(64);
 const IsoDate = z.iso.datetime({ offset: true });
@@ -104,6 +105,7 @@ export const Sheet = z.object({
   kind: SheetKind,
   metadata: SheetMetadata.default({}),
   layoutMode: LayoutMode.default('tidy'),
+  layoutDirection: LayoutDirection.default('down'),
   viewport: z.object({ x: z.number(), y: z.number(), zoom: z.number().positive() }).optional(),
   nodes: z.array(FlowNode).default([]),
   edges: z.array(FlowEdge).default([]),
@@ -200,3 +202,5 @@ export type NodeType = z.infer<typeof NodeType>;
 export type SheetKind = z.infer<typeof SheetKind>;
 export type SheetStatus = z.infer<typeof SheetStatus>;
 export type PaletteColor = z.infer<typeof PaletteColor>;
+export type LayoutMode = z.infer<typeof LayoutMode>;
+export type LayoutDirection = z.infer<typeof LayoutDirection>;

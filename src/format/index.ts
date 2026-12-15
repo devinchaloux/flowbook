@@ -49,6 +49,7 @@ export function createSheet(title: string, kind: SheetData['kind'] = 'flowchart'
     kind,
     metadata: {},
     layoutMode: 'tidy',
+    layoutDirection: 'down',
     nodes: [],
     edges: [],
   };

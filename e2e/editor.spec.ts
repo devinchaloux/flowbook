@@ -1,0 +1,252 @@
+import { expect, newWorkbook, node, nodeLabels, nodes, test, typeLabel } from './fixtures';
+
+test.describe('building with the keyboard', () => {
+  test('Enter, Tab, typing and arrows build a decision tree', async ({ page }) => {
+    await newWorkbook(page);
+    await page.keyboard.press('Enter');
+    await typeLabel(page, 'Contact created', 'Tab');
+    await typeLabel(page, 'Has an owner?');
+    await page.keyboard.press('/');
+    await page.keyboard.type('decision');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab'); // a decision with no branches gets Yes and No
+    await typeLabel(page, 'Notify owner');
+    await page.keyboard.press('ArrowRight');
+    await typeLabel(page, 'Rotate to SDR team', 'Tab');
+    await typeLabel(page, 'Create follow-up task');
+
+    await expect(nodes(page)).toHaveCount(5);
+    expect(await nodeLabels(page)).toEqual([
+      'Contact created',
+      'Has an owner?',
+      'Notify owner',
+      'Rotate to SDR team',
+      'Create follow-up task',
+    ]);
+    await expect(page.getByTestId('edge-label')).toHaveText(['Yes', 'No']);
+    await expect(node(page, 'Has an owner?')).toHaveAttribute('data-node-type', 'decision');
+    await expect(node(page, 'Contact created')).toHaveAttribute('data-node-type', 'terminal');
+
+    // Tidy layout: children sit below their parent, branches side by side.
+    const box = async (label: string) => (await node(page, label).boundingBox())!;
+    expect((await box('Has an owner?')).y).toBeGreaterThan((await box('Contact created')).y);
+    expect((await box('Rotate to SDR team')).x).toBeGreaterThan((await box('Notify owner')).x);
+    expect(
+      Math.abs((await box('Rotate to SDR team')).y - (await box('Notify owner')).y),
+    ).toBeLessThan(2);
+  });
+
+  test('Escape on a new empty step removes it; on an existing step restores the label', async ({
+    page,
+  }) => {
+    await newWorkbook(page);
+    await page.keyboard.press('Enter');
+    await typeLabel(page, 'Start', 'Tab');
+    await page.keyboard.press('Escape');
+    await expect(nodes(page)).toHaveCount(1);
+
+    await page.keyboard.press('F2');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type('Changed');
+    await page.keyboard.press('Escape');
+    expect(await nodeLabels(page)).toEqual(['Start']);
+  });
+
+  test('undo and redo, one step per label edit', async ({ page }) => {
+    await newWorkbook(page);
+    await page.keyboard.press('Enter');
+    await typeLabel(page, 'Start', 'Tab');
+    await typeLabel(page, 'Next');
+    await expect(nodes(page)).toHaveCount(2);
+    await page.keyboard.press('Control+z'); // label "Next"
+    expect(await nodeLabels(page)).toEqual(['Start', 'Untitled']);
+    await page.keyboard.press('Control+z'); // the new step
+    await expect(nodes(page)).toHaveCount(1);
+    await page.keyboard.press('Control+Shift+z');
+    await page.keyboard.press('Control+Shift+z');
+    expect(await nodeLabels(page)).toEqual(['Start', 'Next']);
+  });
+
+  test('delete removes steps and selects the parent', async ({ page }) => {
+    await newWorkbook(page);
+    await page.keyboard.press('Enter');
+    await typeLabel(page, 'Start', 'Tab');
+    await typeLabel(page, 'Middle', 'Tab');
+    await typeLabel(page, 'End');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Delete');
+    expect(await nodeLabels(page)).toEqual(['Start', 'End']);
+    await expect(page.locator('.react-flow__edge')).toHaveCount(0);
+    await expect(node(page, 'Start')).toHaveClass(/selected/);
+  });
+
+  test('copy and paste steps with their connectors', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await newWorkbook(page);
+    await page.keyboard.press('Enter');
+    await typeLabel(page, 'A', 'Tab');
+    await typeLabel(page, 'B');
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Control+c');
+    await page.keyboard.press('Control+v');
+    await expect(nodes(page)).toHaveCount(4);
+    await expect(page.locator('.react-flow__edge')).toHaveCount(2);
+    await page.keyboard.press('Control+d');
+    await expect(nodes(page)).toHaveCount(6);
+  });
+
+  test('connector labels can be edited by double-click', async ({ page }) => {
+    await newWorkbook(page);
+    await page.keyboard.press('Enter');
+    await typeLabel(page, 'Qualified?');
+    await page.keyboard.press('/');
+    await page.keyboard.type('decision');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await typeLabel(page, 'Book a call');
+    await page.getByTestId('edge-label').filter({ hasText: 'Yes' }).dblclick();
+    await page.keyboard.press('Control+a');
+    await typeLabel(page, 'Score 80+');
+    await expect(page.getByTestId('edge-label')).toHaveText(['Score 80+', 'No']);
+  });
+
+  test('a 30-step tree built from the keyboard survives save and reopen', async ({
+    page,
+    files,
+  }) => {
+    const started = Date.now();
+    await newWorkbook(page);
+    await page.keyboard.press('Enter');
+    await typeLabel(page, 'Step 1', 'Tab');
+    // Grow a tree: three children per step, then go down a level.
+    for (let i = 2; i <= 30; i++) {
+      await page.keyboard.type(`Step ${i}`);
+      await page.keyboard.press(i % 3 === 1 ? 'Tab' : 'Enter');
+      if (i % 3 !== 1 && i < 30) await page.keyboard.press('Enter');
+    }
+    await page.keyboard.press('Escape');
+    await expect(nodes(page)).toHaveCount(30);
+    expect(Date.now() - started).toBeLessThan(5 * 60_000);
+
+    const labels = await nodeLabels(page);
+    expect(new Set(labels)).toEqual(new Set(Array.from({ length: 30 }, (_, i) => `Step ${i + 1}`)));
+
+    await page.keyboard.press('Control+s');
+    await expect(page.getByText(/^Saved /)).toBeVisible();
+    const name = await files.lastSuggested();
+    const saved = await files.json(name);
+    expect(saved.sheets[0].nodes).toHaveLength(30);
+    expect(saved.sheets[0].edges).toHaveLength(29);
+
+    // A teammate reopens it from recent files and edits it.
+    await page.reload();
+    await page.getByRole('button', { name }).click();
+    await expect(nodes(page)).toHaveCount(30);
+    await node(page, 'Step 30').click();
+    await page.keyboard.press('Tab');
+    await typeLabel(page, 'Step 31');
+    await page.keyboard.press('Control+s');
+    await expect(page.getByText(/^Saved /)).toBeVisible();
+    expect((await files.json(name)).sheets[0].nodes).toHaveLength(31);
+  });
+});
+
+test.describe('sheets and details', () => {
+  test('add, rename, duplicate and delete sheets', async ({ page }) => {
+    await newWorkbook(page);
+    await page.getByRole('button', { name: 'Add sheet' }).click();
+    await page.getByRole('textbox', { name: 'Sheet name' }).fill('Lead routing');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('tab', { name: 'Lead routing' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+
+    await page.keyboard.press('Enter');
+    await typeLabel(page, 'Router step');
+    await page.getByRole('button', { name: 'More actions for Lead routing' }).click();
+    await page.getByRole('menuitem', { name: 'Duplicate' }).click();
+    await expect(page.getByRole('tab', { name: 'Lead routing (copy)' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(await nodeLabels(page)).toEqual(['Router step']);
+
+    page.once('dialog', (d) => d.accept());
+    await page.getByRole('button', { name: 'More actions for Lead routing (copy)' }).click();
+    await page.getByRole('menuitem', { name: 'Delete' }).click();
+    await expect(page.getByRole('tab')).toHaveText(['Sheet 1', 'Lead routing']);
+  });
+
+  test('the details panel edits steps and the sheet header', async ({ page }) => {
+    await newWorkbook(page);
+    await page.keyboard.press('Enter');
+    await typeLabel(page, 'Set lifecycle stage');
+    await page.getByLabel('Type').selectOption('hubspot.action');
+    await page.getByLabel('Notes').fill('Only for contacts from paid ads.');
+    await page.getByLabel('Property').fill('lifecyclestage');
+    await page.getByRole('button', { name: 'Green' }).click();
+    const step = node(page, 'Set lifecycle stage');
+    await expect(step).toHaveAttribute('data-node-type', 'hubspot.action');
+    await expect(step).toHaveClass(/color-green/);
+    await expect(step.getByText('Notes')).toBeVisible();
+
+    await page.keyboard.press('Escape'); // nothing selected: sheet details
+    await page.getByLabel('Title').fill('Paid ads intake');
+    await page.getByLabel('Status').selectOption('live');
+    await page.getByLabel('Summary').fill('What happens to paid-ad leads.');
+    const header = page.locator('.sheet-header');
+    await expect(header.getByRole('heading')).toHaveText('Paid ads intake');
+    await expect(header.getByText('Live')).toBeVisible();
+    await expect(header.getByText('What happens to paid-ad leads.')).toBeVisible();
+    await page.getByLabel('Source link').fill('not a link');
+    await expect(page.getByText('Enter a full link')).toBeVisible();
+  });
+
+  test('freeform sheets can be dragged and aligned', async ({ page }) => {
+    await newWorkbook(page);
+    await page.getByLabel('Layout').selectOption('freeform');
+    await page.keyboard.press('Enter');
+    await typeLabel(page, 'One', 'Tab');
+    await typeLabel(page, 'Two');
+    const two = node(page, 'Two');
+    const before = (await two.boundingBox())!;
+    await two.hover();
+    await page.mouse.down();
+    const cx = before.x + before.width / 2;
+    const cy = before.y + before.height / 2;
+    await page.mouse.move(cx + 240, cy + 40, { steps: 8 });
+    await page.mouse.up();
+    // Freeform snaps to a grid, so allow some slack.
+    await expect.poll(async () => (await two.boundingBox())!.x).toBeGreaterThan(before.x + 150);
+
+    await page.keyboard.press('Control+a');
+    await page.getByRole('button', { name: 'Align left' }).click();
+    const one = (await node(page, 'One').boundingBox())!;
+    expect(Math.abs((await two.boundingBox())!.x - one.x)).toBeLessThan(2);
+  });
+
+  test('workbook settings take a client logo', async ({ page }) => {
+    await newWorkbook(page);
+    await page.getByRole('button', { name: 'Untitled workbook' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Workbook settings' });
+    await dialog.getByLabel('Title').fill('Example Co. workflows');
+    await dialog.getByLabel('Client').fill('Example Co.');
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64',
+    );
+    await dialog
+      .locator('input[type=file]')
+      .setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: png });
+    await expect(dialog.getByRole('img', { name: 'Client logo' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByRole('button', { name: /Example Co\. workflows/ })).toBeVisible();
+  });
+
+  test('the shortcuts list opens with ?', async ({ page }) => {
+    await newWorkbook(page);
+    await page.keyboard.press('?');
+    await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+  });
+});

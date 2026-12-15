@@ -1,0 +1,69 @@
+import type { NodeType, PaletteColor } from '../format';
+
+/** Display names and short tags for node types. */
+export const nodeTypeInfo: Record<
+  NodeType,
+  { label: string; tag?: string; group: 'Shapes' | 'HubSpot' }
+> = {
+  process: { label: 'Process step', group: 'Shapes' },
+  decision: { label: 'Decision', group: 'Shapes' },
+  terminal: { label: 'Start / end', group: 'Shapes' },
+  note: { label: 'Note', group: 'Shapes' },
+  container: { label: 'Container', group: 'Shapes' },
+  'hubspot.trigger': { label: 'Enrollment trigger', tag: 'Trigger', group: 'HubSpot' },
+  'hubspot.branch': { label: 'Branch', tag: 'Branch', group: 'HubSpot' },
+  'hubspot.delay': { label: 'Delay', tag: 'Delay', group: 'HubSpot' },
+  'hubspot.action': { label: 'Action', tag: 'Action', group: 'HubSpot' },
+  'hubspot.goal': { label: 'Goal / unenrollment', tag: 'Goal', group: 'HubSpot' },
+  'hubspot.end': { label: 'End', tag: 'End', group: 'HubSpot' },
+};
+
+/** CSS shape class for each type. */
+export function shapeOf(type: NodeType): 'box' | 'diamond' | 'pill' | 'note' | 'container' {
+  switch (type) {
+    case 'decision':
+    case 'hubspot.branch':
+      return 'diamond';
+    case 'terminal':
+    case 'hubspot.end':
+    case 'hubspot.trigger':
+      return 'pill';
+    case 'note':
+      return 'note';
+    case 'container':
+      return 'container';
+    default:
+      return 'box';
+  }
+}
+
+export const paletteColors: PaletteColor[] = [
+  'neutral',
+  'blue',
+  'green',
+  'yellow',
+  'orange',
+  'red',
+  'purple',
+  'teal',
+];
+
+export const paletteNames: Record<PaletteColor, string> = {
+  neutral: 'Gray',
+  blue: 'Blue',
+  green: 'Green',
+  yellow: 'Yellow',
+  orange: 'Orange',
+  red: 'Red',
+  purple: 'Purple',
+  teal: 'Teal',
+};
+
+/** Default color per type when the author hasn't picked one. */
+export function defaultColor(type: NodeType): PaletteColor {
+  if (type === 'note') return 'yellow';
+  if (type === 'terminal' || type === 'hubspot.trigger' || type === 'hubspot.end') return 'teal';
+  if (type === 'decision' || type === 'hubspot.branch') return 'purple';
+  if (type.startsWith('hubspot.')) return 'orange';
+  return 'blue';
+}

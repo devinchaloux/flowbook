@@ -1,0 +1,44 @@
+import { create } from 'zustand';
+import type { FileChangedError } from '../files/fileAccess';
+
+const AUTOSAVE_KEY = 'flowbook.autosave';
+
+function readAutosave(): boolean {
+  try {
+    return localStorage.getItem(AUTOSAVE_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
+/** Transient UI state that is not part of the workbook. */
+interface UiState {
+  typeMenuOpen: boolean;
+  shortcutsOpen: boolean;
+  settingsOpen: boolean;
+  busy: boolean;
+  error: string | null;
+  conflict: FileChangedError | null;
+  autosave: boolean;
+  set(patch: Partial<Omit<UiState, 'set' | 'setAutosave'>>): void;
+  setAutosave(on: boolean): void;
+}
+
+export const useUi = create<UiState>()((set) => ({
+  typeMenuOpen: false,
+  shortcutsOpen: false,
+  settingsOpen: false,
+  busy: false,
+  error: null,
+  conflict: null,
+  autosave: readAutosave(),
+  set: (patch) => set(patch),
+  setAutosave(on) {
+    try {
+      localStorage.setItem(AUTOSAVE_KEY, on ? 'on' : 'off');
+    } catch {
+      // Private browsing: keep the setting for this tab only.
+    }
+    set({ autosave: on });
+  },
+}));
