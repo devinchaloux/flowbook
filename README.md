@@ -55,3 +55,9 @@ This repository is public. The **code** is public, but **workbooks never come he
 - Never commit `.flowbook` files from real work, client exports, screenshots or HubSpot data.
 - Never commit secrets.
 - Example and template content must use made-up companies and data.
+
+## License and ownership
+
+Copyright (c) 2026 Devin Chaloux. **All rights reserved.** The code is public to read, but no rights to use, copy or host it are granted without written permission. See [`LICENSE`](LICENSE).
+
+Organizations that use Flowbook do so under a separate written license from the owner.

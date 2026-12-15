@@ -2,9 +2,6 @@
   "name": "flowbook",
   "version": "0.0.0",
   "description": "Lightweight workbook-style flowchart and decision-tree builder for RevOps",
-  "directories": {
-    "doc": "docs"
-  },
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
@@ -52,5 +49,6 @@
   "type": "module",
   "engines": {
     "node": ">=22"
-  }
+  },
+  "author": "Devin Chaloux"
 }
