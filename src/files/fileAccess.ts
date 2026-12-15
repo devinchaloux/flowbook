@@ -1,5 +1,6 @@
-import { createStore, get, set } from 'idb-keyval';
+import { createStore, del, get, set } from 'idb-keyval';
 import { FILE_EXTENSION } from '../format';
+import { deleteHandle, getHandle, putHandle } from './handleStore';
 
 /**
  * Opening and saving .flowbook files.
@@ -96,13 +97,6 @@ export async function ensurePermission(handle: FileSystemFileHandle): Promise<bo
   return (await handle.requestPermission(options)) === 'granted';
 }
 
-export async function openRecent(handle: FileSystemFileHandle): Promise<OpenedFile | null> {
-  if (!(await ensurePermission(handle))) return null;
-  const opened = await readHandle(handle);
-  await rememberRecent(handle);
-  return opened;
-}
-
 /**
  * Save to the file we opened. `expectedText` is what we last read from or wrote to disk.
  * If the file's content changed since then, throws FileChangedError unless `force` is set.
@@ -158,19 +152,31 @@ export function downloadText(text: string, fileName: string): void {
 }
 
 // ---------------------------------------------------------------------------
-// Recent files. File handles can be stored in IndexedDB; reopening them later
-// needs one permission click per browser session.
+// Recent files. The list holds names only; each file's handle is kept in the handle store and
+// read only when the person clicks it. Reopening needs one permission click per session.
 
 export interface RecentFile {
+  id: string;
   name: string;
   openedAt: number;
-  handle: FileSystemFileHandle;
+}
+
+/** Thrown when a recent file can't be reopened; the message says why and what to do. */
+export class RecentFileUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'RecentFileUnavailableError';
+  }
 }
 
 const recentStore =
   typeof indexedDB !== 'undefined' ? createStore('flowbook', 'recent') : undefined;
-const RECENT_KEY = 'files';
+const RECENT_KEY = 'list';
 const MAX_RECENT = 8;
+const handleKey = (id: string) => `recent:${id}`;
+
+// Before Phase 1 the list stored handles inline under "files". Drop it without reading it.
+if (recentStore) void del('files', recentStore).catch(() => undefined);
 
 export async function listRecent(): Promise<RecentFile[]> {
   if (!recentStore) return [];
@@ -180,23 +186,41 @@ export async function listRecent(): Promise<RecentFile[]> {
 async function rememberRecent(handle: FileSystemFileHandle): Promise<void> {
   if (!recentStore) return;
   const existing = await listRecent();
-  const others: RecentFile[] = [];
-  for (const item of existing) {
-    if (!(await item.handle.isSameEntry(handle))) others.push(item);
+  // Files in different folders can share a name, so compare the handles themselves.
+  let id: string | undefined;
+  for (const item of existing.filter((i) => i.name === handle.name)) {
+    const saved = await getHandle(handleKey(item.id));
+    if (saved && (await saved.isSameEntry(handle))) {
+      id = item.id;
+      break;
+    }
   }
-  const next = [{ name: handle.name, openedAt: Date.now(), handle }, ...others].slice(
-    0,
-    MAX_RECENT,
-  );
-  await set(RECENT_KEY, next, recentStore);
+  id ??= crypto.randomUUID();
+  await putHandle(handleKey(id), handle);
+  const others = existing.filter((i) => i.id !== id);
+  const next = [{ id, name: handle.name, openedAt: Date.now() }, ...others];
+  for (const dropped of next.slice(MAX_RECENT)) await deleteHandle(handleKey(dropped.id));
+  await set(RECENT_KEY, next.slice(0, MAX_RECENT), recentStore);
 }
 
-export async function forgetRecent(handle: FileSystemFileHandle): Promise<void> {
+export async function forgetRecent(item: RecentFile): Promise<void> {
   if (!recentStore) return;
-  const existing = await listRecent();
-  const kept: RecentFile[] = [];
-  for (const item of existing) {
-    if (!(await item.handle.isSameEntry(handle))) kept.push(item);
-  }
+  const kept = (await listRecent()).filter((i) => i.id !== item.id);
   await set(RECENT_KEY, kept, recentStore);
+  await deleteHandle(handleKey(item.id));
+}
+
+/** Reopen a recent file. Null if permission was refused. Must be called from a click. */
+export async function openRecent(item: RecentFile): Promise<OpenedFile | null> {
+  const handle = await getHandle(handleKey(item.id));
+  if (!handle) {
+    await forgetRecent(item);
+    throw new RecentFileUnavailableError(
+      `"${item.name}" is no longer remembered, so it was removed from recent files. Use Open… to find it.`,
+    );
+  }
+  if (!(await ensurePermission(handle))) return null;
+  const opened = await readHandle(handle);
+  await rememberRecent(handle);
+  return opened;
 }

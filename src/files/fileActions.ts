@@ -14,22 +14,33 @@ import {
   openFromInput,
   openRecent,
   openWithPicker,
+  RecentFileUnavailableError,
   saveAs as saveAsFile,
   saveToHandle,
   supportsSaveInPlace,
   type OpenedFile,
   type RecentFile,
 } from './fileAccess';
-import { deleteDraft, saveDraft, type RecoveryDraft } from './recovery';
+import { deleteDraft, draftHandle, saveDraft, type RecoveryDraft } from './recovery';
 
 /** New, open, save and recover, as used by the top bar, shortcuts and start screen. */
 
 const editor = () => useEditor.getState();
 const ui = () => useUi.getState();
 
+/** Full detail, for diagnostics. */
 export function describeError(error: unknown): string {
   if (error instanceof Error) return `${error.name}: ${error.message}`;
   return String(error);
+}
+
+/** What the error banner shows: our own messages as written, anything else in full. */
+export function userMessage(error: unknown): string {
+  const ours =
+    error instanceof FlowbookFormatError ||
+    error instanceof RecentFileUnavailableError ||
+    (error instanceof Error && error.constructor === Error);
+  return ours ? (error as Error).message : describeError(error);
 }
 
 function ms(start: number): string {
@@ -53,7 +64,7 @@ async function run(action: () => Promise<void>) {
   try {
     await action();
   } catch (e) {
-    ui().set({ error: e instanceof FlowbookFormatError ? e.message : describeError(e) });
+    ui().set({ error: userMessage(e) });
     editor().note(describeError(e), 'error');
   } finally {
     ui().set({ busy: false });
@@ -122,7 +133,7 @@ export async function openRecentFile(item: RecentFile) {
   await run(async () => {
     const startedAt = performance.now();
     try {
-      const opened = await openRecent(item.handle);
+      const opened = await openRecent(item);
       if (!opened) {
         editor().note(`Permission to open "${item.name}" was not given`, 'warn');
         return;
@@ -130,7 +141,7 @@ export async function openRecentFile(item: RecentFile) {
       load(opened, startedAt);
     } catch (e) {
       if (e instanceof DOMException && e.name === 'NotFoundError') {
-        await forgetRecent(item.handle);
+        await forgetRecent(item);
         throw new Error(
           `"${item.name}" was moved or deleted, so it was removed from recent files.`,
           { cause: e },
@@ -200,7 +211,7 @@ export async function save(options: { force?: boolean; auto?: boolean } = {}) {
     }
     editor().setSaveState('error');
     editor().note(`${options.auto ? 'Autosave' : 'Save'} failed: ${describeError(e)}`, 'error');
-    if (!options.auto) ui().set({ error: describeError(e) });
+    if (!options.auto) ui().set({ error: userMessage(e) });
   }
 }
 
@@ -229,7 +240,7 @@ export function reloadTheirs() {
     ui().set({ conflict: null });
     editor().note('Discarded local changes and reloaded the version on disk');
   } catch (e) {
-    ui().set({ error: describeError(e) });
+    ui().set({ error: userMessage(e) });
   }
 }
 
@@ -238,15 +249,18 @@ export function reloadTheirs() {
 
 export async function keepDraft(doc: OpenDoc) {
   try {
-    await saveDraft({
-      workbookId: doc.file.workbook.id,
-      title: doc.file.workbook.title || 'Untitled workbook',
-      fileName: doc.fileName,
-      text: toFileText(doc.file),
-      diskText: doc.diskText,
-      handle: doc.handle,
-      at: Date.now(),
-    });
+    await saveDraft(
+      {
+        workbookId: doc.file.workbook.id,
+        title: doc.file.workbook.title || 'Untitled workbook',
+        fileName: doc.fileName,
+        text: toFileText(doc.file),
+        diskText: doc.diskText,
+        hasHandle: !!doc.handle,
+        at: Date.now(),
+      },
+      doc.handle,
+    );
   } catch (e) {
     editor().note(`Could not keep a recovery copy: ${describeError(e)}`, 'warn');
   }
@@ -256,7 +270,8 @@ export async function recoverDraft(draft: RecoveryDraft) {
   if (!confirmDiscard()) return;
   await run(async () => {
     const file = parseFlowbook(draft.text);
-    let handle = draft.handle;
+    // The draft is recovered even if its file can't be: then Save asks where to save.
+    let handle = await draftHandle(draft).catch(() => undefined);
     if (handle) {
       // Asked during this click, so later saves can write to the file.
       const permission = await handle

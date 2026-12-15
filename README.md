@@ -30,6 +30,8 @@ npm run typecheck
 npm run build      # static site in dist/
 ```
 
+The browser tests need Playwright's Chromium once: `npx playwright install chromium`. To use a Chromium you already have, set `PW_CHROMIUM_PATH` to its path.
+
 Every pull request runs these checks. Each push to `main` deploys to GitHub Pages.
 
 | Folder        | What's in it                                                               |
