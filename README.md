@@ -4,7 +4,7 @@ A lightweight tool for building **decision trees, flowcharts and workflow docume
 
 Flowbook works like a spreadsheet workbook. A **workbook** holds many **sheets**, and each sheet is one diagram, such as a single HubSpot workflow, a lead-routing decision tree or a lifecycle-stage flow.
 
-> **Status:** planning. Nothing is built yet. See [`docs/PLAN.md`](docs/PLAN.md) for the feature list, what was cut, and the build plan.
+> **Status:** Phase 0. The file format and open/save are built, and the diagram canvas comes in Phase 1. See [`docs/PLAN.md`](docs/PLAN.md) for the feature list, what was cut, and the build plan, and [`docs/BOX_DRIVE_TEST.md`](docs/BOX_DRIVE_TEST.md) for the current manual test.
 
 ## How it works
 
@@ -16,16 +16,37 @@ Flowbook works like a spreadsheet workbook. A **workbook** holds many **sheets**
   - a **view-only link**, where the diagram is stored inside the link itself so no server keeps it;
   - a **PDF**, PNG or SVG.
 
-## Planned stack
+## Development
 
-| Layer | Choice |
-|---|---|
-| App | React + TypeScript + Vite |
-| Canvas | [React Flow](https://reactflow.dev) (`@xyflow/react`, MIT) |
-| Auto-layout | [ELK.js](https://github.com/kieler/elkjs) |
-| Files | File System Access API (Chrome and Edge save to the same file). Other browsers save by downloading a copy. |
-| Hosting | GitHub Pages (static site, no backend) |
-| Exports | svg2pdf.js + jsPDF (vector PDF), single-file viewer build for HTML export |
+Needs Node 22 or later.
+
+```bash
+npm install
+npm run dev        # local app at http://localhost:5173/flowbook/
+npm test           # file format tests
+npm run lint
+npm run typecheck
+npm run build      # static site in dist/
+```
+
+Every pull request runs these checks. Each push to `main` deploys to GitHub Pages.
+
+| Folder        | What's in it                                                               |
+| ------------- | -------------------------------------------------------------------------- |
+| `src/format/` | The `.flowbook` file format: schema, version upgrades, read and write      |
+| `src/files/`  | Opening and saving files, recent files                                     |
+| `samples/`    | Made-up example workbooks (the only `.flowbook` files allowed in the repo) |
+
+## Stack
+
+| Layer       | Choice                                                                                                     |
+| ----------- | ---------------------------------------------------------------------------------------------------------- |
+| App         | React + TypeScript + Vite                                                                                  |
+| Canvas      | [React Flow](https://reactflow.dev) (`@xyflow/react`, MIT)                                                 |
+| Auto-layout | [ELK.js](https://github.com/kieler/elkjs)                                                                  |
+| Files       | File System Access API (Chrome and Edge save to the same file). Other browsers save by downloading a copy. |
+| Hosting     | GitHub Pages (static site, no backend)                                                                     |
+| Exports     | svg2pdf.js + jsPDF (vector PDF), single-file viewer build for HTML export                                  |
 
 ## Public repository: what not to commit
 

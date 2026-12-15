@@ -1,0 +1,196 @@
+import { createStore, get, set } from 'idb-keyval';
+import { FILE_EXTENSION } from '../format';
+
+/**
+ * Opening and saving .flowbook files.
+ *
+ * In Chrome and Edge we use the File System Access API, which lets us write back to the
+ * same file the user opened (for example inside the Box Drive folder). Other browsers fall
+ * back to a normal file upload to open and a download to save.
+ */
+
+export const supportsSaveInPlace =
+  typeof window !== 'undefined' && 'showOpenFilePicker' in window && 'showSaveFilePicker' in window;
+
+const pickerTypes: FilePickerAcceptType[] = [
+  { description: 'Flowbook workbook', accept: { 'application/json': [FILE_EXTENSION] } },
+];
+
+export interface OpenedFile {
+  name: string;
+  text: string;
+  size: number;
+  lastModified: number;
+  /** Present only when the browser can save back to this file. */
+  handle?: FileSystemFileHandle;
+}
+
+export interface SavedFile {
+  name: string;
+  lastModified: number;
+  handle?: FileSystemFileHandle;
+  /** True when the browser could only download a copy. */
+  downloaded: boolean;
+}
+
+/** Thrown when the file on disk has different content from what we last read or wrote. */
+export class FileChangedError extends Error {
+  constructor(
+    public readonly diskText: string,
+    public readonly diskLastModified: number,
+  ) {
+    super('The file was changed by someone else after you opened it.');
+    this.name = 'FileChangedError';
+  }
+}
+
+export function isAbort(error: unknown): boolean {
+  return error instanceof DOMException && error.name === 'AbortError';
+}
+
+async function readHandle(handle: FileSystemFileHandle): Promise<OpenedFile> {
+  const file = await handle.getFile();
+  return {
+    name: file.name,
+    text: await file.text(),
+    size: file.size,
+    lastModified: file.lastModified,
+    handle,
+  };
+}
+
+/** Show the open dialog. Returns null if the user cancels. */
+export async function openWithPicker(): Promise<OpenedFile | null> {
+  try {
+    const [handle] = await window.showOpenFilePicker({ types: pickerTypes, multiple: false });
+    if (!handle) return null;
+    const opened = await readHandle(handle);
+    await rememberRecent(handle);
+    return opened;
+  } catch (error) {
+    if (isAbort(error)) return null;
+    throw error;
+  }
+}
+
+/** Fallback for browsers without save-in-place: read a file chosen with <input type="file">. */
+export async function openFromInput(file: File): Promise<OpenedFile> {
+  return {
+    name: file.name,
+    text: await file.text(),
+    size: file.size,
+    lastModified: file.lastModified,
+  };
+}
+
+/** Ask for read/write permission on a remembered file. Must be called from a click. */
+export async function ensurePermission(handle: FileSystemFileHandle): Promise<boolean> {
+  const options: FileSystemHandlePermissionDescriptor = { mode: 'readwrite' };
+  if ((await handle.queryPermission(options)) === 'granted') return true;
+  return (await handle.requestPermission(options)) === 'granted';
+}
+
+export async function openRecent(handle: FileSystemFileHandle): Promise<OpenedFile | null> {
+  if (!(await ensurePermission(handle))) return null;
+  const opened = await readHandle(handle);
+  await rememberRecent(handle);
+  return opened;
+}
+
+/**
+ * Save to the file we opened. `expectedText` is what we last read from or wrote to disk.
+ * If the file's content changed since then, throws FileChangedError unless `force` is set.
+ * A changed timestamp alone (Box Drive syncing, for example) is not treated as a conflict.
+ */
+export async function saveToHandle(
+  handle: FileSystemFileHandle,
+  text: string,
+  expectedText: string,
+  force = false,
+): Promise<SavedFile> {
+  if (!(await ensurePermission(handle))) {
+    throw new Error('Flowbook was not given permission to save this file.');
+  }
+  if (!force) {
+    const onDisk = await handle.getFile();
+    const diskText = await onDisk.text();
+    if (diskText !== expectedText) {
+      throw new FileChangedError(diskText, onDisk.lastModified);
+    }
+  }
+  const writable = await handle.createWritable();
+  await writable.write(text);
+  await writable.close();
+  const after = await handle.getFile();
+  return { name: after.name, lastModified: after.lastModified, handle, downloaded: false };
+}
+
+/** Show the Save As dialog (or download a copy). Returns null if the user cancels. */
+export async function saveAs(text: string, suggestedName: string): Promise<SavedFile | null> {
+  if (!supportsSaveInPlace) {
+    downloadText(text, suggestedName);
+    return { name: suggestedName, lastModified: Date.now(), downloaded: true };
+  }
+  try {
+    const handle = await window.showSaveFilePicker({ suggestedName, types: pickerTypes });
+    const saved = await saveToHandle(handle, text, '', true);
+    await rememberRecent(handle);
+    return saved;
+  } catch (error) {
+    if (isAbort(error)) return null;
+    throw error;
+  }
+}
+
+export function downloadText(text: string, fileName: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ---------------------------------------------------------------------------
+// Recent files. File handles can be stored in IndexedDB; reopening them later
+// needs one permission click per browser session.
+
+export interface RecentFile {
+  name: string;
+  openedAt: number;
+  handle: FileSystemFileHandle;
+}
+
+const recentStore =
+  typeof indexedDB !== 'undefined' ? createStore('flowbook', 'recent') : undefined;
+const RECENT_KEY = 'files';
+const MAX_RECENT = 8;
+
+export async function listRecent(): Promise<RecentFile[]> {
+  if (!recentStore) return [];
+  return (await get<RecentFile[]>(RECENT_KEY, recentStore)) ?? [];
+}
+
+async function rememberRecent(handle: FileSystemFileHandle): Promise<void> {
+  if (!recentStore) return;
+  const existing = await listRecent();
+  const others: RecentFile[] = [];
+  for (const item of existing) {
+    if (!(await item.handle.isSameEntry(handle))) others.push(item);
+  }
+  const next = [{ name: handle.name, openedAt: Date.now(), handle }, ...others].slice(
+    0,
+    MAX_RECENT,
+  );
+  await set(RECENT_KEY, next, recentStore);
+}
+
+export async function forgetRecent(handle: FileSystemFileHandle): Promise<void> {
+  if (!recentStore) return;
+  const existing = await listRecent();
+  const kept: RecentFile[] = [];
+  for (const item of existing) {
+    if (!(await item.handle.isSameEntry(handle))) kept.push(item);
+  }
+  await set(RECENT_KEY, kept, recentStore);
+}
