@@ -1,8 +1,18 @@
 import { SheetMeta } from '../shared/SheetMeta';
-import { useActiveSheet } from '../store/editorStore';
+import { useActiveSheet, useEditor } from '../store/editorStore';
+import { goBack } from './commands';
 
 /** The sheet's title and metadata, as readers will see it. Edited in the side panel. */
 export function SheetHeader() {
   const sheet = useActiveSheet();
-  return sheet ? <SheetMeta sheet={sheet} /> : null;
+  const backTitle = useEditor((s) =>
+    s.sheetBack ? s.doc?.file.sheets.find((x) => x.id === s.sheetBack!.sheetId)?.title : undefined,
+  );
+  if (!sheet) return null;
+  return (
+    <SheetMeta
+      sheet={sheet}
+      back={backTitle !== undefined ? { title: backTitle, onClick: goBack } : undefined}
+    />
+  );
 }

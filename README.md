@@ -4,13 +4,13 @@ A lightweight tool for building **decision trees, flowcharts and workflow docume
 
 Flowbook works like a spreadsheet workbook. A **workbook** holds many **sheets**, and each sheet is one diagram, such as a single HubSpot workflow, a lead-routing decision tree or a lifecycle-stage flow.
 
-> **Status:** Phase 0. The file format and open/save are built, and the diagram canvas comes in Phase 1. See [`docs/PLAN.md`](docs/PLAN.md) for the feature list, what was cut, and the build plan, and [`docs/BOX_DRIVE_TEST.md`](docs/BOX_DRIVE_TEST.md) for the current manual test.
+> **Status:** Phase 3. The editor, the client viewer with its HTML and link exports, and the RevOps kit (HubSpot steps, templates, groups and swimlanes, outlines, links between sheets, legend) are built. PDF, PNG and SVG come in Phase 4. See [`docs/PLAN.md`](docs/PLAN.md) for the feature list, what was cut, and the build plan, [`docs/TEMPLATES.md`](docs/TEMPLATES.md) for the team templates folder, and [`docs/BOX_DRIVE_TEST.md`](docs/BOX_DRIVE_TEST.md) for the manual Box test.
 
 ## How it works
 
 - **No accounts, no database.** Flowbook is a web app hosted for free on GitHub Pages. A workbook is a `.flowbook` file you keep in Box, and you open and save it like a document. Who can see and edit it is set by the Box folder.
-- **Build fast.** Use the keyboard to add nodes and branches, and let auto-layout keep the diagram tidy. You can also paste an indented outline to turn it into a tree.
-- **Speak RevOps.** It has node types for enrollment triggers, if/then branches, delays, property updates, tasks, emails and links to other workflows.
+- **Build fast.** Use the keyboard to add nodes and branches, and let auto-layout keep the diagram tidy. You can also paste an indented outline to turn it into a tree, or start from a template.
+- **Speak RevOps.** It has node types for enrollment triggers, if/then branches, delays, property updates, tasks, emails and links to other workflows. Group steps or put them in swimlanes, and link a step to another sheet.
 - **Read-only deliverables for clients.** Export the whole workbook or chosen sheets as:
   - an **interactive HTML file**, which works offline and lets clients pan, zoom, search, open node details, and expand or collapse branches;
   - a **view-only link**, where the diagram is stored inside the link itself so no server keeps it;
@@ -34,20 +34,21 @@ The browser tests need Playwright's Chromium once: `npx playwright install chrom
 
 Every pull request runs these checks. Each push to `main` deploys to GitHub Pages.
 
-| Folder        | What's in it                                                               |
-| ------------- | -------------------------------------------------------------------------- |
-| `src/format/` | The `.flowbook` file format: schema, version upgrades, read and write      |
-| `src/files/`  | Opening, saving, autosave and crash recovery, recent files                 |
-| `src/model/`  | Graph edits: add, connect, delete, align, copy and paste                   |
-| `src/store/`  | Editor state with undo and redo                                            |
-| `src/layout/` | Automatic layout with ELK                                                  |
-| `src/editor/` | The canvas, shapes, connectors, details panel, sheet tabs and shortcuts    |
-| `src/app/`    | Top bar, start screen and diagnostics page                                 |
-| `src/viewer/` | The read-only client viewer, built on its own into one file                |
-| `src/share/`  | Client deliverables: choosing sheets, view-only links, the HTML export     |
-| `src/shared/` | Shapes, connectors and styles used by both the editor and the viewer       |
-| `e2e/`        | Playwright browser tests                                                   |
-| `samples/`    | Made-up example workbooks (the only `.flowbook` files allowed in the repo) |
+| Folder           | What's in it                                                               |
+| ---------------- | -------------------------------------------------------------------------- |
+| `src/format/`    | The `.flowbook` file format: schema, version upgrades, read and write      |
+| `src/files/`     | Opening, saving, autosave and crash recovery, recent files                 |
+| `src/model/`     | Graph edits: add, connect, delete, align, copy and paste                   |
+| `src/store/`     | Editor state with undo and redo                                            |
+| `src/layout/`    | Automatic layout with ELK                                                  |
+| `src/editor/`    | The canvas, shapes, connectors, details panel, sheet tabs and shortcuts    |
+| `src/app/`       | Top bar, start screen and diagnostics page                                 |
+| `src/viewer/`    | The read-only client viewer, built on its own into one file                |
+| `src/share/`     | Client deliverables: choosing sheets, view-only links, the HTML export     |
+| `src/shared/`    | Shapes, connectors and styles used by both the editor and the viewer       |
+| `src/templates/` | Built-in templates and starting from a team template                       |
+| `e2e/`           | Playwright browser tests                                                   |
+| `samples/`       | Made-up example workbooks (the only `.flowbook` files allowed in the repo) |
 
 ## Stack
 

@@ -80,6 +80,25 @@ export async function openWithPicker(): Promise<OpenedFile | null> {
   }
 }
 
+/**
+ * Read a team template. It is only read, never saved back or added to recent files, and the
+ * picker reopens in the folder last used for templates.
+ */
+export async function pickTemplateFile(): Promise<OpenedFile | null> {
+  try {
+    const [handle] = await window.showOpenFilePicker({
+      types: pickerTypes,
+      multiple: false,
+      id: 'flowbook-templates',
+    });
+    if (!handle) return null;
+    return await openFromInput(await handle.getFile());
+  } catch (error) {
+    if (isAbort(error)) return null;
+    throw error;
+  }
+}
+
 /** Fallback for browsers without save-in-place: read a file chosen with <input type="file">. */
 export async function openFromInput(file: File): Promise<OpenedFile> {
   return {

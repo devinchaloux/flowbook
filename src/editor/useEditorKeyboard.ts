@@ -3,12 +3,15 @@ import { useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
 import {
   addChildOfSelection,
+  addOutlineText,
   addFreeNode,
   addSiblingOfSelection,
   bufferTypeAhead,
   copySelectionText,
   deleteSelection,
   duplicateSelection,
+  groupSelection,
+  ungroupSelection,
   navigate,
   pasteText,
   selectAll,
@@ -36,7 +39,7 @@ export function useEditorKeyboard(newNodePosition: () => { x: number; y: number 
     function onKeyDown(e: KeyboardEvent) {
       if (e.defaultPrevented || isTyping(e.target)) return;
       const ui = useUi.getState();
-      if (ui.typeMenuOpen || ui.settingsOpen) return;
+      if (ui.typeMenuOpen || ui.settingsOpen || ui.outlineOpen) return;
       const store = useEditor.getState();
       if (store.editing) {
         // The label editor is opening but doesn't have focus yet: keep the keys for it.
@@ -61,6 +64,8 @@ export function useEditorKeyboard(newNodePosition: () => { x: number; y: number 
         else if ((k === 'z' && e.shiftKey) || k === 'y') store.redo();
         else if (k === 'a') selectAll();
         else if (k === 'd') duplicateSelection();
+        else if (k === 'g' && e.shiftKey) ungroupSelection();
+        else if (k === 'g') groupSelection();
         else return;
         e.preventDefault();
         return;
@@ -129,7 +134,10 @@ export function useEditorKeyboard(newNodePosition: () => { x: number; y: number 
     function onPaste(e: ClipboardEvent) {
       if (isTyping(e.target) || useEditor.getState().editing) return;
       const text = e.clipboardData?.getData('text/plain');
-      if (text && pasteText(text)) e.preventDefault();
+      if (!text) return;
+      e.preventDefault();
+      // Copied steps paste as steps; any other text becomes steps, one per line.
+      if (!pasteText(text)) addOutlineText(text, newNodePosition());
     }
 
     window.addEventListener('keydown', onKeyDown);

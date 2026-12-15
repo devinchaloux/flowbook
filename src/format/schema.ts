@@ -68,9 +68,18 @@ export const BrandTheme = z.object({
 
 export const Point = z.object({ x: z.number(), y: z.number() });
 
+export const TextSize = z.enum(['normal', 'large']);
+
 export const NodeStyle = z.object({
   color: PaletteColor.optional(),
+  textSize: TextSize.optional(),
 });
+
+/** A group draws a box around its steps; a lane is a band with its title down the side. */
+export const ContainerStyle = z.enum(['group', 'lane']);
+
+export const BranchKind = z.enum(['ifThen', 'valueEquals']);
+export const DelayKind = z.enum(['fixed', 'untilDate', 'untilDayTime']);
 
 /** Structured HubSpot fields. All optional: authors fill in what they know. */
 export const HubspotFields = z.object({
@@ -80,6 +89,11 @@ export const HubspotFields = z.object({
   value: z.string().max(2000).optional(),
   criteria: z.string().max(5000).optional(),
   reenrollment: z.boolean().optional(),
+  /** Branches: an if/then branch, or one path per property value. */
+  branchKind: BranchKind.optional(),
+  /** Delays: how long to wait, e.g. "2 days", "Close date" or "Weekdays at 9am". */
+  delayKind: DelayKind.optional(),
+  delay: z.string().max(200).optional(),
 });
 
 export const FlowNode = z.object({
@@ -96,6 +110,8 @@ export const FlowNode = z.object({
   defaultCollapsed: z.boolean().optional(),
   /** Clicking this node opens another sheet in the same workbook. */
   linkToSheetId: Id.optional(),
+  /** Containers only: drawn as a group box (the default) or a swimlane. */
+  containerStyle: ContainerStyle.optional(),
 });
 
 export const FlowEdge = z.object({
@@ -130,6 +146,13 @@ export const Sheet = z.object({
   viewport: z.object({ x: z.number(), y: z.number(), zoom: z.number().positive() }).optional(),
   /** In the viewer, steps at this level (1 = the first steps) start with their branches closed. */
   collapseBelowLevel: z.number().int().min(1).max(20).optional(),
+  /** The color key shown to readers: hide it, or rename what each color means. */
+  legend: z
+    .object({
+      hidden: z.boolean().optional(),
+      labels: z.partialRecord(PaletteColor, z.string().max(80)).optional(),
+    })
+    .optional(),
   nodes: z.array(FlowNode).default([]),
   edges: z.array(FlowEdge).default([]),
 });
@@ -233,3 +256,8 @@ export type LayoutDirection = z.infer<typeof LayoutDirection>;
 export type BrandThemeData = z.infer<typeof BrandTheme>;
 export type BrandFont = z.infer<typeof BrandFont>;
 export type HeaderStyle = z.infer<typeof HeaderStyle>;
+export type ContainerStyle = z.infer<typeof ContainerStyle>;
+export type BranchKind = z.infer<typeof BranchKind>;
+export type DelayKind = z.infer<typeof DelayKind>;
+export type TextSize = z.infer<typeof TextSize>;
+export type HubspotFieldsData = z.infer<typeof HubspotFields>;

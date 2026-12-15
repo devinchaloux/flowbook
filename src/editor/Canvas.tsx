@@ -15,8 +15,9 @@ import '@xyflow/react/dist/style.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SheetData } from '../format';
 import { applyPositions, computeLayout } from '../layout/elkLayout';
+import { containerRects, isContainer, updateMembership } from '../model/containers';
 import { DEFAULT_SIZE, findNode } from '../model/graph';
-import { useActiveSheet, useEditor } from '../store/editorStore';
+import { getActiveSheet, useActiveSheet, useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
 import {
   NEW_NODE_OFFSET,
@@ -25,16 +26,23 @@ import {
   alignSelection,
   connectNodes,
   distributeSelection,
+  groupSelection,
   startEditingEdge,
   startEditingNode,
   tidyUp,
 } from './commands';
+import { Legend } from '../shared/Legend';
 import { LabeledEdge, type LabeledFlowEdge } from './LabeledEdge';
 import { ShapeNode, type ShapeFlowNode } from './ShapeNode';
+import { ContainerNode, type ContainerFlowNode } from './ContainerNode';
+import { resizing } from './resizeState';
+import { OutlineDialog } from './OutlineDialog';
 import { TypeMenu } from './TypeMenu';
 import { useEditorKeyboard } from './useEditorKeyboard';
 
-const nodeTypes = { shape: ShapeNode };
+type EditorFlowNode = ShapeFlowNode | ContainerFlowNode;
+
+const nodeTypes = { shape: ShapeNode, container: ContainerNode };
 const edgeTypes = { labeled: LabeledEdge };
 const GRID = 20;
 
@@ -53,7 +61,8 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
   const sizes = useEditor((s) => s.sizes);
   const sheets = useEditor((s) => s.doc?.file.sheets);
   const typeMenuOpen = useUi((s) => s.typeMenuOpen);
-  const flow = useReactFlow<ShapeFlowNode, LabeledFlowEdge>();
+  const outlineOpen = useUi((s) => s.outlineOpen);
+  const flow = useReactFlow<EditorFlowNode, LabeledFlowEdge>();
   const wrapper = useRef<HTMLDivElement>(null);
   const freeform = sheet.layoutMode === 'freeform';
   const down = sheet.layoutDirection === 'down';
@@ -69,30 +78,49 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
     return { x: p.x - NEW_NODE_OFFSET.x, y: p.y - NEW_NODE_OFFSET.y };
   });
   useAutoLayout(sheet);
+  useFitWhenAsked();
   useKeepSelectionVisible(wrapper);
 
   const sheetTitles = useMemo(() => new Map((sheets ?? []).map((s) => [s.id, s.title])), [sheets]);
 
-  const nodes = useMemo((): ShapeFlowNode[] => {
+  const nodes = useMemo((): EditorFlowNode[] => {
     const selected = new Set(selection.nodes);
-    return sheet.nodes.map((node) => ({
-      id: node.id,
-      type: 'shape',
-      position: node.position,
-      data: {
-        node,
-        linkTitle: node.linkToSheetId ? sheetTitles.get(node.linkToSheetId) : undefined,
-      },
-      selected: selected.has(node.id),
-      draggable: freeform,
-      // Without its measured size, React Flow hides a node until it re-measures it,
-      // which happens on every edit and swallows keystrokes in the label editor.
-      measured: sizes[node.id],
-      // A starting size makes a new node visible (and its label editor focusable) at once.
-      initialWidth: DEFAULT_SIZE.width,
-      initialHeight: DEFAULT_SIZE.height,
-    }));
-  }, [sheet.nodes, selection.nodes, freeform, sheetTitles, sizes]);
+    const rects = containerRects(sheet, sizes);
+    return sheet.nodes.map((node): EditorFlowNode => {
+      const rect = rects.get(node.id);
+      if (rect) {
+        // A container is drawn at its box, which always holds its steps.
+        return {
+          id: node.id,
+          type: 'container',
+          position: { x: rect.x, y: rect.y },
+          width: rect.width,
+          height: rect.height,
+          measured: { width: rect.width, height: rect.height },
+          data: { node, direction: sheet.layoutDirection, resizable: freeform },
+          selected: selected.has(node.id),
+          draggable: freeform,
+        };
+      }
+      return {
+        id: node.id,
+        type: 'shape',
+        position: node.position,
+        data: {
+          node,
+          linkTitle: node.linkToSheetId ? sheetTitles.get(node.linkToSheetId) : undefined,
+        },
+        selected: selected.has(node.id),
+        draggable: freeform,
+        // Without its measured size, React Flow hides a node until it re-measures it,
+        // which happens on every edit and swallows keystrokes in the label editor.
+        measured: sizes[node.id],
+        // A starting size makes a new node visible (and its label editor focusable) at once.
+        initialWidth: DEFAULT_SIZE.width,
+        initialHeight: DEFAULT_SIZE.height,
+      };
+    });
+  }, [sheet, selection.nodes, freeform, sheetTitles, sizes]);
 
   const edges = useMemo((): LabeledFlowEdge[] => {
     const selected = new Set(selection.edges);
@@ -111,25 +139,44 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
 
   const dragSession = useRef(0);
 
-  function onNodesChange(changes: NodeChangeset<ShapeFlowNode>) {
+  function onNodesChange(changes: NodeChangeset<EditorFlowNode>) {
     const store = useEditor.getState();
+    const current = getActiveSheet();
     const sizes: Record<string, { width: number; height: number }> = {};
     for (const c of changes.getByType('dimensions')) {
-      if (c.dimensions) sizes[c.id] = c.dimensions;
+      // A container's size is its box, not something measured.
+      if (c.dimensions && !isContainer(current && findNode(current, c.id)))
+        sizes[c.id] = c.dimensions;
     }
     if (Object.keys(sizes).length) store.setSizes(sizes);
 
     const moves = changes.getByType('position').filter((c) => c.position);
-    if (moves.length) {
+    if (moves.length && current && !resizing.current) {
+      const rects = containerRects(current, store.sizes);
+      const moved = new Set(moves.map((c) => c.id));
       store.editSheet(
         (s) => {
           for (const c of moves) {
             const node = findNode(s, c.id);
-            if (node && c.position)
-              node.position = { x: Math.round(c.position.x), y: Math.round(c.position.y) };
+            if (!node || !c.position) continue;
+            const p = { x: Math.round(c.position.x), y: Math.round(c.position.y) };
+            const rect = rects.get(node.id);
+            if (!rect) {
+              node.position = p;
+              continue;
+            }
+            // Dragging a container carries its steps along.
+            const dx = p.x - Math.round(rect.x);
+            const dy = p.y - Math.round(rect.y);
+            for (const n of s.nodes) {
+              if (n.id === node.id || (n.parentId === node.id && !moved.has(n.id))) {
+                n.position = { x: n.position.x + dx, y: n.position.y + dy };
+              }
+            }
           }
         },
-        { merge: `drag:${dragSession.current}` },
+        // Boxes stay put while dragging, so a step can be dragged out of one.
+        { merge: `drag:${dragSession.current}`, grow: false },
       );
     }
 
@@ -168,7 +215,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         addFreeNode({ x: p.x - NEW_NODE_OFFSET.x, y: p.y - NEW_NODE_OFFSET.y });
       }}
     >
-      <ReactFlow<ShapeFlowNode, LabeledFlowEdge>
+      <ReactFlow<EditorFlowNode, LabeledFlowEdge>
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
@@ -176,11 +223,33 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onNodeDragStart={() => void dragSession.current++}
+        onNodeDragStop={(_, __, dragged) => {
+          const store = useEditor.getState();
+          // Dropped inside a container: join it. Dropped outside its own: leave it.
+          store.editSheet(
+            (s) =>
+              void updateMembership(
+                s,
+                dragged.map((n) => n.id),
+                store.sizes,
+              ),
+            { merge: `drag:${dragSession.current}` },
+          );
+        }}
         onConnect={(c) => connectNodes(c.source, c.target)}
+        onNodeClick={(e, node) => {
+          // A plain click on one of several selected steps selects just that one.
+          if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+          const { selection, select } = useEditor.getState();
+          if (selection.nodes.length > 1 || selection.edges.length)
+            select({ nodes: [node.id], edges: [] });
+        }}
         onNodeDoubleClick={(_, node) => startEditingNode(node.id)}
         onEdgeDoubleClick={(_, edge) => startEditingEdge(edge.id)}
         onPaneClick={() => useEditor.getState().select({ nodes: [], edges: [] })}
         connectionMode={ConnectionMode.Loose}
+        // Selected groups would otherwise jump in front of their steps.
+        elevateNodesOnSelect={false}
         deleteKeyCode={null}
         disableKeyboardA11y
         zoomOnDoubleClick={false}
@@ -223,6 +292,27 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
           >
             Type…
           </button>
+          <button
+            onClick={() => groupSelection()}
+            disabled={selection.nodes.length === 0}
+            title="Put the selected steps in a group (Ctrl/⌘+G)"
+          >
+            Group
+          </button>
+          <button
+            onClick={() => groupSelection('lane')}
+            disabled={selection.nodes.length === 0}
+            title="Put the selected steps in a swimlane"
+          >
+            Lane
+          </button>
+          <span className="divider" />
+          <button
+            onClick={() => useUi.getState().set({ outlineOpen: true })}
+            title="Type or paste an indented list to add steps"
+          >
+            Outline…
+          </button>
           <button onClick={tidyUp} title="Lay out the whole sheet now">
             Tidy up
           </button>
@@ -243,6 +333,9 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
             )}
           </Panel>
         )}
+        <Panel position="top-right">
+          <Legend sheet={sheet} />
+        </Panel>
         {sheet.nodes.length === 0 && (
           <Panel position="top-center" className="empty-hint">
             Press <kbd>Enter</kbd> or double-click to add the first step.
@@ -254,6 +347,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
           </Panel>
         )}
       </ReactFlow>
+      {outlineOpen && <OutlineDialog origin={() => centerOf(wrapper.current, flow)} />}
     </div>
   );
 }
@@ -281,7 +375,8 @@ function useAutoLayout(sheet: SheetData) {
 
   useEffect(() => {
     if (!pending || running.current) return;
-    if (!sheet.nodes.every((n) => sizes[n.id])) return; // wait for new nodes to be measured
+    // Wait for new steps to be measured. Containers take their size from their steps.
+    if (!sheet.nodes.every((n) => sizes[n.id] || isContainer(n))) return;
     running.current = true;
     const store = useEditor.getState();
     const anchor = store.layoutAnchor;
@@ -300,6 +395,17 @@ function useAutoLayout(sheet: SheetData) {
         setTick((t) => t + 1);
       });
   }, [pending, sizes, sheet, tick]);
+}
+
+/** Fit the sheet in view once a requested layout has landed. */
+function useFitWhenAsked() {
+  const flow = useReactFlow();
+  const ready = useEditor((s) => s.fitPending && !s.layoutPending && !s.layoutRunning);
+  useEffect(() => {
+    if (!ready) return;
+    useEditor.getState().fitDone();
+    requestAnimationFrame(() => void flow.fitView({ maxZoom: 1, padding: 0.2, duration: 200 }));
+  }, [ready, flow]);
 }
 
 /** Pan so the selected or edited node is on screen, e.g. after Tab adds one below the fold. */

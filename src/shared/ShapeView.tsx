@@ -1,20 +1,26 @@
 import type { ReactNode } from 'react';
 import type { FlowNodeData } from '../format';
+import { hubspotSubline } from './hubspot';
+import { iconFor } from './iconPaths';
+import { Icon } from './icons';
 import { defaultColor, nodeTypeInfo, shapeOf } from './theme';
 
 /**
  * How a step looks, shared by the editor and the client viewer so both always match.
  * `label` replaces the label text (the editor puts its text box there); `children` go last.
+ * With `onOpenLink`, the link to another sheet is a button that opens it.
  */
 export function ShapeView({
   node,
   linkTitle,
+  onOpenLink,
   className = '',
   label,
   children,
 }: {
   node: FlowNodeData;
   linkTitle?: string;
+  onOpenLink?: () => void;
   className?: string;
   label?: ReactNode;
   children?: ReactNode;
@@ -22,9 +28,12 @@ export function ShapeView({
   const shape = shapeOf(node.type);
   const color = node.style?.color ?? defaultColor(node.type);
   const tag = nodeTypeInfo[node.type].tag;
+  const icon = iconFor(node);
+  const subline = hubspotSubline(node);
+  const large = node.style?.textSize === 'large' ? ' text-large' : '';
   return (
     <div
-      className={`shape shape-${shape} color-${color} ${className}`.trim()}
+      className={`shape shape-${shape} color-${color}${large} ${className}`.trim()}
       data-testid="node"
       data-node-id={node.id}
       data-node-type={node.type}
@@ -34,7 +43,13 @@ export function ShapeView({
           <polygon points="50,1 99,50 50,99 1,50" />
         </svg>
       )}
-      {tag && <div className="shape-tag">HubSpot · {tag}</div>}
+      {tag && (
+        <div className="shape-tag">
+          {icon && <Icon name={icon} />}
+          <span>{tag}</span>
+          {subline && <span className="subline">· {subline}</span>}
+        </div>
+      )}
       {label ?? (
         <div className="shape-label">
           {node.label || <span className="placeholder">Untitled</span>}
@@ -43,7 +58,22 @@ export function ShapeView({
       {(node.details || linkTitle) && (
         <div className="shape-meta">
           {node.details && <span title="Has notes">Notes</span>}
-          {linkTitle && <span title={`Links to sheet: ${linkTitle}`}>→ {linkTitle}</span>}
+          {linkTitle &&
+            (onOpenLink ? (
+              <button
+                className="sheet-link nodrag"
+                title={`Open the sheet “${linkTitle}”`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenLink();
+                }}
+                onDoubleClick={(e) => e.stopPropagation()}
+              >
+                → {linkTitle}
+              </button>
+            ) : (
+              <span title={`Links to sheet: ${linkTitle}`}>→ {linkTitle}</span>
+            ))}
         </div>
       )}
       {children}

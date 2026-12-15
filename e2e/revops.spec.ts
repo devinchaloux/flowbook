@@ -1,0 +1,295 @@
+import type { Page } from '@playwright/test';
+import {
+  expect,
+  newWorkbook,
+  node,
+  nodeLabels,
+  nodes,
+  openSample,
+  routingWorkbook,
+  sample,
+  shareLink,
+  test,
+  typeLabel,
+} from './fixtures';
+
+const details = (page: Page) => page.getByRole('complementary', { name: 'Details' });
+
+async function fromTemplate(page: Page, name: RegExp) {
+  await page.goto('./');
+  await page.getByRole('button', { name: 'New from a template…' }).click();
+  await page.getByRole('button', { name }).click();
+}
+
+/** Paste text onto the canvas, as Ctrl/⌘+V does. */
+async function paste(page: Page, text: string) {
+  await page.evaluate((t) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', t);
+    document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true }));
+  }, text);
+}
+
+test.describe('RevOps kit and faster building', () => {
+  test('a lead routing workflow from a template grows to 25 steps from the keyboard and an outline', async ({
+    page,
+  }) => {
+    await fromTemplate(page, /Lead routing/);
+    await expect(page.getByRole('tab', { name: 'Lead routing' })).toBeVisible();
+    await expect(page.getByText('Not saved yet')).toBeVisible();
+    const start = await nodes(page).count();
+    expect(start).toBe(17);
+
+    // HubSpot steps carry their type, an icon and structured fields.
+    const rotate = node(page, 'Rotate owner among SMB reps');
+    await expect(rotate.locator('.shape-tag')).toContainText('Action');
+    await expect(rotate.locator('.shape-tag svg')).toHaveCount(1);
+    await node(page, '1 business day').click();
+    await expect(details(page).getByLabel('Wait')).toHaveValue('fixed');
+    await expect(details(page).getByLabel('How long')).toHaveValue('1 business day');
+
+    // Keyboard building: Tab adds the next step.
+    await node(page, 'Add to list: International leads').click();
+    await page.keyboard.press('Tab');
+    await typeLabel(page, 'Notify the partner team', 'Tab');
+    await typeLabel(page, 'Log the hand-off');
+    await expect(nodes(page)).toHaveCount(start + 2);
+    await details(page).getByRole('combobox', { name: 'Action', exact: true }).fill('Webhook');
+    await expect(node(page, 'Log the hand-off').locator('.shape-tag')).toContainText('Webhook');
+
+    // An outline under the selected step.
+    await node(page, 'Send internal notification to the SMB manager').click();
+    await page.getByRole('button', { name: 'Outline…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add from an outline' });
+    await dialog
+      .getByLabel('Outline')
+      .fill(
+        '[Delay] 2 days\n  ? Owner responded\n    Yes: [End] Done\n    No: Rotate owner to the backup queue\n    > Backup queue is the team lead',
+      );
+    await expect(dialog.getByRole('status')).toHaveText(
+      '4 steps, 1 decision, under “Send internal notification to the SMB manager”',
+    );
+    await dialog.getByRole('button', { name: 'Add steps' }).click();
+    await expect(nodes(page)).toHaveCount(start + 6);
+    await expect(node(page, '2 days')).toHaveAttribute('data-node-type', 'hubspot.delay');
+    await expect(node(page, 'Owner responded')).toHaveAttribute('data-node-type', 'hubspot.branch');
+    await node(page, 'Rotate owner to the backup queue').click();
+    await expect(details(page).getByLabel('Notes')).toHaveValue('Backup queue is the team lead');
+    await expect(details(page).getByRole('combobox', { name: 'Action', exact: true })).toHaveValue(
+      'Rotate owner',
+    );
+
+    // Two more and it's a 25-step workflow.
+    await page.keyboard.press('Tab');
+    await typeLabel(page, 'Create task: Call within 4 hours', 'Tab');
+    await typeLabel(page, 'Send email: Intro from the new owner');
+    await expect(nodes(page)).toHaveCount(25);
+  });
+
+  test('pasting a bulleted list onto the canvas builds the tree', async ({ page }) => {
+    await newWorkbook(page);
+    await paste(
+      page,
+      [
+        '● Is the lead in a sales territory?',
+        '○ Yes: Assign by territory',
+        '○ No: Send to the partner team',
+        '■ Notify the partner manager',
+      ].join('\n'),
+    );
+    await expect(nodes(page)).toHaveCount(4);
+    await expect(node(page, 'Is the lead in a sales territory?')).toHaveAttribute(
+      'data-node-type',
+      'decision',
+    );
+    await expect(page.getByTestId('edge-label')).toHaveText(['Yes', 'No']);
+    // Undo removes the whole paste.
+    await page.keyboard.press('Control+z');
+    await expect(nodes(page)).toHaveCount(0);
+  });
+
+  test('steps link to other sheets, in the editor and for clients', async ({ page, browser }) => {
+    await fromTemplate(page, /Lead routing/);
+    await node(page, 'Send internal notification to the account executive').click();
+    await page.keyboard.press('Tab');
+    await typeLabel(page, 'Enroll in Enterprise nurture');
+    await details(page)
+      .getByLabel('Links to sheet')
+      .selectOption({ label: 'New sheet “Enterprise nurture”' });
+    await expect(page.getByRole('tab', { name: 'Enterprise nurture' })).toBeVisible();
+
+    const chip = page.getByRole('button', { name: '→ Enterprise nurture' });
+    await chip.click();
+    await expect(page.getByRole('heading', { name: 'Enterprise nurture' })).toBeVisible();
+    await page.getByRole('button', { name: '← Back to Lead routing' }).click();
+    await expect(page.getByRole('heading', { name: 'Lead routing' })).toBeVisible();
+    await expect(details(page).getByLabel('Label')).toHaveValue('Enroll in Enterprise nurture');
+
+    const client = await (await browser.newContext()).newPage();
+    await client.goto(await shareLink(page));
+    await client.getByRole('button', { name: '→ Enterprise nurture' }).click();
+    await expect(client.getByRole('tab', { name: 'Enterprise nurture' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await client.getByRole('button', { name: '← Back to Lead routing' }).click();
+    await expect(client.getByRole('tab', { name: 'Lead routing' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(client.getByRole('complementary', { name: 'Step details' })).toContainText(
+      'Enroll in Enterprise nurture',
+    );
+    await client.context().close();
+  });
+
+  test('groups and swimlanes, closed into one step for clients', async ({
+    page,
+    files,
+    browser,
+  }) => {
+    await openSample(page, files, 'Routing.flowbook', routingWorkbook(), 'Lead routing');
+    await node(page, 'German team').click();
+    await node(page, 'English team').click({ modifiers: ['ControlOrMeta'] });
+    await page.keyboard.press('ControlOrMeta+g');
+    await typeLabel(page, 'EMEA teams');
+    const group = page.getByTestId('container').filter({ hasText: 'EMEA teams' });
+    await expect(group).toBeVisible();
+    await expect(details(page).getByRole('heading', { name: 'Group' })).toBeVisible();
+    await expect(details(page)).toContainText('2 steps inside');
+
+    // Move another step in from the details panel, and undo it.
+    await node(page, 'Check language').click();
+    await details(page)
+      .getByRole('combobox', { name: 'Container', exact: true })
+      .selectOption({ label: 'EMEA teams' });
+    await group.locator('.container-header').click();
+    await expect(details(page)).toContainText('3 steps inside');
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await group.locator('.container-header').click();
+    await expect(details(page)).toContainText('2 steps inside');
+
+    // The group's steps sit inside its box.
+    const box = (await group.boundingBox())!;
+    for (const label of ['German team', 'English team']) {
+      const step = (await node(page, label).boundingBox())!;
+      expect(step.x).toBeGreaterThan(box.x);
+      expect(step.y).toBeGreaterThan(box.y);
+      expect(step.x + step.width).toBeLessThan(box.x + box.width);
+      expect(step.y + step.height).toBeLessThan(box.y + box.height);
+    }
+
+    await details(page).getByLabel('Start closed for clients').check();
+    const client = await (await browser.newContext()).newPage();
+    await client.goto(await shareLink(page));
+    await client.getByRole('button', { name: 'Expand all' }).click();
+    await client.getByRole('button', { name: 'Collapse all' }).click();
+    await client.getByRole('button', { name: 'Expand all' }).click();
+    // Expand all opens everything, groups included.
+    await expect(node(client, 'German team')).toBeVisible();
+    await client.getByRole('button', { name: 'Close EMEA teams into one step' }).click();
+    await expect(node(client, 'German team')).toHaveCount(0);
+    const summary = client.getByTestId('node').filter({ hasText: 'EMEA teams' });
+    await expect(summary).toContainText('2 steps inside');
+    // The flow still runs through the closed group.
+    await expect(node(client, 'Notify the owner')).toBeVisible();
+    // Search finds steps inside a closed group and opens it.
+    await client.getByRole('searchbox', { name: 'Search this sheet' }).fill('English');
+    await expect(node(client, 'English team')).toBeVisible();
+    await client.context().close();
+
+    // A swimlane, then ungroup.
+    await group.locator('.container-header').click();
+    await details(page).getByLabel('Style').selectOption('lane');
+    await expect(page.locator('.container-lane')).toHaveCount(1);
+    const count = await nodes(page).count();
+    await page.keyboard.press('ControlOrMeta+Shift+g');
+    await expect(page.getByTestId('container')).toHaveCount(0);
+    await expect(nodes(page)).toHaveCount(count);
+  });
+
+  test('on a Freeform sheet, steps join and leave a group by dragging', async ({ page }) => {
+    await newWorkbook(page);
+    await page.keyboard.press('Enter');
+    await typeLabel(page, 'Inside');
+    await page.keyboard.press('Tab');
+    await typeLabel(page, 'Outside');
+    await page.keyboard.press('Escape');
+    await details(page).getByLabel('Layout').selectOption('freeform');
+    await node(page, 'Inside').click();
+    await page.keyboard.press('ControlOrMeta+g');
+    await typeLabel(page, 'Team');
+    const group = page.getByTestId('container');
+
+    const drag = async (label: string, to: { x: number; y: number }) => {
+      const from = (await node(page, label).boundingBox())!;
+      await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(to.x, to.y, { steps: 8 });
+      await page.mouse.up();
+    };
+    const box = (await group.boundingBox())!;
+    await drag('Outside', { x: box.x + box.width - 30, y: box.y + box.height - 20 });
+    await node(page, 'Outside').click();
+    await expect(
+      details(page).getByRole('combobox', { name: 'Container', exact: true }),
+    ).toHaveValue(/.+/);
+    await group.locator('.container-header').click();
+    await expect(details(page)).toContainText('2 steps inside');
+
+    const grown = (await group.boundingBox())!;
+    // Down and to the left, clear of the overview map in the corner.
+    await drag('Outside', { x: grown.x - 150, y: grown.y + grown.height + 120 });
+    await node(page, 'Outside').click();
+    await expect(
+      details(page).getByRole('combobox', { name: 'Container', exact: true }),
+    ).toHaveValue('');
+  });
+
+  test('the legend names colors after their steps, and authors can rename or hide it', async ({
+    page,
+    browser,
+  }) => {
+    await fromTemplate(page, /Decision tree/);
+    const legend = page.getByRole('group', { name: 'Legend' });
+    await expect(legend).toContainText('Decision');
+    await expect(legend).toContainText('Process step');
+
+    await page.locator('.react-flow__pane').click({ position: { x: 700, y: 600 } });
+    await details(page).getByLabel('Legend name for Purple').fill('Question');
+    await expect(legend).toContainText('Question');
+
+    const client = await (await browser.newContext()).newPage();
+    await client.goto(await shareLink(page));
+    await expect(client.getByRole('group', { name: 'Legend' })).toContainText('Question');
+    await client.context().close();
+
+    await details(page).getByLabel('Show the color legend').uncheck();
+    await expect(legend).toHaveCount(0);
+  });
+
+  test('a team template opens as a new copy and never changes', async ({ page, files }) => {
+    await page.goto('./');
+    await files.write('Team template.flowbook', sample);
+    await files.pick('Team template.flowbook');
+    await page.getByRole('button', { name: 'New from a template…' }).click();
+    await page.getByRole('button', { name: 'Open a team template…' }).click();
+    await expect(page.getByRole('tab', { name: 'Inbound lead routing' })).toBeVisible();
+    await expect(page.getByText('Not saved yet')).toBeVisible();
+
+    await node(page, 'Rotate to Enterprise team').click();
+    await typeLabel(page, 'Rotate to the Enterprise pod');
+    await page.keyboard.press('ControlOrMeta+s');
+    await expect(page.getByText(/^Saved/)).toBeVisible();
+    expect(await files.lastSuggested()).toBe('Example Co. RevOps workflows.flowbook');
+    expect(await files.read('Team template.flowbook')).toBe(sample);
+    const saved = await files.json('Example Co. RevOps workflows.flowbook');
+    expect(saved.workbook.id).not.toBe(JSON.parse(sample).workbook.id);
+
+    // Built-in templates also add sheets to an open workbook.
+    await page.getByRole('button', { name: 'From template…' }).click();
+    await page.getByRole('button', { name: /Deal stage automation/ }).click();
+    await expect(page.getByRole('tab', { name: 'Deal stage automation' })).toBeVisible();
+    expect(await nodeLabels(page)).toContain('Deal stage changes');
+  });
+});

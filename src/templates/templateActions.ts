@@ -1,0 +1,105 @@
+import {
+  createWorkbook,
+  newId,
+  parseFlowbook,
+  suggestedFileName,
+  type FlowbookFile,
+  type SheetData,
+} from '../format';
+import { readDefaultBrand } from '../editor/brandDefault';
+import type { OpenedFile } from '../files/fileAccess';
+import { confirmDiscard, describeError, userMessage } from '../files/fileActions';
+import { useEditor } from '../store/editorStore';
+import { useUi } from '../store/uiStore';
+import { sheetFromTemplate, type Template } from './builtIn';
+
+/**
+ * Starting from a template never touches the template: a built-in one is copied, and a team
+ * template file is read once and opened as a new, unsaved workbook (Save asks where to put it).
+ */
+
+const editor = () => useEditor.getState();
+
+function openNew(file: FlowbookFile, note: string) {
+  editor().openDoc({
+    file,
+    fileName: suggestedFileName(file.workbook.title),
+    diskText: null,
+    savedFile: null,
+  });
+  useUi.getState().set({ error: null, conflict: null, templatesOpen: false });
+  editor().requestLayout(null, { fit: true });
+  editor().note(note);
+}
+
+export function newWorkbookFromTemplate(template: Template) {
+  if (!confirmDiscard()) return;
+  const file = createWorkbook(template.title);
+  file.sheets = [sheetFromTemplate(template)];
+  const brand = readDefaultBrand();
+  if (brand) file.workbook.theme = brand;
+  openNew(file, `Created a new workbook from the "${template.title}" template`);
+}
+
+export function addSheetFromTemplate(template: Template) {
+  const sheet = sheetFromTemplate(template);
+  editor().edit((f) => void f.sheets.push(sheet));
+  editor().setActiveSheet(sheet.id);
+  editor().requestLayout(null, { fit: true });
+  useUi.getState().set({ templatesOpen: false });
+}
+
+/** Draft copies of a workbook's sheets with fresh ids, keeping links between them. */
+export function copySheets(sheets: SheetData[]): SheetData[] {
+  const ids = new Map(sheets.map((s) => [s.id, newId()]));
+  return sheets.map((sheet) => {
+    const copy = structuredClone(sheet);
+    copy.id = ids.get(sheet.id)!;
+    delete copy.viewport;
+    copy.metadata.status = 'draft';
+    for (const node of copy.nodes) {
+      if (!node.linkToSheetId) continue;
+      const target = ids.get(node.linkToSheetId);
+      if (target) node.linkToSheetId = target;
+      else delete node.linkToSheetId;
+    }
+    return copy;
+  });
+}
+
+/** A team template as a new workbook of its own, so the template file is never overwritten. */
+export function workbookFromTeamTemplate(template: FlowbookFile, now = new Date()): FlowbookFile {
+  const file = structuredClone(template);
+  file.workbook.id = newId();
+  file.workbook.createdAt = file.workbook.updatedAt = now.toISOString();
+  delete file.exportedAt;
+  file.sheets = copySheets(file.sheets);
+  return file;
+}
+
+function readTemplate(opened: OpenedFile): FlowbookFile | null {
+  try {
+    return parseFlowbook(opened.text);
+  } catch (e) {
+    useUi.getState().set({ error: `“${opened.name}” can’t be used: ${userMessage(e)}` });
+    editor().note(`Template "${opened.name}" failed to load: ${describeError(e)}`, 'error');
+    return null;
+  }
+}
+
+export function newWorkbookFromTeamTemplate(opened: OpenedFile) {
+  if (!confirmDiscard()) return;
+  const template = readTemplate(opened);
+  if (!template) return;
+  openNew(workbookFromTeamTemplate(template), `Created a new workbook from "${opened.name}"`);
+}
+
+export function addSheetsFromTeamTemplate(opened: OpenedFile) {
+  const template = readTemplate(opened);
+  if (!template) return;
+  const sheets = copySheets(template.sheets);
+  editor().edit((f) => void f.sheets.push(...sheets));
+  editor().setActiveSheet(sheets[0]!.id);
+  useUi.getState().set({ templatesOpen: false });
+  editor().note(`Added ${sheets.length} sheet(s) from "${opened.name}"`);
+}

@@ -20,13 +20,14 @@ import {
 } from './files/fileActions';
 import { isDirty, useEditor } from './store/editorStore';
 import { useUi } from './store/uiStore';
+import { TemplatesDialog } from './templates/TemplatesDialog';
 
 const AUTOSAVE_DELAY = 1500;
 const DRAFT_DELAY = 800;
 
 export function App() {
   const doc = useEditor((s) => s.doc);
-  const { error, conflict, settingsOpen, shortcutsOpen, shareOpen } = useUi();
+  const { error, conflict, settingsOpen, shortcutsOpen, shareOpen, templatesOpen } = useUi();
   const fileInput = useRef<HTMLInputElement>(null);
 
   useFileShortcuts(() => fileInput.current?.click());
@@ -93,6 +94,7 @@ export function App() {
       {settingsOpen && <WorkbookSettings />}
       {shortcutsOpen && <ShortcutsHelp />}
       {shareOpen && <ShareDialog />}
+      {templatesOpen && <TemplatesDialog />}
       <input
         ref={fileInput}
         type="file"

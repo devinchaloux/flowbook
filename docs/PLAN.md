@@ -95,7 +95,7 @@ _Last updated: 2026-12-15 (v2: changed to a file-based app with no accounts)_
 - **Outline to tree:** paste an indented list (from Google Docs, Notion, Slack or a text file) and get a diagram. Indentation becomes parent and child. Lines like `? Is owner assigned?` become decision nodes.
 - **Templates:**
   - Built-in starters: Lead routing, Lifecycle stage progression, Deal stage automation, MQL to SQL handoff, Generic decision tree.
-  - **Team templates** are ordinary `.flowbook` files in a shared Box "Templates" folder. Open one and use Save As.
+  - **Team templates** are ordinary `.flowbook` files in a shared Box "Templates" folder. Starting from one opens a new, unsaved copy, so the template itself is never changed (see `docs/TEMPLATES.md`).
 
 ### 3.4 RevOps and HubSpot kit
 
@@ -242,13 +242,13 @@ Size estimates assume one developer. **S** is about 1 to 2 days, **M** is about 
 
 ### Phase 3: RevOps kit and faster building (M)
 
-- [ ] Add the HubSpot node types with structured fields and icons.
-- [ ] Add links between sheets.
-- [ ] Add containers and swimlanes that collapse in the viewer.
-- [ ] Add outline-to-tree paste.
-- [ ] Add the built-in templates and set up the Box "Templates" folder.
-- [ ] Add the auto-generated legend and the fixed style palette.
-- **Done when:** a real HubSpot lead-routing workflow (about 25 actions) can be documented from a template in under 15 minutes.
+- [x] Add the HubSpot node types with structured fields and icons. Each type shows only the fields that apply to it (branch type, wait type and length, action type with a list of common actions). Steps show an icon chosen from the action type, and steps added from an outline get their action type guessed from the label.
+- [x] Add links between sheets. A linked step shows "→ sheet name"; clicking it jumps there, and a Back button returns. "New sheet" in the link field creates the sheet and links it in one step. Clients can follow links in the viewer too.
+- [x] Add containers and swimlanes that collapse in the viewer. Select steps and press `Ctrl/⌘+G` (or Group / Lane in the toolbar). Groups are boxes around their steps; swimlanes are full-width bands (or full-height, for left-to-right sheets). Tidy sheets lay groups out together; on Freeform sheets, steps join or leave a group by dragging, and groups can be resized. In the viewer, clients can close a group into one summary step and open it again; the flow still runs through it, and search opens it. A group can start closed. Groups don't nest.
+- [x] Add outline-to-tree paste. Paste an indented list onto the canvas (or use Outline… for a preview first). Bullets, tabs and Google Docs list levels all work. `?` makes a decision, `Yes:` names a branch, `[Delay]` sets a type, and `>` adds a note.
+- [x] Add the built-in templates and set up the Box "Templates" folder. Five built-in starters (Lead routing, Lifecycle stage progression, Deal stage automation, MQL to SQL handoff, Decision tree), for a new workbook or as a new sheet. Team templates open from Box as a new copy. _(Setting up the Box folder itself is a manual step: see `docs/TEMPLATES.md`.)_
+- [x] Add the auto-generated legend and the fixed style palette. The legend appears when a sheet uses two or more colors, names each color after the step types that use it, and can be renamed or hidden per sheet. Steps gain a large text size.
+- **Done when:** a real HubSpot lead-routing workflow (about 25 actions) can be documented from a template in under 15 minutes. _(An end-to-end test grows the Lead routing template from 17 to 25 steps with the keyboard and an outline, checking types and fields along the way. Timing it on a real workflow is a check for the team.)_
 
 ### Phase 4: PDF and images (M)
 
@@ -276,18 +276,20 @@ Size estimates assume one developer. **S** is about 1 to 2 days, **M** is about 
 
 ## 7. Decisions log
 
-| Date       | Decision                                                                                                                                                                                               |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 2026-12-15 | **File-based app with no accounts.** Workbooks are `.flowbook` files stored in Box. The app is hosted on GitHub Pages.                                                                                 |
-| 2026-12-15 | **Storage is Box**, through Box Drive.                                                                                                                                                                 |
-| 2026-12-15 | **Anyone at the company can edit by default**, handled with Box team folder permissions.                                                                                                               |
-| 2026-12-15 | **Branding:** a configurable brand theme plus the client's logo on the viewer and PDF cover.                                                                                                           |
-| 2026-12-15 | **HubSpot import moved to the backlog**, because client API tokens are rarely available.                                                                                                               |
-| 2026-12-15 | **Ownership:** Flowbook is the personal work of its author, kept in a personal GitHub account. Organizations use it under a separate written license.                                                  |
-| 2026-12-15 | **License: all rights reserved** (see `LICENSE`). The repository stays public, but no use rights are granted beyond GitHub's own terms.                                                                |
-| 2026-12-15 | **Hosting stays with the owner** at the personal GitHub Pages address, which view-only links depend on. A licensee that needs independence can host its own copy of the static site under its license. |
-| 2026-12-15 | **Format addition:** sheets gain `layoutDirection` (`down` or `right`). Older files without it read as `down`, so no format version bump is needed.                                                    |
-| 2026-12-15 | **Format additions for sharing:** workbooks gain an optional `theme` (brand), sheets an optional `collapseBelowLevel`, and deliverables an `exportedAt` time. All optional, so no version bump.        |
+| Date       | Decision                                                                                                                                                                                                                                        |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-15 | **File-based app with no accounts.** Workbooks are `.flowbook` files stored in Box. The app is hosted on GitHub Pages.                                                                                                                          |
+| 2026-12-15 | **Storage is Box**, through Box Drive.                                                                                                                                                                                                          |
+| 2026-12-15 | **Anyone at the company can edit by default**, handled with Box team folder permissions.                                                                                                                                                        |
+| 2026-12-15 | **Branding:** a configurable brand theme plus the client's logo on the viewer and PDF cover.                                                                                                                                                    |
+| 2026-12-15 | **HubSpot import moved to the backlog**, because client API tokens are rarely available.                                                                                                                                                        |
+| 2026-12-15 | **Ownership:** Flowbook is the personal work of its author, kept in a personal GitHub account. Organizations use it under a separate written license.                                                                                           |
+| 2026-12-15 | **License: all rights reserved** (see `LICENSE`). The repository stays public, but no use rights are granted beyond GitHub's own terms.                                                                                                         |
+| 2026-12-15 | **Hosting stays with the owner** at the personal GitHub Pages address, which view-only links depend on. A licensee that needs independence can host its own copy of the static site under its license.                                          |
+| 2026-12-15 | **Format addition:** sheets gain `layoutDirection` (`down` or `right`). Older files without it read as `down`, so no format version bump is needed.                                                                                             |
+| 2026-12-15 | **Format additions for the RevOps kit:** steps gain an optional `containerStyle` (group or lane) and text size; HubSpot fields gain branch type, wait type and wait length; sheets gain an optional `legend`. All optional, so no version bump. |
+| 2026-12-15 | **Containers don't nest**, and step positions stay absolute in the file. One level of grouping keeps diagrams readable and files simple.                                                                                                        |
+| 2026-12-15 | **Format additions for sharing:** workbooks gain an optional `theme` (brand), sheets an optional `collapseBelowLevel`, and deliverables an `exportedAt` time. All optional, so no version bump.                                                 |
 
 ## 8. Open questions (none block Phase 0)
 

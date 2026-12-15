@@ -5,6 +5,7 @@ import {
   Handle,
   MarkerType,
   MiniMap,
+  Panel,
   Position,
   ReactFlow,
   ReactFlowProvider,
@@ -17,11 +18,20 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import type { FlowEdgeData, FlowNodeData, SheetData } from '../format';
+import type { FlowEdgeData, FlowNodeData, LayoutDirection, SheetData } from '../format';
 import { computeLayout, type Positions } from '../layout/elkLayout';
 import { DEFAULT_SIZE, type Sizes } from '../model/graph';
-import { computeVisibility, hasChildren, routeTo, searchSheet } from '../model/visibility';
+import { containerRects, isContainer } from '../model/containers';
+import {
+  hasChildren,
+  readerView,
+  routeTo,
+  searchSheet,
+  type ReaderView,
+} from '../model/visibility';
+import { ContainerView } from '../shared/ContainerView';
 import { dashFor, edgeGeometry } from '../shared/edgeGeometry';
+import { Legend } from '../shared/Legend';
 import { ShapeView } from '../shared/ShapeView';
 import { useCollapsed, useViewer } from './viewerStore';
 
@@ -50,7 +60,12 @@ const ViewNode = memo(function ViewNode({ data, selected }: NodeProps<ViewFlowNo
     .filter(Boolean)
     .join(' ');
   return (
-    <ShapeView node={node} linkTitle={data.linkTitle} className={classes}>
+    <ShapeView
+      node={node}
+      linkTitle={data.linkTitle}
+      onOpenLink={() => useViewer.getState().followLink(node.id)}
+      className={classes}
+    >
       <Handle type="target" position={Position.Top} id="t" isConnectable={false} />
       <Handle type="target" position={Position.Left} id="l" isConnectable={false} />
       <Handle type="source" position={Position.Bottom} id="b" isConnectable={false} />
@@ -106,7 +121,57 @@ const ViewEdge = memo(function ViewEdge(props: EdgeProps<ViewFlowEdge>) {
   );
 });
 
-const nodeTypes = { view: ViewNode };
+type ViewContainerData = {
+  node: FlowNodeData;
+  direction: LayoutDirection;
+  /** Steps inside, when closed; null when open. */
+  closed: number | null;
+  dim: boolean;
+};
+type ViewContainerNode = Node<ViewContainerData, 'container'>;
+
+const ViewContainer = memo(function ViewContainer({
+  data,
+  selected,
+}: NodeProps<ViewContainerNode>) {
+  const { node, direction, closed } = data;
+  const toggle = useViewer((s) => s.toggle);
+  const name = node.label || (node.containerStyle === 'lane' ? 'this lane' : 'this group');
+  const button = (
+    <button
+      className={`nodrag ${closed !== null ? 'branch-toggle closed' : 'group-toggle'}`}
+      aria-expanded={closed === null}
+      aria-label={
+        closed !== null
+          ? `Open ${name} (${closed} step${closed === 1 ? '' : 's'})`
+          : `Close ${name} into one step`
+      }
+      title={closed !== null ? 'Show the steps inside' : 'Close into one step'}
+      onClick={(e) => {
+        e.stopPropagation();
+        toggle(node.id);
+      }}
+    >
+      {closed !== null ? `+${closed}` : '−'}
+    </button>
+  );
+  return (
+    <ContainerView
+      node={node}
+      direction={direction}
+      closed={closed !== null ? { count: closed } : undefined}
+      toggle={button}
+      className={[selected && 'selected', data.dim && 'dim'].filter(Boolean).join(' ')}
+    >
+      <Handle type="target" position={Position.Top} id="t" isConnectable={false} />
+      <Handle type="target" position={Position.Left} id="l" isConnectable={false} />
+      <Handle type="source" position={Position.Bottom} id="b" isConnectable={false} />
+      <Handle type="source" position={Position.Right} id="r" isConnectable={false} />
+    </ContainerView>
+  );
+});
+
+const nodeTypes = { view: ViewNode, container: ViewContainer };
 const edgeTypes = { view: ViewEdge };
 
 export function ViewerCanvas({
@@ -131,47 +196,107 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
   const [sizes, setSizes] = useState<Sizes>({});
   const down = sheet.layoutDirection === 'down';
 
-  const { visible, hiddenBy } = useMemo(
-    () => computeVisibility(sheet, collapsed),
-    [sheet, collapsed],
-  );
-  const positions = useLayoutPositions(sheet, visible, sizes);
+  // Closed containers stand in for their steps; closed steps hide their branches.
+  const view = useMemo(() => readerView(sheet, collapsed), [sheet, collapsed]);
+  const { visible, hiddenBy, closed } = view;
+  const openContainer = (id: string) =>
+    !closed.has(id) && isContainer(view.sheet.nodes.find((n) => n.id === id));
+  const positions = useLayoutPositions(view, sizes, visible.size === sheet.nodes.length);
   // Fit once real sizes are known; before that, steps have a placeholder size.
-  const ready = positions !== null && [...visible].every((id) => sizes[id]);
+  const ready = positions !== null && [...visible].every((id) => sizes[id] || openContainer(id));
   useFitOnOpen(ready);
   useFocusSelected(ready);
 
-  const route = useMemo(() => (selected ? routeTo(sheet, selected) : null), [sheet, selected]);
+  const route = useMemo(
+    () => (selected ? routeTo(view.sheet, selected) : null),
+    [view.sheet, selected],
+  );
   const matches = useMemo(() => new Set(searchSheet(sheet, query)), [sheet, query]);
 
-  const nodes = useMemo(
-    (): ViewFlowNode[] =>
-      sheet.nodes
-        .filter((n) => visible.has(n.id))
-        .map((node) => ({
+  const nodes = useMemo((): (ViewFlowNode | ViewContainerNode)[] => {
+    const shown = view.sheet.nodes
+      .filter((n) => visible.has(n.id))
+      .map((n) => {
+        const p = positions?.[n.id];
+        if (!p) return n;
+        const placed = { ...n, position: { x: p.x, y: p.y } };
+        if (p.width !== undefined && p.height !== undefined)
+          placed.size = { width: p.width, height: p.height };
+        return placed;
+      });
+    const rects = containerRects({ ...view.sheet, nodes: shown }, sizes);
+    return shown.map((node): ViewFlowNode | ViewContainerNode => {
+      const dim = !!route && !route.nodes.has(node.id);
+      const count = closed.get(node.id);
+      if (isContainer(node)) {
+        const rect = count === undefined ? rects.get(node.id) : undefined;
+        return {
           id: node.id,
-          type: 'view',
-          position: positions?.[node.id] ?? node.position,
+          type: 'container',
+          position: rect ? { x: rect.x, y: rect.y } : node.position,
+          ...(rect
+            ? {
+                width: rect.width,
+                height: rect.height,
+                measured: { width: rect.width, height: rect.height },
+              }
+            : {
+                measured: sizes[node.id],
+                initialWidth: DEFAULT_SIZE.width,
+                initialHeight: DEFAULT_SIZE.height,
+              }),
           data: {
             node,
-            linkTitle: node.linkToSheetId ? sheetTitles.get(node.linkToSheetId) : undefined,
-            hidden: hasChildren(sheet, node.id) ? (hiddenBy.get(node.id) ?? 0) : null,
-            collapsed: collapsed.has(node.id),
-            dim: !!route && !route.nodes.has(node.id),
-            match: matches.has(node.id),
+            direction: sheet.layoutDirection,
+            closed: count ?? null,
+            // Open containers stay clear; only a closed one on another route dims.
+            dim: count !== undefined && dim,
           },
           selected: node.id === selected,
-          measured: sizes[node.id],
-          initialWidth: DEFAULT_SIZE.width,
-          initialHeight: DEFAULT_SIZE.height,
-        })),
-    [sheet, visible, positions, sheetTitles, hiddenBy, collapsed, route, matches, selected, sizes],
-  );
+        };
+      }
+      return {
+        id: node.id,
+        type: 'view',
+        position: node.position,
+        data: {
+          node,
+          linkTitle: node.linkToSheetId ? sheetTitles.get(node.linkToSheetId) : undefined,
+          hidden: hasChildren(view.sheet, node.id) ? (hiddenBy.get(node.id) ?? 0) : null,
+          collapsed: collapsed.has(node.id),
+          dim,
+          match: matches.has(node.id),
+        },
+        selected: node.id === selected,
+        measured: sizes[node.id],
+        initialWidth: DEFAULT_SIZE.width,
+        initialHeight: DEFAULT_SIZE.height,
+      };
+    });
+  }, [
+    view,
+    visible,
+    positions,
+    sizes,
+    sheetTitles,
+    hiddenBy,
+    closed,
+    collapsed,
+    route,
+    matches,
+    selected,
+    sheet.layoutDirection,
+  ]);
 
   const edges = useMemo(
     (): ViewFlowEdge[] =>
-      sheet.edges
-        .filter((e) => visible.has(e.source) && visible.has(e.target) && !collapsed.has(e.source))
+      view.sheet.edges
+        .filter(
+          (e) =>
+            visible.has(e.source) &&
+            visible.has(e.target) &&
+            (!collapsed.has(e.source) || closed.has(e.source)),
+        )
         .map((edge) => ({
           id: edge.id,
           type: 'view',
@@ -187,12 +312,15 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
           markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18 },
           focusable: false,
         })),
-    [sheet.edges, visible, collapsed, down, route],
+    [view.sheet.edges, visible, collapsed, closed, down, route],
   );
 
-  function onNodesChange(changes: NodeChangeset<ViewFlowNode>) {
+  function onNodesChange(changes: NodeChangeset<ViewFlowNode | ViewContainerNode>) {
     const next: Sizes = {};
-    for (const c of changes.getByType('dimensions')) if (c.dimensions) next[c.id] = c.dimensions;
+    for (const c of changes.getByType('dimensions')) {
+      // An open container's size is its box; only steps (and closed containers) are measured.
+      if (c.dimensions && !openContainer(c.id)) next[c.id] = c.dimensions;
+    }
     if (Object.keys(next).length) setSizes((s) => ({ ...s, ...next }));
   }
 
@@ -210,6 +338,7 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
         nodesConnectable={false}
         elementsSelectable={false}
         edgesFocusable={false}
+        elevateNodesOnSelect={false}
         deleteKeyCode={null}
         selectionKeyCode={null}
         multiSelectionKeyCode={null}
@@ -222,6 +351,9 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
       >
         <MiniMap pannable zoomable ariaLabel="Overview" />
         <Controls showInteractive={false} />
+        <Panel position="top-right">
+          <Legend sheet={sheet} />
+        </Panel>
       </ReactFlow>
       {sheet.nodes.length === 0 && <p className="empty-hint">This sheet has no steps yet.</p>}
     </div>
@@ -230,29 +362,36 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
 
 /**
  * Where steps go. With everything open, a sheet appears exactly as its author left it. Once
- * a Tidy sheet has branches closed, ELK lays out what's left so there are no gaps, keeping
- * the step that was just opened or closed in place. Null while the first layout runs.
+ * a Tidy sheet has branches or containers closed, ELK lays out what's left so there are no
+ * gaps, keeping the step that was just opened or closed in place. Null while the first layout
+ * runs.
  */
-function useLayoutPositions(
-  sheet: SheetData,
-  visible: Set<string>,
-  sizes: Sizes,
-): Positions | null {
+function useLayoutPositions(view: ReaderView, sizes: Sizes, everything: boolean): Positions | null {
+  const { sheet, visible, closed } = view;
   const toggled = useViewer((s) => s.toggled);
   const [laidOut, setLaidOut] = useState<{ key: string; positions: Positions } | null>(null);
   const tidy = sheet.layoutMode === 'tidy';
-  const everything = visible.size === sheet.nodes.length;
   // Before anything was re-laid-out, everything-open uses the saved positions.
   const useSaved = !tidy || (everything && !laidOut);
   const key = [...visible].sort().join(',');
-  const measured = [...visible].every((id) => sizes[id]);
+  const measured = [...visible].every(
+    (id) => sizes[id] || (!closed.has(id) && isContainer(sheet.nodes.find((n) => n.id === id))),
+  );
 
   useEffect(() => {
     if (useSaved || !measured || laidOut?.key === key) return;
     let cancelled = false;
     const nodes = sheet.nodes
       .filter((n) => visible.has(n.id))
-      .map((n) => ({ ...n, position: laidOut?.positions[n.id] ?? n.position }));
+      .map((n) => {
+        const p = laidOut?.positions[n.id];
+        const placed = p ? { ...n, position: { x: p.x, y: p.y } } : n;
+        // A closed container is laid out like any other step.
+        if (!closed.has(n.id)) return placed;
+        const { containerStyle: _style, ...rest } = placed;
+        void _style;
+        return { ...rest, type: 'process' as const };
+      });
     const edges = sheet.edges.filter((e) => visible.has(e.source) && visible.has(e.target));
     void computeLayout({ ...sheet, nodes, edges }, sizes, toggled).then((positions) => {
       if (!cancelled) setLaidOut({ key, positions });
@@ -260,19 +399,25 @@ function useLayoutPositions(
     return () => {
       cancelled = true;
     };
-  }, [useSaved, measured, key, laidOut, sheet, visible, sizes, toggled]);
+  }, [useSaved, measured, key, laidOut, sheet, visible, closed, sizes, toggled]);
 
-  let positions: Positions | null;
-  if (useSaved) positions = Object.fromEntries(sheet.nodes.map((n) => [n.id, n.position]));
-  else if (laidOut?.key === key) positions = laidOut.positions;
-  else if (laidOut) {
+  if (useSaved) {
+    return Object.fromEntries(
+      sheet.nodes.map((n) => [
+        n.id,
+        { x: n.position.x, y: n.position.y, ...(n.size && !closed.has(n.id) ? n.size : {}) },
+      ]),
+    );
+  }
+  if (laidOut?.key === key) return laidOut.positions;
+  if (laidOut) {
     // Newly shown steps appear next to the step that revealed them until the layout lands.
     const at = (toggled && laidOut.positions[toggled]) || undefined;
-    positions = Object.fromEntries(
+    return Object.fromEntries(
       sheet.nodes.map((n) => [n.id, laidOut.positions[n.id] ?? at ?? n.position]),
     );
-  } else positions = null;
-  return positions;
+  }
+  return null;
 }
 
 function useFitOnOpen(ready: boolean) {

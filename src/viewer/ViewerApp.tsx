@@ -3,6 +3,7 @@ import type { FlowbookFile } from '../format';
 import { searchSheet } from '../model/visibility';
 import { brandStyle } from '../shared/brand';
 import { SheetMeta } from '../shared/SheetMeta';
+import { hubspotEntries, hubspotFieldLabels } from '../shared/hubspot';
 import { nodeTypeInfo } from '../shared/theme';
 import { ViewerCanvas } from './ViewerCanvas';
 import { activeSheet, useViewer } from './viewerStore';
@@ -67,10 +68,19 @@ function Workspace() {
   const sheet = useViewer((s) => activeSheet(s))!;
   const selected = useViewer((s) => s.selected);
   const titles = useMemo(() => new Map(file.sheets.map((s) => [s.id, s.title])), [file]);
+  const back = useViewer((s) => s.back);
+  const backTitle = back ? titles.get(back.sheetId) : undefined;
   return (
     <main className={`viewer-main${selected ? ' with-details' : ''}`}>
       <div className="viewer-column">
-        <SheetMeta sheet={sheet} />
+        <SheetMeta
+          sheet={sheet}
+          back={
+            backTitle !== undefined
+              ? { title: backTitle, onClick: () => useViewer.getState().goBack() }
+              : undefined
+          }
+        />
         <Toolbar />
         <ViewerCanvas sheet={sheet} sheetTitles={titles} />
       </div>
@@ -133,23 +143,14 @@ function Toolbar() {
   );
 }
 
-const hubspotLabels: Record<string, string> = {
-  objectType: 'Object',
-  actionType: 'Action',
-  property: 'Property',
-  value: 'Value',
-  criteria: 'Criteria',
-  reenrollment: 'Re-enrollment',
-};
-
 function Details({ id }: { id: string }) {
   const sheet = useViewer((s) => activeSheet(s))!;
   const file = useViewer((s) => s.file)!;
-  const { select, showSheet } = useViewer.getState();
+  const { select, followLink } = useViewer.getState();
   const node = sheet.nodes.find((n) => n.id === id);
   if (!node) return null;
   const linked = file.sheets.find((s) => s.id === node.linkToSheetId);
-  const fields = Object.entries(node.hubspot ?? {}).filter(([, v]) => v !== undefined && v !== '');
+  const fields = hubspotEntries(node);
   return (
     <aside className="viewer-details" aria-label="Step details">
       <div className="details-head">
@@ -164,14 +165,14 @@ function Details({ id }: { id: string }) {
         <dl className="fields">
           {fields.map(([key, value]) => (
             <div key={key}>
-              <dt>{hubspotLabels[key] ?? key}</dt>
-              <dd>{typeof value === 'boolean' ? (value ? 'Yes' : 'No') : value}</dd>
+              <dt>{hubspotFieldLabels[key]}</dt>
+              <dd>{value}</dd>
             </div>
           ))}
         </dl>
       )}
       {linked && (
-        <button className="primary" onClick={() => showSheet(linked.id)}>
+        <button className="primary" onClick={() => followLink(node.id)}>
           Open “{linked.title}”
         </button>
       )}

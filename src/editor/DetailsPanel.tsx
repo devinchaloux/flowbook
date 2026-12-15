@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import {
+  BranchKind,
+  DelayKind,
   NodeType,
   SheetKind,
   SheetStatus,
@@ -9,7 +11,26 @@ import {
 } from '../format';
 import { findNode } from '../model/graph';
 import { useActiveSheet, useEditor } from '../store/editorStore';
-import { tidyUp } from './commands';
+import {
+  linkTitleFor,
+  linkToNewSheet,
+  moveToContainer,
+  openLinkedSheet,
+  tidyUp,
+  ungroupSelection,
+} from './commands';
+import { containerIdOf, isContainer } from '../model/containers';
+
+const NEW_SHEET = '__new__';
+import { legendEntries } from '../shared/legendEntries';
+import {
+  actionTypes,
+  branchKindLabels,
+  delayKindLabels,
+  hubspotFieldLabels,
+  hubspotFieldsFor,
+  type HubspotKey,
+} from '../shared/hubspot';
 import { defaultColor, nodeTypeInfo, paletteColors, paletteNames } from '../shared/theme';
 
 /** Right-hand panel: details of the selected step or connector, or of the sheet. */
@@ -57,6 +78,8 @@ function NodeDetails({ node, sheet }: { node: FlowNodeData; sheet: SheetData }) 
   const sheets = useEditor((s) => s.doc?.file.sheets ?? []);
   const isHubspot = node.type.startsWith('hubspot.');
   const color = node.style?.color ?? defaultColor(node.type);
+  const containers = sheet.nodes.filter(isContainer);
+  if (isContainer(node)) return <ContainerDetails node={node} sheet={sheet} edit={edit} />;
 
   return (
     <div className="details-body">
@@ -114,32 +137,80 @@ function NodeDetails({ node, sheet }: { node: FlowNodeData; sheet: SheetData }) 
           />
         ))}
       </fieldset>
-      {isHubspot && <HubspotFields node={node} edit={edit} />}
       <label>
-        Links to sheet
+        Text size
         <select
-          value={node.linkToSheetId ?? ''}
+          value={node.style?.textSize ?? 'normal'}
           onChange={(e) =>
             edit(
-              'link',
+              'textSize',
               (n) => {
-                if (e.target.value) n.linkToSheetId = e.target.value;
-                else delete n.linkToSheetId;
+                const style = { ...n.style };
+                if (e.target.value === 'large') style.textSize = 'large';
+                else delete style.textSize;
+                n.style = style;
               },
               true,
             )
           }
         >
-          <option value="">None</option>
-          {sheets
-            .filter((s) => s.id !== sheet.id)
-            .map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.title}
-              </option>
-            ))}
+          <option value="normal">Normal</option>
+          <option value="large">Large</option>
         </select>
       </label>
+      {isHubspot && <HubspotFields node={node} edit={edit} />}
+      <div className="link-field">
+        <label>
+          Links to sheet
+          <select
+            value={node.linkToSheetId ?? ''}
+            onChange={(e) => {
+              const value = e.target.value;
+              if (value === NEW_SHEET) linkToNewSheet(node.id);
+              else
+                edit(
+                  'link',
+                  (n) => {
+                    if (value) n.linkToSheetId = value;
+                    else delete n.linkToSheetId;
+                  },
+                  true,
+                );
+            }}
+          >
+            <option value="">None</option>
+            {sheets
+              .filter((s) => s.id !== sheet.id)
+              .map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.title}
+                </option>
+              ))}
+            <option value={NEW_SHEET}>New sheet “{linkTitleFor(node.label)}”</option>
+          </select>
+        </label>
+        {node.linkToSheetId && (
+          <button onClick={() => openLinkedSheet(node.id)} title="Open the linked sheet">
+            Open
+          </button>
+        )}
+      </div>
+      {containers.length > 0 && (
+        <label>
+          Container
+          <select
+            value={containerIdOf(sheet, node) ?? ''}
+            onChange={(e) => moveToContainer(node.id, e.target.value || null)}
+          >
+            <option value="">None</option>
+            {containers.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label || (c.containerStyle === 'lane' ? 'Untitled lane' : 'Untitled group')}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label className="check">
         <input
           type="checkbox"
@@ -157,6 +228,101 @@ function NodeDetails({ node, sheet }: { node: FlowNodeData; sheet: SheetData }) 
   );
 }
 
+function ContainerDetails({
+  node,
+  sheet,
+  edit,
+}: {
+  node: FlowNodeData;
+  sheet: SheetData;
+  edit: (field: string, change: (node: FlowNodeData) => void, layout?: boolean) => void;
+}) {
+  const count = sheet.nodes.filter((n) => n.parentId === node.id).length;
+  const color = node.style?.color ?? defaultColor(node.type);
+  const lane = node.containerStyle === 'lane';
+  return (
+    <div className="details-body">
+      <h2>{lane ? 'Swimlane' : 'Group'}</h2>
+      <p className="hint">
+        {count === 0
+          ? 'Empty. Drag steps in, or press Tab to add one.'
+          : `${count} step${count === 1 ? '' : 's'} inside. Press Tab to add another.`}
+      </p>
+      <label>
+        Title
+        <input
+          value={node.label}
+          onChange={(e) => edit('label', (n) => (n.label = e.target.value))}
+        />
+      </label>
+      <label>
+        Style
+        <select
+          value={node.containerStyle ?? 'group'}
+          onChange={(e) =>
+            edit(
+              'containerStyle',
+              (n) => {
+                if (e.target.value === 'lane') n.containerStyle = 'lane';
+                else delete n.containerStyle;
+              },
+              true,
+            )
+          }
+        >
+          <option value="group">Group (box around the steps)</option>
+          <option value="lane">Swimlane (full-width band)</option>
+        </select>
+      </label>
+      <label>
+        Notes
+        <textarea
+          rows={4}
+          value={node.details}
+          placeholder="Details shown when someone clicks this group"
+          onChange={(e) => edit('details', (n) => (n.details = e.target.value))}
+        />
+      </label>
+      <fieldset className="swatches">
+        <legend>Color</legend>
+        {paletteColors.map((c) => (
+          <button
+            key={c}
+            className={`swatch color-${c}${c === color ? ' active' : ''}`}
+            aria-label={paletteNames[c]}
+            aria-pressed={c === color}
+            title={paletteNames[c]}
+            onClick={() =>
+              edit('color', (n) => {
+                n.style = { ...n.style, color: c };
+              })
+            }
+          />
+        ))}
+      </fieldset>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={!!node.defaultCollapsed}
+          onChange={(e) =>
+            edit('collapsed', (n) => {
+              if (e.target.checked) n.defaultCollapsed = true;
+              else delete n.defaultCollapsed;
+            })
+          }
+        />
+        Start closed for clients
+      </label>
+      <p className="hint">Clients can close a group into a single step, and open it again.</p>
+      <div className="actions">
+        <button onClick={ungroupSelection} title="Remove the box, keep the steps (Ctrl/⌘+Shift+G)">
+          Ungroup
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function HubspotFields({
   node,
   edit,
@@ -164,63 +330,130 @@ function HubspotFields({
   node: FlowNodeData;
   edit: (field: string, change: (node: FlowNodeData) => void) => void;
 }) {
-  const fields = [
-    ['objectType', 'Object type', 'Contact, Company, Deal…'],
-    ['actionType', 'Action type', 'Set property, Create task…'],
-    ['property', 'Property', 'Internal name, e.g. lifecyclestage'],
-    ['value', 'Value', ''],
-    ['criteria', 'Criteria', 'Enrollment or branch criteria'],
-  ] as const;
+  const h = node.hubspot ?? {};
+  // The fields this type uses, plus any others that already hold something.
+  const offered = hubspotFieldsFor[node.type];
+  const keys = (Object.keys(hubspotFieldLabels) as HubspotKey[]).filter(
+    (k) => offered.includes(k) || (h[k] !== undefined && h[k] !== ''),
+  );
+  const set = (key: HubspotKey, value: string | boolean | undefined) =>
+    edit(`hs:${key}`, (n) => {
+      const next = { ...n.hubspot } as Record<string, unknown>;
+      if (value === undefined || value === '') delete next[key];
+      else next[key] = value;
+      n.hubspot = next;
+    });
+  const text = (key: HubspotKey) => (h[key] as string | undefined) ?? '';
+  const criteriaLabel =
+    node.type === 'hubspot.trigger'
+      ? 'Enrollment criteria'
+      : node.type === 'hubspot.goal'
+        ? 'Goal criteria'
+        : 'Criteria';
+
+  if (keys.length === 0) return null;
   return (
     <fieldset className="hubspot-fields">
       <legend>HubSpot</legend>
-      {fields.map(([key, label, placeholder]) => (
-        <label key={key}>
-          {label}
-          {key === 'criteria' ? (
-            <textarea
-              rows={3}
-              value={node.hubspot?.[key] ?? ''}
-              placeholder={placeholder}
-              onChange={(e) => edit(`hs:${key}`, (n) => setHubspot(n, key, e.target.value))}
-            />
-          ) : (
-            <input
-              value={node.hubspot?.[key] ?? ''}
-              placeholder={placeholder}
-              onChange={(e) => edit(`hs:${key}`, (n) => setHubspot(n, key, e.target.value))}
-            />
-          )}
-        </label>
-      ))}
-      {node.type === 'hubspot.trigger' && (
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={!!node.hubspot?.reenrollment}
-            onChange={(e) =>
-              edit('hs:reenrollment', (n) => {
-                n.hubspot = { ...n.hubspot, reenrollment: e.target.checked };
-              })
-            }
-          />
-          Re-enrollment on
-        </label>
-      )}
+      {keys.map((key) => {
+        switch (key) {
+          case 'reenrollment':
+            return (
+              <label key={key} className="check">
+                <input
+                  type="checkbox"
+                  checked={!!h.reenrollment}
+                  onChange={(e) => set(key, e.target.checked)}
+                />
+                Re-enrollment on
+              </label>
+            );
+          case 'branchKind':
+            return (
+              <label key={key}>
+                Branch type
+                <select
+                  value={h.branchKind ?? ''}
+                  onChange={(e) => set(key, e.target.value || undefined)}
+                >
+                  <option value="">Not set</option>
+                  {BranchKind.options.map((k) => (
+                    <option key={k} value={k}>
+                      {branchKindLabels[k]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            );
+          case 'delayKind':
+            return (
+              <label key={key}>
+                Wait
+                <select
+                  value={h.delayKind ?? ''}
+                  onChange={(e) => set(key, e.target.value || undefined)}
+                >
+                  <option value="">Not set</option>
+                  {DelayKind.options.map((k) => (
+                    <option key={k} value={k}>
+                      {delayKindLabels[k]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            );
+          case 'criteria':
+            return (
+              <label key={key}>
+                {criteriaLabel}
+                <textarea
+                  rows={3}
+                  value={text(key)}
+                  placeholder="e.g. Lifecycle stage is Lead AND Country is US"
+                  onChange={(e) => set(key, e.target.value)}
+                />
+              </label>
+            );
+          case 'actionType':
+            return (
+              <label key={key}>
+                Action
+                <input
+                  list="hubspot-action-types"
+                  value={text(key)}
+                  placeholder="Choose or type an action"
+                  onChange={(e) => set(key, e.target.value)}
+                />
+                <datalist id="hubspot-action-types">
+                  {actionTypes.map((a) => (
+                    <option key={a} value={a} />
+                  ))}
+                </datalist>
+              </label>
+            );
+          default:
+            return (
+              <label key={key}>
+                {key === 'delay' ? 'How long' : hubspotFieldLabels[key]}
+                <input
+                  value={text(key)}
+                  placeholder={placeholders[key]}
+                  onChange={(e) => set(key, e.target.value)}
+                />
+              </label>
+            );
+        }
+      })}
     </fieldset>
   );
 }
 
-function setHubspot(
-  node: FlowNodeData,
-  key: 'objectType' | 'actionType' | 'property' | 'value' | 'criteria',
-  value: string,
-) {
-  const next = { ...node.hubspot };
-  if (value) next[key] = value;
-  else delete next[key];
-  node.hubspot = next;
-}
+const placeholders: Partial<Record<HubspotKey, string>> = {
+  objectType: 'Contact, Company, Deal…',
+  property: 'Internal name, e.g. lifecyclestage',
+  value: 'e.g. Marketing qualified lead',
+  delay: 'e.g. 2 days, Close date, Weekdays at 9am',
+};
 
 function EdgeDetails({ edge }: { edge: FlowEdgeData }) {
   const edit = (field: string, change: (e: FlowEdgeData) => void, layout = false) =>
@@ -428,6 +661,7 @@ function SheetDetails({ sheet }: { sheet: SheetData }) {
         Clients start with an overview and open branches themselves. To close a single step’s
         branch, select it and tick “Start collapsed for clients”.
       </p>
+      <LegendSettings sheet={sheet} edit={edit} />
       <h3>Header shown to readers</h3>
       <label>
         Status
@@ -508,5 +742,58 @@ function SheetDetails({ sheet }: { sheet: SheetData }) {
         />
       </label>
     </div>
+  );
+}
+
+function LegendSettings({
+  sheet,
+  edit,
+}: {
+  sheet: SheetData;
+  edit: (field: string, change: (s: SheetData) => void) => void;
+}) {
+  const entries = legendEntries(sheet);
+  if (entries.length < 2) return null;
+  return (
+    <>
+      <h3>Legend</h3>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={!sheet.legend?.hidden}
+          onChange={(e) =>
+            edit('legendHidden', (s) => {
+              const legend = { ...s.legend };
+              if (e.target.checked) delete legend.hidden;
+              else legend.hidden = true;
+              s.legend = legend;
+            })
+          }
+        />
+        Show the color legend
+      </label>
+      {!sheet.legend?.hidden && (
+        <div className="legend-names">
+          {entries.map((entry) => (
+            <label key={entry.color} className="legend-name">
+              <span className={`legend-swatch color-${entry.color}`} aria-hidden />
+              <span className="sr-only">Legend name for {paletteNames[entry.color]}</span>
+              <input
+                value={sheet.legend?.labels?.[entry.color] ?? ''}
+                placeholder={entry.defaultLabel}
+                onChange={(e) =>
+                  edit(`legend:${entry.color}`, (s) => {
+                    const labels = { ...s.legend?.labels };
+                    if (e.target.value) labels[entry.color] = e.target.value;
+                    else delete labels[entry.color];
+                    s.legend = { ...s.legend, labels };
+                  })
+                }
+              />
+            </label>
+          ))}
+        </div>
+      )}
+    </>
   );
 }
