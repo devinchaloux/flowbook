@@ -64,6 +64,12 @@ export async function openWithPicker(): Promise<OpenedFile | null> {
   try {
     const [handle] = await window.showOpenFilePicker({ types: pickerTypes, multiple: false });
     if (!handle) return null;
+    // Ask to edit the file now, while the person is clicking, so autosave can write later.
+    try {
+      await handle.requestPermission({ mode: 'readwrite' });
+    } catch {
+      // Not fatal: the first manual Save will ask again.
+    }
     const opened = await readHandle(handle);
     await rememberRecent(handle);
     return opened;

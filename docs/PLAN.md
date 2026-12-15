@@ -216,16 +216,17 @@ Size estimates assume one developer. **S** is about 1 to 2 days, **M** is about 
 
 ### Phase 1: Editor core (L)
 
-- [ ] Add autosave to the file and crash recovery. _(New, Open, Save, Save As, recent files and the changed-file check were built in Phase 0 for the Box test.)_
-- [ ] Add the workbook settings (title, client, logo) and the sheet tab bar with add, rename, reorder, duplicate and delete.
-- [ ] Set up the React Flow canvas: pan, zoom, minimap, grid and snapping.
-- [ ] Add the base node shapes and connectors with labels.
-- [ ] Add selection, multi-select, align, undo/redo, and copy/paste (including between files).
-- [ ] Add keyboard building (`Tab`, `Enter`, arrows, `/` menu).
-- [ ] Add ELK auto-layout with the Tidy and Freeform modes.
-- [ ] Add the details panel and the metadata header.
-- **Done when:** a 30-node decision tree can be built from the keyboard in under 5 minutes, saved to Box, reopened by a teammate, and edited by them.
+- [x] Add autosave to the file and crash recovery. _(New, Open, Save, Save As, recent files and the changed-file check were built in Phase 0 for the Box test.)_ Autosave is on by default and can be turned off in the top bar. Unsaved work is kept in the browser and offered back on the start screen.
+- [x] Add the workbook settings (title, client, logo) and the sheet tab bar with add, rename, reorder, duplicate and delete.
+- [x] Set up the React Flow canvas: pan, zoom, minimap, grid and snapping. _(The viewport is not saved in the file; each sheet opens fitted to view.)_
+- [x] Add the base node shapes and connectors with labels.
+- [x] Add selection, multi-select, align, undo/redo, and copy/paste (including between files).
+- [x] Add keyboard building (`Tab`, `Enter`, arrows, `/` menu).
+- [x] Add ELK auto-layout with the Tidy and Freeform modes. Tidy sheets lay out top-down or left-to-right.
+- [x] Add the details panel and the metadata header.
+- **Done when:** a 30-node decision tree can be built from the keyboard in under 5 minutes, saved to Box, reopened by a teammate, and edited by them. _(Covered by an end-to-end test against browser file storage; the Box part still needs the manual check in `docs/BOX_DRIVE_TEST.md`.)_
 - **Internal alpha:** the team can start building in Flowbook at this point.
+- **Carried forward:** containers and swimlanes can be placed and typed, but grouping and collapsing them is Phase 3. HubSpot types and their fields, and links to other sheets, can already be set in the details panel; Phase 3 adds icons and jumping between sheets.
 
 ### Phase 2: Viewer and interactive deliverables (M to L)
 
@@ -284,6 +285,7 @@ Size estimates assume one developer. **S** is about 1 to 2 days, **M** is about 
 | 2026-12-15 | **Ownership:** Flowbook is the personal work of its author, kept in a personal GitHub account. Organizations use it under a separate written license.                                                  |
 | 2026-12-15 | **License: all rights reserved** (see `LICENSE`). The repository stays public, but no use rights are granted beyond GitHub's own terms.                                                                |
 | 2026-12-15 | **Hosting stays with the owner** at the personal GitHub Pages address, which view-only links depend on. A licensee that needs independence can host its own copy of the static site under its license. |
+| 2026-12-15 | **Format addition:** sheets gain `layoutDirection` (`down` or `right`). Older files without it read as `down`, so no format version bump is needed.                                                    |
 
 ## 8. Open questions (none block Phase 0)
 

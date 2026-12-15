@@ -1,0 +1,59 @@
+import { useEffect, useRef } from 'react';
+import { useUi } from '../store/uiStore';
+
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+const mod = isMac ? '⌘' : 'Ctrl';
+
+const shortcuts: [string, string][] = [
+  ['Enter', 'Add a step beside the selected one (or the first step)'],
+  ['Tab', 'Add a step after the selected one. On a decision: Yes and No branches'],
+  ['Shift+Tab', 'Select the step before'],
+  ['Type any letter', 'Replace the selected step’s label'],
+  ['F2 or double-click', 'Edit the label'],
+  ['Enter (while editing)', 'Finish editing'],
+  ['Tab (while editing)', 'Finish and add the next step'],
+  ['Shift+Enter (while editing)', 'New line in the label'],
+  ['Esc (while editing)', 'Cancel'],
+  ['Arrow keys', 'Move between steps'],
+  ['/', 'Change the type of the selected steps'],
+  ['Delete', 'Delete the selection'],
+  [`${mod}+Z / ${mod}+Shift+Z`, 'Undo / redo'],
+  [`${mod}+C / ${mod}+X / ${mod}+V`, 'Copy / cut / paste (works between files)'],
+  [`${mod}+D`, 'Duplicate'],
+  [`${mod}+A`, 'Select everything'],
+  [`${mod}+S`, 'Save'],
+  ['Shift+drag', 'Select an area'],
+  ['?', 'Show or hide this list'],
+];
+
+export function ShortcutsHelp() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => dialog.current?.showModal(), []);
+  return (
+    <dialog
+      ref={dialog}
+      className="shortcuts"
+      onClose={() => useUi.getState().set({ shortcutsOpen: false })}
+      aria-label="Keyboard shortcuts"
+    >
+      <h2>Keyboard shortcuts</h2>
+      <table>
+        <tbody>
+          {shortcuts.map(([keys, what]) => (
+            <tr key={keys}>
+              <th>
+                <kbd>{keys}</kbd>
+              </th>
+              <td>{what}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="actions end">
+        <button className="primary" onClick={() => dialog.current?.close()}>
+          Close
+        </button>
+      </div>
+    </dialog>
+  );
+}

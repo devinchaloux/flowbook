@@ -1,0 +1,327 @@
+import { produce, type Draft } from 'immer';
+import { create } from 'zustand';
+import type { FlowbookFile, SheetData } from '../format';
+import type { Size } from '../model/graph';
+
+/**
+ * All editor state lives here. Workbook edits go through `edit`, which records undo history:
+ * consecutive edits with the same `merge` key (typing one label, one drag) become one undo step.
+ */
+
+const HISTORY_LIMIT = 200;
+
+export interface OpenDoc {
+  file: FlowbookFile;
+  fileName: string;
+  handle?: FileSystemFileHandle;
+  /** What we last read from or wrote to disk. Null for a workbook never saved. */
+  diskText: string | null;
+  /** The file as last saved or opened; `file !== savedFile` means unsaved changes. */
+  savedFile: FlowbookFile | null;
+  savedAt?: Date;
+}
+
+export interface Selection {
+  nodes: string[];
+  edges: string[];
+}
+
+export interface Editing {
+  kind: 'node' | 'edge';
+  id: string;
+  /** Label before editing started, for Escape. */
+  original: string;
+  /** Text to start with (the key typed to begin editing), if any. */
+  seed?: string;
+  /** True when the node was created for this edit, so Escape removes it. */
+  isNew: boolean;
+  session: number;
+}
+
+export interface LogEntry {
+  at: Date;
+  level: 'info' | 'warn' | 'error';
+  text: string;
+}
+
+export type SaveState = 'idle' | 'saving' | 'conflict' | 'error';
+
+export interface EditOptions {
+  /** Edits sharing a merge key with the previous edit join its undo step. */
+  merge?: string;
+  /** Record nothing in history (automatic layout). */
+  history?: false;
+  /** Ask for an automatic layout afterwards (Tidy sheets only). */
+  layout?: boolean;
+  /** Node to keep still during that layout, usually the one being worked on. */
+  anchor?: string;
+}
+
+interface EditorState {
+  doc: OpenDoc | null;
+  activeSheetId: string | null;
+  selection: Selection;
+  editing: Editing | null;
+  past: FlowbookFile[];
+  future: FlowbookFile[];
+  lastMerge: string | null;
+  /** Measured node sizes on the active sheet (not saved). */
+  sizes: Record<string, Size | undefined>;
+  layoutPending: boolean;
+  /** ELK is computing positions right now. */
+  layoutRunning: boolean;
+  /** Node to keep still during the next layout. */
+  layoutAnchor: string | null;
+  saveState: SaveState;
+  log: LogEntry[];
+
+  openDoc(doc: OpenDoc): void;
+  closeDoc(): void;
+  updateDoc(patch: Partial<OpenDoc>): void;
+  edit(recipe: (file: Draft<FlowbookFile>) => void, options?: EditOptions): void;
+  editSheet(
+    recipe: (sheet: Draft<SheetData>, file: Draft<FlowbookFile>) => void,
+    options?: EditOptions,
+  ): void;
+  undo(): void;
+  redo(): void;
+  setActiveSheet(id: string): void;
+  select(selection: Partial<Selection>): void;
+  setEditing(editing: Editing | null): void;
+  setSizes(sizes: Record<string, Size>): void;
+  requestLayout(anchor?: string | null): void;
+  layoutDone(): void;
+  setLayoutRunning(running: boolean): void;
+  setSaveState(state: SaveState): void;
+  note(text: string, level?: LogEntry['level']): void;
+}
+
+let editSession = 0;
+export const nextEditSession = () => ++editSession;
+
+function activeSheetOf(file: FlowbookFile, id: string | null): SheetData | undefined {
+  return file.sheets.find((s) => s.id === id) ?? file.sheets[0];
+}
+
+/** Keep the selection to things that still exist after undo, redo or a sheet change. */
+function pruneSelection(sheet: SheetData | undefined, selection: Selection): Selection {
+  if (!sheet) return { nodes: [], edges: [] };
+  const nodes = new Set(sheet.nodes.map((n) => n.id));
+  const edges = new Set(sheet.edges.map((e) => e.id));
+  return {
+    nodes: selection.nodes.filter((id) => nodes.has(id)),
+    edges: selection.edges.filter((id) => edges.has(id)),
+  };
+}
+
+export const useEditor = create<EditorState>()((set, get) => ({
+  doc: null,
+  activeSheetId: null,
+  selection: { nodes: [], edges: [] },
+  editing: null,
+  past: [],
+  future: [],
+  lastMerge: null,
+  sizes: {},
+  layoutPending: false,
+  layoutRunning: false,
+  layoutAnchor: null,
+  saveState: 'idle',
+  log: [],
+
+  openDoc(doc) {
+    set({
+      doc,
+      activeSheetId: doc.file.sheets[0]?.id ?? null,
+      selection: { nodes: [], edges: [] },
+      editing: null,
+      past: [],
+      future: [],
+      lastMerge: null,
+      sizes: {},
+      layoutPending: false,
+      saveState: 'idle',
+    });
+  },
+
+  closeDoc() {
+    set({
+      doc: null,
+      activeSheetId: null,
+      selection: { nodes: [], edges: [] },
+      editing: null,
+      past: [],
+      future: [],
+    });
+  },
+
+  updateDoc(patch) {
+    const { doc } = get();
+    if (doc) set({ doc: { ...doc, ...patch } });
+  },
+
+  edit(recipe, options = {}) {
+    const { doc, past, lastMerge, activeSheetId } = get();
+    if (!doc) return;
+    const before = doc.file;
+    const after = produce(before, (draft) => {
+      recipe(draft);
+    });
+    if (after === before) return;
+    const stamped = produce(after, (draft) => {
+      draft.workbook.updatedAt = new Date().toISOString();
+    });
+
+    const next: Partial<EditorState> = { doc: { ...doc, file: stamped } };
+    if (options.history !== false) {
+      const merging = options.merge !== undefined && options.merge === lastMerge;
+      if (!merging) next.past = [...past, before].slice(-HISTORY_LIMIT);
+      next.future = [];
+      next.lastMerge = options.merge ?? null;
+    }
+    if (options.layout && activeSheetOf(stamped, activeSheetId)?.layoutMode === 'tidy') {
+      next.layoutPending = true;
+      next.layoutAnchor = options.anchor ?? null;
+    }
+    set(next);
+  },
+
+  editSheet(recipe, options) {
+    const { activeSheetId } = get();
+    get().edit((file) => {
+      const sheet = file.sheets.find((s) => s.id === activeSheetId) ?? file.sheets[0];
+      if (sheet) recipe(sheet, file);
+    }, options);
+  },
+
+  undo() {
+    const { doc, past, future, activeSheetId, selection } = get();
+    const previous = past.at(-1);
+    if (!doc || !previous) return;
+    const sheet = activeSheetOf(previous, activeSheetId);
+    set({
+      doc: { ...doc, file: previous },
+      past: past.slice(0, -1),
+      future: [doc.file, ...future],
+      lastMerge: null,
+      editing: null,
+      activeSheetId: sheet?.id ?? null,
+      selection: pruneSelection(sheet, selection),
+      layoutPending: false,
+    });
+  },
+
+  redo() {
+    const { doc, past, future, activeSheetId, selection } = get();
+    const following = future[0];
+    if (!doc || !following) return;
+    const sheet = activeSheetOf(following, activeSheetId);
+    set({
+      doc: { ...doc, file: following },
+      past: [...past, doc.file],
+      future: future.slice(1),
+      lastMerge: null,
+      editing: null,
+      activeSheetId: sheet?.id ?? null,
+      selection: pruneSelection(sheet, selection),
+      layoutPending: false,
+    });
+  },
+
+  setActiveSheet(id) {
+    if (get().activeSheetId === id) return;
+    set({
+      activeSheetId: id,
+      selection: { nodes: [], edges: [] },
+      editing: null,
+      sizes: {},
+      layoutPending: false,
+      lastMerge: null,
+    });
+  },
+
+  select(selection) {
+    const current = get().selection;
+    set({
+      selection: {
+        nodes: selection.nodes ?? current.nodes,
+        edges: selection.edges ?? current.edges,
+      },
+    });
+  },
+
+  setEditing(editing) {
+    set({ editing, lastMerge: null });
+  },
+
+  setSizes(sizes) {
+    const current = get().sizes;
+    const next = { ...current };
+    let grew = false;
+    for (const [id, size] of Object.entries(sizes)) {
+      const old = current[id];
+      if (
+        old &&
+        (Math.abs(old.width - size.width) > 0.5 || Math.abs(old.height - size.height) > 0.5)
+      )
+        grew = true;
+      next[id] = size;
+    }
+    const doc = get().doc;
+    const tidy = doc && activeSheetOf(doc.file, get().activeSheetId)?.layoutMode === 'tidy';
+    // A node that changed size (e.g. a longer label) needs a fresh layout on Tidy sheets.
+    set({ sizes: next, ...(grew && tidy ? { layoutPending: true } : {}) });
+  },
+
+  requestLayout(anchor = null) {
+    set({ layoutPending: true, layoutAnchor: anchor });
+  },
+
+  layoutDone() {
+    set({ layoutPending: false });
+  },
+
+  setLayoutRunning(layoutRunning) {
+    set({ layoutRunning });
+  },
+
+  setSaveState(saveState) {
+    set({ saveState });
+  },
+
+  note(text, level = 'info') {
+    set({ log: [...get().log, { at: new Date(), level, text }].slice(-500) });
+  },
+}));
+
+/** The sheet shown in the editor. */
+export function useActiveSheet(): SheetData | undefined {
+  return useEditor((s) => (s.doc ? activeSheetOf(s.doc.file, s.activeSheetId) : undefined));
+}
+
+export function getActiveSheet(): SheetData | undefined {
+  const { doc, activeSheetId } = useEditor.getState();
+  return doc ? activeSheetOf(doc.file, activeSheetId) : undefined;
+}
+
+export function isDirty(doc: OpenDoc | null): boolean {
+  return !!doc && doc.file !== doc.savedFile;
+}
+
+/**
+ * Resolves once no automatic layout is waiting or running, so a save captures the positions
+ * the user is looking at instead of going stale a moment later. Gives up after `timeoutMs`.
+ */
+export function whenLayoutSettled(timeoutMs = 3000): Promise<void> {
+  const settled = (s: EditorState) => !s.layoutPending && !s.layoutRunning;
+  if (settled(useEditor.getState())) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      unsubscribe();
+      resolve();
+    };
+    const timer = setTimeout(done, timeoutMs);
+    const unsubscribe = useEditor.subscribe((s) => settled(s) && done());
+  });
+}

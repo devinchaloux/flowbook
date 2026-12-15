@@ -4,14 +4,15 @@
   "description": "Lightweight workbook-style flowchart and decision-tree builder for RevOps",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node scripts/third-party-notices.mjs",
     "preview": "vite preview",
     "lint": "eslint .",
     "typecheck": "tsc -b",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:e2e": "playwright test"
   },
   "repository": {
     "type": "git",
@@ -23,13 +24,18 @@
   },
   "homepage": "https://github.com/devinchaloux/flowbook#readme",
   "dependencies": {
+    "@xyflow/react": "^13.1.0",
+    "elkjs": "^0.12.2",
     "idb-keyval": "^6.3.0",
+    "immer": "^11.2.14",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.63.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

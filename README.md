@@ -23,7 +23,8 @@ Needs Node 22 or later.
 ```bash
 npm install
 npm run dev        # local app at http://localhost:5173/flowbook/
-npm test           # file format tests
+npm test           # unit tests
+npm run test:e2e   # browser tests (builds the app, then runs Playwright in Chromium)
 npm run lint
 npm run typecheck
 npm run build      # static site in dist/
@@ -34,7 +35,13 @@ Every pull request runs these checks. Each push to `main` deploys to GitHub Page
 | Folder        | What's in it                                                               |
 | ------------- | -------------------------------------------------------------------------- |
 | `src/format/` | The `.flowbook` file format: schema, version upgrades, read and write      |
-| `src/files/`  | Opening and saving files, recent files                                     |
+| `src/files/`  | Opening, saving, autosave and crash recovery, recent files                 |
+| `src/model/`  | Graph edits: add, connect, delete, align, copy and paste                   |
+| `src/store/`  | Editor state with undo and redo                                            |
+| `src/layout/` | Automatic layout with ELK                                                  |
+| `src/editor/` | The canvas, shapes, connectors, details panel, sheet tabs and shortcuts    |
+| `src/app/`    | Top bar, start screen and diagnostics page                                 |
+| `e2e/`        | Playwright browser tests                                                   |
 | `samples/`    | Made-up example workbooks (the only `.flowbook` files allowed in the repo) |
 
 ## Stack
@@ -43,7 +50,7 @@ Every pull request runs these checks. Each push to `main` deploys to GitHub Page
 | ----------- | ---------------------------------------------------------------------------------------------------------- |
 | App         | React + TypeScript + Vite                                                                                  |
 | Canvas      | [React Flow](https://reactflow.dev) (`@xyflow/react`, MIT)                                                 |
-| Auto-layout | [ELK.js](https://github.com/kieler/elkjs)                                                                  |
+| Auto-layout | [ELK.js](https://github.com/kieler/elkjs) (EPL-2.0)                                                        |
 | Files       | File System Access API (Chrome and Edge save to the same file). Other browsers save by downloading a copy. |
 | Hosting     | GitHub Pages (static site, no backend)                                                                     |
 | Exports     | svg2pdf.js + jsPDF (vector PDF), single-file viewer build for HTML export                                  |
@@ -61,3 +68,5 @@ This repository is public. The **code** is public, but **workbooks never come he
 Copyright (c) 2026 Devin Chaloux. **All rights reserved.** The code is public to read, but no rights to use, copy or host it are granted without written permission. See [`LICENSE`](LICENSE).
 
 Organizations that use Flowbook do so under a separate written license from the owner.
+
+Third-party libraries keep their own licenses. ELK.js is under the Eclipse Public License 2.0, so its notice must stay with any copy of the built app.

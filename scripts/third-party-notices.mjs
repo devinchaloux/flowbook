@@ -1,0 +1,33 @@
+// Writes dist/third-party-notices.txt: the license of every package bundled into the app.
+// Minifying strips license comments, and MIT, ISC, BSD, Apache and EPL all ask for the notice
+// to travel with copies of the code.
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+const typesOnly = (path) => path.includes('/@types/') || path.endsWith('/csstype');
+
+const sections = Object.entries(lock.packages)
+  .filter(([path, pkg]) => path.startsWith('node_modules/') && !pkg.dev && !typesOnly(path))
+  .map(([path, pkg]) => {
+    const name = path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length);
+    const meta = JSON.parse(readFileSync(join(path, 'package.json'), 'utf8'));
+    const file = existsSync(path)
+      ? readdirSync(path).find((n) => /^(licen[cs]e|copying)/i.test(n))
+      : undefined;
+    const repo = typeof meta.repository === 'string' ? meta.repository : meta.repository?.url;
+    const head = [`${name} ${pkg.version}`, `License: ${pkg.license ?? meta.license}`];
+    if (repo) head.push(`Source: ${repo.replace(/^git\+/, '')}`);
+    const body = file
+      ? readFileSync(join(path, file), 'utf8').trim()
+      : `(No license file is shipped with this package. See its source for the full text.)`;
+    return `${head.join('\n')}\n\n${body}`;
+  })
+  .sort();
+
+const rule = `\n\n${'='.repeat(78)}\n\n`;
+const intro =
+  'Flowbook includes the open-source software listed below. Each package is used under its ' +
+  'own license, reproduced here.\nFlowbook itself is not open source: see LICENSE in its repository.';
+writeFileSync('dist/third-party-notices.txt', intro + rule + sections.join(rule) + '\n');
+console.log(`Wrote dist/third-party-notices.txt (${sections.length} packages)`);
