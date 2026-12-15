@@ -6,6 +6,7 @@ import { Canvas } from './editor/Canvas';
 import { DetailsPanel } from './editor/DetailsPanel';
 import { SheetHeader } from './editor/SheetHeader';
 import { SheetTabs } from './editor/SheetTabs';
+import { ShareDialog } from './editor/ShareDialog';
 import { ShortcutsHelp } from './editor/ShortcutsHelp';
 import { WorkbookSettings } from './editor/WorkbookSettings';
 import { supportsSaveInPlace } from './files/fileAccess';
@@ -25,7 +26,7 @@ const DRAFT_DELAY = 800;
 
 export function App() {
   const doc = useEditor((s) => s.doc);
-  const { error, conflict, settingsOpen, shortcutsOpen } = useUi();
+  const { error, conflict, settingsOpen, shortcutsOpen, shareOpen } = useUi();
   const fileInput = useRef<HTMLInputElement>(null);
 
   useFileShortcuts(() => fileInput.current?.click());
@@ -91,6 +92,7 @@ export function App() {
       <Diagnostics />
       {settingsOpen && <WorkbookSettings />}
       {shortcutsOpen && <ShortcutsHelp />}
+      {shareOpen && <ShareDialog />}
       <input
         ref={fileInput}
         type="file"

@@ -22,7 +22,7 @@ Needs Node 22 or later.
 
 ```bash
 npm install
-npm run dev        # local app at http://localhost:5173/flowbook/
+npm run dev        # local app at http://localhost:5173/flowbook/ (viewer at /flowbook/view/)
 npm test           # unit tests
 npm run test:e2e   # browser tests (builds the app, then runs Playwright in Chromium)
 npm run lint
@@ -43,6 +43,9 @@ Every pull request runs these checks. Each push to `main` deploys to GitHub Page
 | `src/layout/` | Automatic layout with ELK                                                  |
 | `src/editor/` | The canvas, shapes, connectors, details panel, sheet tabs and shortcuts    |
 | `src/app/`    | Top bar, start screen and diagnostics page                                 |
+| `src/viewer/` | The read-only client viewer, built on its own into one file                |
+| `src/share/`  | Client deliverables: choosing sheets, view-only links, the HTML export     |
+| `src/shared/` | Shapes, connectors and styles used by both the editor and the viewer       |
 | `e2e/`        | Playwright browser tests                                                   |
 | `samples/`    | Made-up example workbooks (the only `.flowbook` files allowed in the repo) |
 

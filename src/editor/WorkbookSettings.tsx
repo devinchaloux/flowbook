@@ -1,5 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import type { WorkbookData } from '../format';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import type { BrandThemeData, WorkbookData } from '../format';
+import { BrandFont, HeaderStyle } from '../format';
+import { brandStyle, fontNames } from '../shared/brand';
+import { emptyBrand, readDefaultBrand, saveDefaultBrand } from './brandDefault';
 import { useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
 
@@ -22,7 +25,6 @@ async function logoToDataUri(file: File): Promise<string> {
 
 export function WorkbookSettings() {
   const workbook = useEditor((s) => s.doc?.file.workbook);
-  const [error, setError] = useState<string | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const close = () => useUi.getState().set({ settingsOpen: false });
 
@@ -59,47 +61,181 @@ export function WorkbookSettings() {
           onChange={(e) => edit('description', (w) => (w.description = e.target.value))}
         />
       </label>
-      <div className="logo-field">
-        <span>Client logo</span>
-        {workbook.clientLogo ? (
-          <img src={workbook.clientLogo} alt="Client logo" className="logo-preview" />
-        ) : (
-          <span className="muted">None. Shown on the client view and PDF cover.</span>
-        )}
-        <div className="actions">
-          <label className="button">
-            {workbook.clientLogo ? 'Replace…' : 'Upload…'}
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/svg+xml,image/webp"
-              hidden
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                e.target.value = '';
-                if (!file) return;
-                try {
-                  const uri = await logoToDataUri(file);
-                  if (uri.length > 1_000_000)
-                    throw new Error('That image is too large. Use one under about 700 KB.');
-                  setError(null);
-                  edit('logo', (w) => (w.clientLogo = uri));
-                } catch (err) {
-                  setError(err instanceof Error ? err.message : String(err));
-                }
-              }}
-            />
-          </label>
-          {workbook.clientLogo && (
-            <button onClick={() => edit('logo', (w) => delete w.clientLogo)}>Remove</button>
-          )}
-        </div>
-        {error && <span className="field-error">{error}</span>}
-      </div>
+      <LogoField
+        label="Client logo"
+        alt="Client logo"
+        value={workbook.clientLogo}
+        hint="None. Shown on the client view and PDF cover."
+        onChange={(uri) =>
+          edit('logo', (w) => {
+            if (uri) w.clientLogo = uri;
+            else delete w.clientLogo;
+          })
+        }
+      />
+      <BrandSection theme={workbook.theme} edit={edit} />
       <div className="actions end">
         <button className="primary" onClick={() => dialog.current?.close()}>
           Done
         </button>
       </div>
     </dialog>
+  );
+}
+
+type Edit = (field: string, change: (w: WorkbookData) => void) => void;
+
+function LogoField({
+  label,
+  alt,
+  value,
+  hint,
+  onChange,
+}: {
+  label: string;
+  alt: string;
+  value: string | undefined;
+  hint: string;
+  onChange: (uri: string | undefined) => void;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="logo-field">
+      <span>{label}</span>
+      {value ? (
+        <img src={value} alt={alt} className="logo-preview" />
+      ) : (
+        <span className="muted">{hint}</span>
+      )}
+      <div className="actions">
+        <label className="button">
+          {value ? 'Replace…' : 'Upload…'}
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/svg+xml,image/webp"
+            hidden
+            aria-label={`${label} file`}
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (!file) return;
+              try {
+                const uri = await logoToDataUri(file);
+                if (uri.length > 1_000_000)
+                  throw new Error('That image is too large. Use one under about 700 KB.');
+                setError(null);
+                onChange(uri);
+              } catch (err) {
+                setError(err instanceof Error ? err.message : String(err));
+              }
+            }}
+          />
+        </label>
+        {value && <button onClick={() => onChange(undefined)}>Remove</button>}
+      </div>
+      {error && <span className="field-error">{error}</span>}
+    </div>
+  );
+}
+
+/** How client deliverables look: the brand of whoever is sharing, not the client's. */
+function BrandSection({ theme, edit }: { theme: BrandThemeData | undefined; edit: Edit }) {
+  const [note, setNote] = useState<string | null>(null);
+  const current = theme ?? emptyBrand();
+  const set = (field: keyof BrandThemeData, change: (t: BrandThemeData) => void) =>
+    edit(`brand:${field}`, (w) => {
+      w.theme ??= emptyBrand();
+      change(w.theme);
+    });
+  const saved = readDefaultBrand();
+
+  return (
+    <fieldset className="brand">
+      <legend>Your branding on client deliverables</legend>
+      <label>
+        Name
+        <input
+          value={current.name}
+          placeholder="Your company or team"
+          onChange={(e) => set('name', (t) => (t.name = e.target.value))}
+        />
+      </label>
+      <LogoField
+        label="Your logo"
+        alt="Brand logo"
+        value={current.logo}
+        hint="None. The name is shown instead."
+        onChange={(uri) =>
+          set('logo', (t) => {
+            if (uri) t.logo = uri;
+            else delete t.logo;
+          })
+        }
+      />
+      <div className="row">
+        <label>
+          Main color
+          <input
+            type="color"
+            value={current.primary}
+            onChange={(e) => set('primary', (t) => (t.primary = e.target.value))}
+          />
+        </label>
+        <label>
+          Header
+          <select
+            value={current.header}
+            onChange={(e) => set('header', (t) => (t.header = HeaderStyle.parse(e.target.value)))}
+          >
+            <option value="light">White</option>
+            <option value="brand">Main color</option>
+          </select>
+        </label>
+        <label>
+          Font
+          <select
+            value={current.font}
+            onChange={(e) => set('font', (t) => (t.font = BrandFont.parse(e.target.value)))}
+          >
+            {BrandFont.options.map((f) => (
+              <option key={f} value={f}>
+                {fontNames[f]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div
+        className={`brand-preview ${current.header}`}
+        style={brandStyle(current) as CSSProperties}
+        aria-label="Header preview"
+      >
+        {current.logo ? (
+          <img src={current.logo} alt="" />
+        ) : (
+          <strong>{current.name || 'Your name'}</strong>
+        )}
+        <span>Workbook title</span>
+      </div>
+      <div className="actions">
+        <button
+          onClick={() =>
+            setNote(
+              saveDefaultBrand(current)
+                ? 'New workbooks will start with this branding.'
+                : 'Couldn’t save it in this browser.',
+            )
+          }
+        >
+          Use for my new workbooks
+        </button>
+        {saved && !theme && (
+          <button onClick={() => set('name', (t) => Object.assign(t, saved))}>
+            Apply my saved branding
+          </button>
+        )}
+      </div>
+      {note && <p className="hint">{note}</p>}
+    </fieldset>
   );
 }

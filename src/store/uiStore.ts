@@ -16,6 +16,7 @@ interface UiState {
   typeMenuOpen: boolean;
   shortcutsOpen: boolean;
   settingsOpen: boolean;
+  shareOpen: boolean;
   busy: boolean;
   error: string | null;
   conflict: FileChangedError | null;
@@ -28,6 +29,7 @@ export const useUi = create<UiState>()((set) => ({
   typeMenuOpen: false,
   shortcutsOpen: false,
   settingsOpen: false,
+  shareOpen: false,
   busy: false,
   error: null,
   conflict: null,

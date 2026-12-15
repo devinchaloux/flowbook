@@ -1,0 +1,180 @@
+import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
+import type { FlowbookFile } from '../format';
+import { searchSheet } from '../model/visibility';
+import { brandStyle } from '../shared/brand';
+import { SheetMeta } from '../shared/SheetMeta';
+import { nodeTypeInfo } from '../shared/theme';
+import { ViewerCanvas } from './ViewerCanvas';
+import { activeSheet, useViewer } from './viewerStore';
+
+export function ViewerApp({ file }: { file: FlowbookFile }) {
+  const load = useViewer((s) => s.load);
+  const loaded = useViewer((s) => s.file);
+  useEffect(() => load(file), [file, load]);
+  useEffect(() => {
+    document.title = file.workbook.title;
+  }, [file]);
+  const theme = file.workbook.theme;
+  if (loaded !== file) return null;
+
+  return (
+    <div className="viewer" style={brandStyle(theme) as CSSProperties}>
+      <header className={`viewer-header ${theme?.header === 'brand' ? 'brand' : 'light'}`}>
+        {(theme?.logo || theme?.name) && (
+          <div className="brand-mark">
+            {theme.logo && <img src={theme.logo} alt={theme.name || 'Logo'} />}
+            {theme.name && !theme.logo && <span>{theme.name}</span>}
+          </div>
+        )}
+        <div className="titles">
+          <strong>{file.workbook.title}</strong>
+          {file.workbook.client && <span className="client">{file.workbook.client}</span>}
+        </div>
+        {file.workbook.clientLogo && (
+          <img className="client-logo" src={file.workbook.clientLogo} alt="Client logo" />
+        )}
+      </header>
+      <SheetTabs />
+      <Workspace />
+    </div>
+  );
+}
+
+function SheetTabs() {
+  const file = useViewer((s) => s.file)!;
+  const current = useViewer((s) => activeSheet(s)?.id);
+  const showSheet = useViewer((s) => s.showSheet);
+  if (file.sheets.length < 2) return null;
+  return (
+    <nav className="viewer-tabs" role="tablist" aria-label="Sheets">
+      {file.sheets.map((sheet) => (
+        <button
+          key={sheet.id}
+          role="tab"
+          aria-selected={sheet.id === current}
+          className={sheet.id === current ? 'active' : ''}
+          onClick={() => showSheet(sheet.id)}
+        >
+          {sheet.title}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+function Workspace() {
+  const file = useViewer((s) => s.file)!;
+  const sheet = useViewer((s) => activeSheet(s))!;
+  const selected = useViewer((s) => s.selected);
+  const titles = useMemo(() => new Map(file.sheets.map((s) => [s.id, s.title])), [file]);
+  return (
+    <main className={`viewer-main${selected ? ' with-details' : ''}`}>
+      <div className="viewer-column">
+        <SheetMeta sheet={sheet} />
+        <Toolbar />
+        <ViewerCanvas sheet={sheet} sheetTitles={titles} />
+      </div>
+      {selected && <Details id={selected} />}
+    </main>
+  );
+}
+
+function Toolbar() {
+  const sheet = useViewer((s) => activeSheet(s))!;
+  const file = useViewer((s) => s.file)!;
+  const query = useViewer((s) => s.query);
+  const match = useViewer((s) => s.match);
+  const { setQuery, nextMatch, expandAll, collapseAll, select } = useViewer.getState();
+  const count = useMemo(() => searchSheet(sheet, query).length, [sheet, query]);
+  const search = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement).closest('input, textarea, select');
+      if (e.key === '/' && !typing) {
+        e.preventDefault();
+        search.current?.focus();
+      } else if (e.key === 'Escape' && !typing) select(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [select]);
+
+  return (
+    <div className="viewer-toolbar" role="toolbar" aria-label="View">
+      <div className="search">
+        <input
+          ref={search}
+          type="search"
+          placeholder="Search this sheet"
+          aria-label="Search this sheet"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') nextMatch(e.shiftKey ? -1 : 1);
+            if (e.key === 'Escape') setQuery('');
+          }}
+        />
+        {query.trim() && (
+          <span className="count" aria-live="polite">
+            {count ? `${match + 1} of ${count}` : 'No matches'}
+          </span>
+        )}
+      </div>
+      <button onClick={expandAll}>Expand all</button>
+      <button onClick={collapseAll}>Collapse all</button>
+      <button onClick={() => window.print()}>Print / Save as PDF</button>
+      {file.exportedAt && (
+        <span className="snapshot">
+          Read-only snapshot, {new Date(file.exportedAt).toLocaleDateString()}
+        </span>
+      )}
+    </div>
+  );
+}
+
+const hubspotLabels: Record<string, string> = {
+  objectType: 'Object',
+  actionType: 'Action',
+  property: 'Property',
+  value: 'Value',
+  criteria: 'Criteria',
+  reenrollment: 'Re-enrollment',
+};
+
+function Details({ id }: { id: string }) {
+  const sheet = useViewer((s) => activeSheet(s))!;
+  const file = useViewer((s) => s.file)!;
+  const { select, showSheet } = useViewer.getState();
+  const node = sheet.nodes.find((n) => n.id === id);
+  if (!node) return null;
+  const linked = file.sheets.find((s) => s.id === node.linkToSheetId);
+  const fields = Object.entries(node.hubspot ?? {}).filter(([, v]) => v !== undefined && v !== '');
+  return (
+    <aside className="viewer-details" aria-label="Step details">
+      <div className="details-head">
+        <span className="type">{nodeTypeInfo[node.type].label}</span>
+        <button className="close" onClick={() => select(null)} aria-label="Close details">
+          ×
+        </button>
+      </div>
+      <h2>{node.label || 'Untitled'}</h2>
+      {node.details && <p className="notes">{node.details}</p>}
+      {fields.length > 0 && (
+        <dl className="fields">
+          {fields.map(([key, value]) => (
+            <div key={key}>
+              <dt>{hubspotLabels[key] ?? key}</dt>
+              <dd>{typeof value === 'boolean' ? (value ? 'Yes' : 'No') : value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {linked && (
+        <button className="primary" onClick={() => showSheet(linked.id)}>
+          Open “{linked.title}”
+        </button>
+      )}
+    </aside>
+  );
+}

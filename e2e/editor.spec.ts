@@ -230,14 +230,14 @@ test.describe('sheets and details', () => {
     await newWorkbook(page);
     await page.getByRole('button', { name: 'Untitled workbook' }).click();
     const dialog = page.getByRole('dialog', { name: 'Workbook settings' });
-    await dialog.getByLabel('Title').fill('Example Co. workflows');
-    await dialog.getByLabel('Client').fill('Example Co.');
+    await dialog.getByLabel('Title', { exact: true }).fill('Example Co. workflows');
+    await dialog.getByLabel('Client', { exact: true }).fill('Example Co.');
     const png = Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
       'base64',
     );
     await dialog
-      .locator('input[type=file]')
+      .getByLabel('Client logo file')
       .setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: png });
     await expect(dialog.getByRole('img', { name: 'Client logo' })).toBeVisible();
     await dialog.getByRole('button', { name: 'Done' }).click();

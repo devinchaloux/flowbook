@@ -142,8 +142,36 @@ export async function saveAs(text: string, suggestedName: string): Promise<Saved
   }
 }
 
-export function downloadText(text: string, fileName: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+/**
+ * Save a deliverable (an HTML export, later PDFs) wherever the person chooses. Unlike Save As,
+ * it doesn't become the open file or a recent file. Browsers without the picker download it.
+ */
+export async function saveExport(
+  text: string,
+  suggestedName: string,
+  type: { description: string; mime: `${string}/${string}`; extension: `.${string}` },
+): Promise<{ name: string; downloaded: boolean } | null> {
+  if (!supportsSaveInPlace) {
+    downloadText(text, suggestedName, type.mime);
+    return { name: suggestedName, downloaded: true };
+  }
+  try {
+    const handle = await window.showSaveFilePicker({
+      suggestedName,
+      types: [{ description: type.description, accept: { [type.mime]: [type.extension] } }],
+    });
+    const writable = await handle.createWritable();
+    await writable.write(text);
+    await writable.close();
+    return { name: handle.name, downloaded: false };
+  } catch (error) {
+    if (isAbort(error)) return null;
+    throw error;
+  }
+}
+
+export function downloadText(text: string, fileName: string, mime = 'application/json'): void {
+  const url = URL.createObjectURL(new Blob([text], { type: mime }));
   const link = document.createElement('a');
   link.href = url;
   link.download = fileName;

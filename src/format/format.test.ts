@@ -107,4 +107,14 @@ describe('suggestedFileName', () => {
   it('falls back for empty titles', () => {
     expect(suggestedFileName('  ')).toBe('Untitled workbook.flowbook');
   });
+
+  it('accepts only web links as a source link', () => {
+    const file = createWorkbook('Links');
+    file.sheets[0]!.metadata.sourceUrl = 'javascript:alert(1)';
+    expect(() => parseFlowbook(JSON.stringify(file))).toThrow(FlowbookFormatError);
+    file.sheets[0]!.metadata.sourceUrl = 'https://app.hubspot.com/workflows/1';
+    expect(parseFlowbook(JSON.stringify(file)).sheets[0]!.metadata.sourceUrl).toBe(
+      'https://app.hubspot.com/workflows/1',
+    );
+  });
 });

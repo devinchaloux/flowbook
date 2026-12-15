@@ -230,14 +230,15 @@ Size estimates assume one developer. **S** is about 1 to 2 days, **M** is about 
 
 ### Phase 2: Viewer and interactive deliverables (M to L)
 
-- [ ] Add the brand theme setting (name, logo, colors, fonts), used by the viewer and every export.
-- [ ] Build the read-only viewer: branding with the client logo, sheet tabs, metadata header, pan and zoom, details on click, search.
-- [ ] Add expand and collapse: default state, badges, expand and collapse all, and correct handling where branches merge.
-- [ ] Add path highlighting and the mobile layout.
-- [ ] Add the export dialog for choosing sheets.
-- [ ] Add the **interactive HTML export** (single-file viewer build).
-- [ ] Add the **view-only link** export with the length warning.
-- **Done when:** a two-sheet HTML export and a one-sheet link both open on a machine with no Flowbook access and no internet (the HTML file) or no login (the link). Both are read-only and include only the chosen sheets.
+- [x] Add the brand theme setting (name, logo, main color, header style, font), used by the viewer and every export. It is saved in the workbook; each person can also keep a default for their new workbooks. Fonts are ones already on the reader's computer, so nothing is downloaded.
+- [x] Build the read-only viewer: branding with the client logo, sheet tabs, metadata header, pan and zoom, details on click, search.
+- [x] Add expand and collapse: default state, badges, expand and collapse all, and correct handling where branches merge. Tidy sheets re-lay themselves out as branches open and close.
+- [x] Add path highlighting and the mobile layout.
+- [x] Add the export dialog for choosing sheets (the **Share** button).
+- [x] Add the **interactive HTML export** (single-file viewer build). The file carries a security policy that blocks every network connection.
+- [x] Add the **view-only link** export with the length warning.
+- **Done when:** a two-sheet HTML export and a one-sheet link both open on a machine with no Flowbook access and no internet (the HTML file) or no login (the link). Both are read-only and include only the chosen sheets. _(Covered by end-to-end tests: the HTML file opens from disk in an offline browser and makes no requests; the link opens in a fresh browser with no storage.)_
+- **Carried forward:** containers still don't collapse into a summary step (Phase 3, with containers). The viewer's "Print / Save as PDF" prints the current view; the full PDF export is Phase 4.
 
 ### Phase 3: RevOps kit and faster building (M)
 
@@ -286,6 +287,7 @@ Size estimates assume one developer. **S** is about 1 to 2 days, **M** is about 
 | 2026-12-15 | **License: all rights reserved** (see `LICENSE`). The repository stays public, but no use rights are granted beyond GitHub's own terms.                                                                |
 | 2026-12-15 | **Hosting stays with the owner** at the personal GitHub Pages address, which view-only links depend on. A licensee that needs independence can host its own copy of the static site under its license. |
 | 2026-12-15 | **Format addition:** sheets gain `layoutDirection` (`down` or `right`). Older files without it read as `down`, so no format version bump is needed.                                                    |
+| 2026-12-15 | **Format additions for sharing:** workbooks gain an optional `theme` (brand), sheets an optional `collapseBelowLevel`, and deliverables an `exportedAt` time. All optional, so no version bump.        |
 
 ## 8. Open questions (none block Phase 0)
 
