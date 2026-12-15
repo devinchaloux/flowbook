@@ -9,4 +9,7 @@ coverage/
 supabase/.temp/
 # Never commit client data or exports
 exports/
-*.flowbook.json
+*.flowbook
+# Made-up sample and template files only
+!samples/**/*.flowbook
+!src/templates/**/*.flowbook

@@ -1,43 +1,83 @@
 # Flowbook: product and build plan
 
-_Last updated: 2026-12-15_
+_Last updated: 2026-12-15 (v2: changed to a file-based app with no accounts)_
 
 ## 1. Goals
 
 | # | Requirement | How Flowbook meets it |
 |---|---|---|
-| R1 | Anyone at the company can use it | A web app with company Google sign-in. Only accounts on the company domain get in, and no per-user setup is needed. |
-| R2 | Many diagrams in one document, shareable whole or one at a time | **Workbook → sheets** model, like Excel. Share links point at either a workbook or a single sheet. |
+| R1 | Anyone at the company can use it | A free web app on GitHub Pages: **no accounts, no sign-in, no database**. Who can see and edit a workbook is set by the Box folder it's saved in. |
+| R2 | Many diagrams in one document, shareable whole or one at a time | **Workbook → sheets** model, like Excel. A workbook is one file. Deliverables can be exported for the whole workbook or for chosen sheets. |
 | R3 | Build decision trees and workflows quickly | Keyboard-first building, auto-layout, an outline-to-tree paste, templates, and a node set built for HubSpot work. |
 | R4 | The core of Lucidchart or Miro, without the extras | Infinite canvas, shapes, connectors with labels, containers or swimlanes, styling, align and snap, undo, copy and paste. Nothing beyond that. |
-| R5 | Clients can read it easily, explore it, but not edit it | A read-only **viewer**: pan, zoom, expand or collapse branches, click a node for details, search. |
-| R6 | Export to PDF or something more shareable | Vector PDF, PNG and SVG, plus a **single-file interactive HTML** export that works offline and needs no login. |
+| R5 | Clients can read it easily, explore it, but not edit it | Clients only ever get **read-only deliverables**: an interactive viewer (an HTML file or a view-only link) where they can pan, zoom, expand or collapse branches, click a node for details, and search. |
+| R6 | Export to PDF or something more shareable | Vector PDF, PNG and SVG, a **single-file interactive HTML** export, and a **view-only link** that carries the diagram inside it. |
 
-**Guiding rule:** each feature must help someone **document a process** or **explain it to a client**. If it doesn't, it's left out.
+**Guiding rules:**
+- Each feature must help someone **document a process** or **explain it to a client**. If it doesn't, it's left out.
+- Flowbook stores nothing. Files live in Box, and the app is a tool that opens them, like a text editor.
 
 ---
 
-## 2. Features we will build
+## 2. How it works
 
-### 2.1 Workbooks and sheets
-- A home page listing every workbook, with search and filters by **client**, owner and last edited date.
-- A workbook has a title, a client name, a description and an ordered list of **sheets**, shown as tabs along the bottom, as in Excel.
-- Sheets can be added, renamed, reordered, duplicated and deleted. A sheet can also be **moved or copied to another workbook**.
-- Each sheet has a **kind** that sets its defaults: `Flowchart`, `Decision tree` or `HubSpot workflow`.
-- Each sheet has a **metadata header**, shown in both the editor and the viewer: status (Live, Draft, Proposed, Deprecated), owner, last reviewed date, a link to the source (for example the workflow URL in HubSpot), and a short summary.
-- **Links between sheets:** a node can point to another sheet, for example "Enrolls in → Lead Rotation". Clicking it opens that sheet. In a single-sheet share, links to sheets that aren't shared appear as plain labels.
+```
+ Box (synced to your computer by Box Drive)       Flowbook (static web app on GitHub Pages)
+ ┌───────────────────────────────┐   open / save   ┌───────────────────────────────────┐
+ │ Clients/Acme/                 │ ◀─────────────▶ │ Editor: workbooks, sheets, canvas  │
+ │   Acme RevOps.flowbook        │                 │                                    │
+ │   Acme RevOps.pdf             │ ◀── export ──── │ Export: PDF · PNG · SVG · HTML ·   │
+ │   Acme Lead Routing.html      │                 │         view-only link             │
+ └───────────────────────────────┘                 └───────────────────────────────────┘
+                                                     Viewer: opens exported HTML files and
+                                                     view-only links (read-only)
+```
 
-### 2.2 Canvas editor (the core of a Lucidchart-style tool)
+- **Working file:** `Name.flowbook` is a small JSON file holding the whole workbook (all sheets, notes, styles and the client logo).
+  - It's for internal use. It is what you open and edit.
+  - Clients never get this file. They get deliverables.
+- **Opening and saving:**
+  - In Chrome or Edge, Flowbook opens a `.flowbook` file from the Box Drive folder and **saves back to the same file**, like a desktop app. Autosave is optional.
+  - In Safari or Firefox, "Save" downloads a copy instead.
+- **Access:** set by the Box folder.
+  - Team folders give everyone at the company **edit** access (the agreed default).
+  - Version history comes from Box.
+- **Deliverables for clients**, always read-only, for the whole workbook or chosen sheets:
+  1. **Interactive HTML file:** one file holding the viewer and the data. It works offline and needs no login.
+     - Box doesn't display HTML files as web pages, so clients download it and open it in their browser.
+  2. **View-only link:** the diagram data is compressed into the part of the link after the `#`, which browsers never send to the server.
+     - Clicking it opens the viewer on GitHub Pages, and no server stores the diagram.
+     - It works best for one or a few sheets. Very large workbooks make very long links, and the export warns when that happens.
+  3. **PDF:** previews right inside Box, and works for decks, SOWs and printing.
+- **Snapshots:** every deliverable is a snapshot. After edits, export again and replace the file in the client's Box folder, or send a new link.
+
+---
+
+## 3. Features we will build
+
+### 3.1 Files, workbooks and sheets
+- **Files:**
+  - New, Open, Save and Save As, for `.flowbook` files.
+  - A start screen of **recent files**. Chrome asks for permission again with one click per session.
+  - **Crash recovery:** unsaved changes are kept in the browser, so a closed tab or a crash doesn't lose work.
+  - **Changed-file check:** if someone else saved the file after you opened it, Flowbook warns you before saving. You choose "Reload theirs" or "Save as a copy", and nothing is overwritten silently.
+- **Workbooks** have a title, client name, client logo, description, and an ordered list of **sheets** shown as tabs along the bottom, as in Excel.
+- **Sheets:**
+  - Add, rename, reorder, duplicate and delete. Copy a sheet into another workbook with copy and paste between open files.
+  - Each sheet has a **kind** that sets its defaults: `Flowchart`, `Decision tree` or `HubSpot workflow`.
+  - Each sheet has a **metadata header**, shown in both the editor and the viewer: status (Live, Draft, Proposed, Deprecated), owner, last reviewed date, a link to the source (for example the workflow URL in HubSpot), and a short summary.
+- **Links between sheets:** a node can point to another sheet, for example "Enrolls in → Lead Rotation". Clicking it opens that sheet. In an export of selected sheets, links to sheets left out appear as plain labels.
+
+### 3.2 Canvas editor (the core of a Lucidchart-style tool)
 - Infinite canvas with pan and zoom, a minimap, fit to screen, and an optional grid with snapping.
 - **Node shapes:** process (rectangle), decision (diamond), start/end (pill), note, and container (group or swimlane).
 - **Connectors:** straight, orthogonal or curved. They carry labels (for example "Yes", "No" or "Lifecycle = MQL"), take arrowheads, and reconnect when you drag their ends.
 - Multi-select, align and distribute, bring forward or send back, lock nodes.
-- Undo and redo, plus copy, paste and duplicate, within a sheet and across sheets.
+- Undo and redo, plus copy, paste and duplicate, within a sheet and across sheets and files.
 - **Styling** stays small: a fixed palette of about 8 colors, 3 line styles and 2 font sizes, so diagrams look consistent without effort. A **legend** is built automatically from the colors used, and authors can rename its entries.
 - Node text is markdown-lite (bold, italics, line breaks). Every node also has a **details panel** for longer notes, which the viewer shows on click.
-- Autosave, with a clear "Saved" indicator.
 
-### 2.3 Fast building (the main differentiator)
+### 3.3 Fast building (the main differentiator)
 - **Keyboard-first creation:**
   - `Tab` adds a connected child.
   - `Enter` adds a sibling.
@@ -49,9 +89,11 @@ _Last updated: 2026-12-15_
   - **Tidy:** the layout is recalculated whenever you edit.
   - **Freeform:** nodes stay where you drag them, and you can run "Tidy up" once on demand.
 - **Outline to tree:** paste an indented list (from Google Docs, Notion, Slack or a text file) and get a diagram. Indentation becomes parent and child. Lines like `? Is owner assigned?` become decision nodes.
-- **Templates:** a starter set to begin with (Lead routing, Lifecycle stage progression, Deal stage automation, MQL to SQL handoff, Generic decision tree). Any sheet can also be saved as a template for the team.
+- **Templates:**
+  - Built-in starters: Lead routing, Lifecycle stage progression, Deal stage automation, MQL to SQL handoff, Generic decision tree.
+  - **Team templates** are ordinary `.flowbook` files in a shared Box "Templates" folder. Open one and use Save As.
 
-### 2.4 RevOps and HubSpot kit
+### 3.4 RevOps and HubSpot kit
 - HubSpot node types, each with its own icon, color and structured fields in the details panel:
   - **Enrollment trigger:** object type, criteria (free text or structured), and whether re-enrollment is on.
   - **If/then branch** and **value-equals branch**, with named branches.
@@ -61,21 +103,10 @@ _Last updated: 2026-12-15_
 - Structured fields (object, property, value) are what make search and the viewer details useful. Free-text notes still sit alongside them.
 - All of these are standard nodes with extra fields. A HubSpot sheet uses the same editor as everything else.
 
-### 2.5 Sharing and permissions
-- **Internal:** anyone signed in with a company account can **view** every workbook. Edit rights are set per workbook:
-  - "Anyone at the company can edit", which is the default, or
-  - "Owner + named editors".
-  - _See open question Q4._
-- **Publish, then share:** editors work on a draft, and clients see the last **published version**. A half-finished edit never shows up on a client's screen. Publishing is one click with an optional note, such as "v3: added Enterprise branch".
-- **Share links** are hard-to-guess token links, created for either:
-  - a **whole workbook**, where the viewer shows all its sheet tabs, or
-  - a **single sheet**, where the viewer shows only that sheet, and links to other sheets are disabled.
-- Each link can have an **expiry date** and can be **revoked**. A workbook can have several links, for example one per client contact. The share dialog lists all of them.
-- Simple **version history**: a list of past publishes that can be viewed and restored.
-- **Embed code**, so the viewer can be placed inside Notion, Confluence or a HubSpot knowledge base article.
+### 3.5 Client viewer (read-only, interactive)
+Used by both the exported HTML file and view-only links.
 
-### 2.6 Client viewer (read-only, interactive)
-- A clean layout using the brand: the workbook title, sheet tabs (only the shared ones), and the sheet's metadata header.
+- **Branding:** our brand throughout, with the **client's logo** in the header (the agreed default). It shows the workbook title, the sheet tabs that were included, and each sheet's metadata header.
 - Pan, zoom, fit to screen, and works on phones and tablets.
 - **Expand and collapse:**
   - A collapsed node shows a badge such as "+7".
@@ -86,164 +117,157 @@ _Last updated: 2026-12-15_
 - **Click a node** to open the details panel with notes and HubSpot fields.
 - **Highlight path:** clicking a node highlights the route from the start to it.
 - Search across the sheet, which highlights and jumps to matches.
-- Buttons to download the PDF and HTML exports, if the share link allows downloads.
+- **"Print / Save as PDF"** button.
+- The viewer includes **no editing tools**.
 
-### 2.7 Export
+### 3.6 Export
+- **Choose what to include:** the whole workbook, the current sheet, or a set of chosen sheets. This replaces "share a single sheet".
+- **Interactive HTML file:**
+  - A single `.html` file holding the viewer plus the selected data.
+  - It opens in any browser, offline, with no account.
+- **View-only link:** the data is compressed into the part of the link after the `#`, and the link opens the viewer on GitHub Pages. The export shows the link length and recommends the HTML file instead when the link is too long.
 - **PDF (vector):**
-  - Options are the current sheet or the whole workbook, and **fit to one page** or **split across pages**.
-  - Includes an optional **cover page** (workbook title, client, date, version) and a contents page.
+  - Options are **fit to one page** or **split across pages** for each sheet.
+  - Includes an optional **cover page** (our brand plus the client logo, workbook title, client, date and version label) and a contents page.
   - Each sheet starts on a new page, with its metadata header and legend.
   - Includes an optional **appendix** listing every node's notes and details, so a printed copy loses nothing.
 - **PNG and SVG** of the current sheet, at the current expand/collapse state or fully expanded.
-- **Interactive HTML file:**
-  - A single `.html` file that holds the viewer plus the workbook data.
-  - It can be emailed or dropped in a shared drive. It opens in any browser, offline, with no account, and keeps expand/collapse, search and details.
-  - This is the "more shareable than a PDF" option.
-- **JSON** export and import of a workbook, for backups and for moving workbooks between environments.
-
-### 2.8 HubSpot import (later phase)
-- Import a live HubSpot workflow by its **flow ID**, using HubSpot's Automation API (v4 flows).
-- The importer turns triggers, branches, delays and actions into Flowbook nodes and lays them out automatically. You then add notes and publish.
-- It needs a HubSpot private-app token for that client's portal. The token is used for that one request through a small server function and is **never stored**. A pasted-JSON option covers cases where we can't get a token.
-- Import is **read-only and one-way**. Nothing is ever written back to HubSpot.
 
 ---
 
-## 3. Features we considered and dropped (or deferred)
+## 4. Features we considered and dropped (or deferred)
 
 | Feature | Decision | Why |
 |---|---|---|
-| **Real-time co-editing** (live cursors, edits merging as they happen) | **Deferred** | This is the hardest and costliest piece of a Miro-style tool. Workflow docs are usually written by one person at a time. For v1, a sheet shows "Alex is editing" and warns about conflicting saves. If needed later, Yjs could add live co-editing without changing the data model. |
-| **Comments and client feedback threads** | **Deferred** | Useful, but they turn a viewer into a collaboration product. For now, client feedback comes by email or call. A later "feedback mode" for share links is the likely path. |
+| **Hosted app with accounts and a database** (company sign-in, share links that update when you publish) | **Dropped (v1 plan)** | It needs accounts, hosting, a security setup and ongoing ownership. Files in Box use permissions and version history we already have, cost nothing, and keep client data off any server we run. The cost is that client deliverables are snapshots, not links that update themselves. |
+| **Revocable or expiring share links** | **Dropped** | Without a server, a link or file can't be withdrawn once sent. For anything sensitive, share the PDF or HTML file through a Box folder, where access can be removed, rather than sending a link. |
+| **Box API integration** (open and save in Box from the browser, without Box Drive installed) | **Deferred** | Needs a Box developer app (an account and an admin approval). Box Drive plus Chrome or Edge saving to the same file gives the same result for free. Revisit if Box Drive is a blocker. |
+| **Making the working file self-viewing** (save the workbook itself as HTML) | **Dropped** | Mixing editable files and client deliverables makes it easy to send the wrong one. Keeping `.flowbook` (internal, editable) separate from exports (client-facing, read-only) is safer and keeps working files small. |
+| **HubSpot workflow import** | **Deferred** | API tokens for client portals are rarely available, and without a server the browser can't call HubSpot's API directly. Fast keyboard building plus templates covers the need. A "paste workflow JSON" importer is in the backlog. |
+| **Writing workflows back to HubSpot** | **Dropped** | Risky, since a diagram could change a live portal. Flowbook documents workflows and does not run them. |
+| **Real-time co-editing** (live cursors, edits merging as they happen) | **Dropped** | Can't work with plain files, and workflow docs usually have one author at a time. The changed-file check prevents overwrites. |
+| **Comments and client feedback threads** | **Deferred** | Without a server there's nowhere to store comments. Client feedback comes by email or call, and the node notes hold internal comments. |
 | **Freehand drawing, sticky-note brainstorming, voting, timers, reactions** | **Dropped** | These are Miro's whiteboard features, not process documentation. They're the extras we're deliberately skipping. |
 | **Large shape libraries** (UML, BPMN, AWS or network icons, org charts) | **Dropped** | A small, focused shape set plus the HubSpot kit covers RevOps work, and a short palette keeps diagrams consistent. |
-| **Writing workflows back to HubSpot** | **Dropped** | Risky, since a diagram could change a live portal. HubSpot's API also can't create every action type. Flowbook documents workflows and does not run them. |
-| **HubSpot OAuth app** (connect a portal once, browse its workflows) | **Deferred** | Needs a registered public app, token storage and security review. Importing by flow ID with a one-time token gives most of the value for much less work. |
-| **Password-protected share links** | **Deferred** | Hard-to-guess tokens plus expiry and revoke cover the need. A password can be added later if a client requires it. |
-| **Comment-only or "suggest edits" roles for clients** | **Dropped** | Clients only need to view. One mode for clients (read-only) keeps permissions simple. |
-| **Native mobile or desktop apps** | **Dropped** | The viewer works on phones and tablets. Editing is a desktop task. |
-| **Offline and local-first editing** | **Dropped** | Adds sync complexity for little gain. The exported HTML file covers offline viewing. |
+| **Per-workbook editor lists or locks inside the app** | **Dropped** | Box folder permissions already handle this. Box's own file lock can be used when needed. |
+| **Native mobile or desktop apps** | **Dropped** | The viewer works on phones and tablets. Editing is a desktop task in Chrome or Edge. An installable browser app (PWA) is a cheap later option. |
 | **Importing Lucidchart, Visio or draw.io files** | **Dropped** | Those formats are complex, and existing diagrams are faster to rebuild with outline-to-tree or templates. |
 | **PowerPoint or Visio export** | **Dropped** | PDF, PNG and SVG drop into slides fine. |
-| **Mermaid import and export** | **Deferred** | Nice for technical users. Outline-to-tree covers the main need of building from text. Mermaid is a small add-on later. |
-| **AI generation** (describe a workflow, get a diagram) | **Deferred** | Promising, but it brings data-handling questions around client details. It also isn't needed to prove the tool. It's a strong Phase 6 candidate once the data model is stable. |
-| **Nested folders** | **Dropped** | Tagging workbooks by client plus search is enough at our scale. |
-| **Fine-grained sharing** (per-node visibility, redacting branches for some clients) | **Dropped** | Sharing a single sheet covers this. To hide part of a sheet, duplicate the sheet and share the copy. |
-| **Using an existing tool** (Lucidchart, Miro, FigJam, Whimsical) | **Rejected** | Per-seat costs for everyone at the company, no workbook/sheet sharing model, weak collapsible read-only views for clients, and no HubSpot-specific nodes. |
+| **Mermaid import and export** | **Deferred** | Outline-to-tree covers building from text. Mermaid is a small add-on later. |
+| **AI generation** (describe a workflow, get a diagram) | **Deferred** | Promising, but it raises data-handling questions about client details and would need a server or API key. It's a backlog candidate once the file format is stable. |
+| **Fine-grained sharing** (per-node visibility, redacting branches) | **Dropped** | Exporting chosen sheets covers this. To hide part of a sheet, duplicate it, trim the copy, and export that. |
+| **Using an existing tool** (Lucidchart, Miro, FigJam, Whimsical) | **Rejected** | Per-seat costs for everyone at the company, no workbook/sheet model, weak collapsible read-only views for clients, and no HubSpot-specific nodes. |
 | **Building on an embeddable editor** (draw.io, Excalidraw, tldraw) | **Rejected** | draw.io is powerful but hard to restyle and to give structured HubSpot data and collapsing. Excalidraw is freehand-first. tldraw needs a commercial license for production use. React Flow is MIT-licensed, structured (nodes and edges as data), and makes collapse and auto-layout straightforward. |
 
 ---
 
-## 4. Architecture
+## 5. Technical design
 
-```
-┌────────────── Browser ──────────────┐          ┌────────── Supabase ──────────┐
-│  Editor app (React + React Flow)     │  auth    │  Auth: Google, company domain │
-│  Viewer app (same codebase, read-    │ ───────▶ │  Postgres + row-level security│
-│    only entry point)                 │  data    │  Edge Functions:              │
-│  Export: PDF / PNG / SVG / HTML      │ ◀─────── │   - share-link resolver       │
-└──────────────────────────────────────┘          │   - HubSpot import proxy      │
-        ▲ static hosting                          └───────────────────────────────┘
-```
-
-- **One codebase, two entry points:** `/app` (the editor, sign-in required) and `/view/:token` (the viewer, no sign-in).
-  - The viewer is also built as a single-file bundle for HTML export.
-  - So the viewer, the HTML export and the PDF all share one rendering path.
-- **Data model:**
-  - `workbooks` (id, title, client, description, owner, edit_policy, timestamps)
-  - `sheets` (id, workbook_id, title, kind, position, metadata, `draft_doc` JSON)
-  - `sheet_versions` (id, sheet_id, `doc` JSON, published_by, note, created_at)
-  - `share_links` (token, workbook_id, sheet_id NULL = whole workbook, allow_download, expires_at, revoked_at)
-  - `editors` (workbook_id, user_id)
-  - `templates`
-- **Sheet document JSON:**
-  - nodes: id, type, label, details, hubspot fields, style, position, parent container, `defaultCollapsed`
-  - edges: id, source, target, label, style
-  - layout mode
-  - viewport
-  - Each sheet's document is stored separately, so a sheet loads, saves, publishes and shares independently.
-- **Security:**
-  - Row-level security allows reads only when the signed-in email is on the company domain.
-  - Edit policies are enforced in SQL.
-  - Share links are resolved by an Edge Function that returns only the published version of the linked sheets.
-  - The company domain and keys come from environment configuration and never appear in the repository.
+- **Stack:**
+  - React + TypeScript + Vite.
+  - React Flow (`@xyflow/react`, MIT) for the canvas, and ELK.js for auto-layout.
+  - Zod to validate files.
+  - svg2pdf.js + jsPDF for vector PDF.
+- **Hosting:** GitHub Pages, deployed by GitHub Actions from `main`. The app's code is public. **No workbook data is ever sent to it.**
+- **One codebase, two builds:**
+  - **Editor:** the full app at `/`.
+  - **Viewer:** read-only, at `/view` for links. It is also built as a single-file bundle that gets placed inside HTML exports.
+  - The viewer, HTML export, links and PDF all share one rendering path, so they always look the same.
+- **File format (`.flowbook`, JSON):**
+  ```
+  { format: "flowbook", version: 1,
+    workbook: { id, title, client, clientLogo (data URI), description, updatedAt },
+    sheets: [ { id, title, kind, metadata, layoutMode, viewport,
+                nodes: [ { id, type, label, details, hubspot, style, position,
+                           parentId, defaultCollapsed } ],
+                edges: [ { id, source, target, label, style } ] } ] }
+  ```
+  - The `version` field plus upgrade code mean old files and old view-only links keep opening after the format changes.
+  - Tests cover every past version.
+- **Opening and saving** use the browser's File System Access API (Chrome and Edge), which saves to the same file. Other browsers fall back to upload and download. The `lastModified` value recorded at open time drives the changed-file check.
+- **Link encoding:** the selected sheets are compressed with deflate and written to `#d=…` in base64url form, with the format version included. The part after `#` is never sent to GitHub's servers.
+- **Privacy rules (the repository is public):**
+  - No client data, exports, screenshots or HubSpot data in the repository.
+  - Built-in templates use made-up companies.
+  - No analytics or third-party scripts in the viewer, so client data never leaves the client's browser.
 
 ---
 
-## 5. Build plan
+## 6. Build plan
 
 Size estimates assume one developer. **S** is about 1 to 2 days, **M** is about 3 to 5 days, and **L** is about 1 to 2 weeks.
 
-### Phase 0: Foundations (S to M)
+### Phase 0: Foundations and a Box test (S to M)
 - [ ] Set up Vite + React + TypeScript, with ESLint, Prettier and Vitest.
-- [ ] Add GitHub Actions to lint, type-check, test and build on every PR.
-- [ ] Create the Supabase project: schema migrations, row-level security policies, and Google sign-in limited to the company domain.
-- [ ] Deploy to static hosting, with preview builds for each PR.
-- [ ] Add an empty app shell with sign-in and the workbook list.
-- **Done when:** a company account can sign in on the deployed URL and sees an empty workbook list. A personal Gmail account is refused.
+- [ ] Add GitHub Actions to lint, type-check, test and build on every PR, and to deploy `main` to GitHub Pages.
+- [ ] Define the file format v1 with Zod validation, sample files and the upgrade structure.
+- [ ] **Box Drive test:** confirm that Chrome and Edge can open and save in place inside the Box Drive folder on **Mac and Windows**, including files that aren't downloaded locally yet ("online-only").
+  - Chrome blocks some system folders, so this is the main risk in the file-based plan.
+  - If it fails, use download-to-save and raise the priority of the Box API option.
+- **Done when:** the deployed page can open a sample `.flowbook` file from Box Drive, change it, and save it back on both Mac and Windows.
 
 ### Phase 1: Editor core (L)
-- [ ] Create, rename and delete workbooks. Add the sheet tab bar with add, rename, reorder, duplicate and delete.
+- [ ] Add New, Open, Save and Save As, recent files, autosave to the file, crash recovery, and the changed-file check.
+- [ ] Add the workbook settings (title, client, logo) and the sheet tab bar with add, rename, reorder, duplicate and delete.
 - [ ] Set up the React Flow canvas: pan, zoom, minimap, grid and snapping.
 - [ ] Add the base node shapes and connectors with labels.
-- [ ] Add selection, multi-select, align, undo/redo and copy/paste.
+- [ ] Add selection, multi-select, align, undo/redo, and copy/paste (including between files).
 - [ ] Add keyboard building (`Tab`, `Enter`, arrows, `/` menu).
 - [ ] Add ELK auto-layout with the Tidy and Freeform modes.
 - [ ] Add the details panel and the metadata header.
-- [ ] Add autosave and the "someone else is editing" notice.
-- **Done when:** a 30-node decision tree can be built from the keyboard in under 5 minutes, it survives a reload, and undo works.
+- **Done when:** a 30-node decision tree can be built from the keyboard in under 5 minutes, saved to Box, reopened by a teammate, and edited by them.
+- **Internal alpha:** the team can start building in Flowbook at this point.
 
-### Phase 2: Sharing and viewer, the full loop (M to L)
-- [ ] Add publish with a note, and version history (view and restore).
-- [ ] Add share links for a workbook or a sheet, with expiry and revoke, plus the share dialog.
-- [ ] Build the viewer route: sheet tabs, metadata header, pan and zoom, details on click, search.
+### Phase 2: Viewer and interactive deliverables (M to L)
+- [ ] Build the read-only viewer: branding with the client logo, sheet tabs, metadata header, pan and zoom, details on click, search.
 - [ ] Add expand and collapse: default state, badges, expand and collapse all, and correct handling where branches merge.
-- [ ] Add path highlighting.
-- [ ] Add mobile layout and an embed snippet.
-- **Done when:** a single-sheet link opened in a private window, with no sign-in, shows only that sheet, can't be edited, and doesn't change until the next publish.
+- [ ] Add path highlighting and the mobile layout.
+- [ ] Add the export dialog for choosing sheets.
+- [ ] Add the **interactive HTML export** (single-file viewer build).
+- [ ] Add the **view-only link** export with the length warning.
+- **Done when:** a two-sheet HTML export and a one-sheet link both open on a machine with no Flowbook access and no internet (the HTML file) or no login (the link). Both are read-only and include only the chosen sheets.
 
 ### Phase 3: RevOps kit and faster building (M)
 - [ ] Add the HubSpot node types with structured fields and icons.
 - [ ] Add links between sheets.
 - [ ] Add containers and swimlanes that collapse in the viewer.
 - [ ] Add outline-to-tree paste.
-- [ ] Add the starter templates, plus "save as template".
+- [ ] Add the built-in templates and set up the Box "Templates" folder.
 - [ ] Add the auto-generated legend and the fixed style palette.
-- [ ] Add move or copy of a sheet to another workbook.
 - **Done when:** a real HubSpot lead-routing workflow (about 25 actions) can be documented from a template in under 15 minutes.
 
-### Phase 4: Export (M)
-- [ ] Add the vector PDF: one sheet or the whole workbook, fit to one page or split across pages, cover page, contents page, and node-details appendix.
+### Phase 4: PDF and images (M)
+- [ ] Add the vector PDF: fit to one page or split across pages, branded cover page with the client logo, contents page, legend, and node-details appendix.
 - [ ] Add PNG and SVG export.
-- [ ] Add the single-file interactive HTML export.
-- [ ] Add JSON export and import.
-- [ ] Add download buttons in the viewer, controlled per share link.
-- **Done when:** a 5-sheet workbook exports to a clean, readable PDF, and the HTML file opens offline with collapse and search working.
+- **Done when:** a 5-sheet workbook exports to a clean, readable PDF that previews correctly in Box.
+- **Ready for clients:** client deliverables can be sent at this point.
 
-### Phase 5: HubSpot import (M)
-- [ ] Add the Edge Function proxy for the HubSpot Automation API (v4), with the token used once per request and never stored.
-- [ ] Map HubSpot flow actions and branches to Flowbook nodes, then auto-layout the result.
-- [ ] Add a pasted-JSON fallback.
-- [ ] Add an "unmapped action" placeholder node, so imports never fail silently.
-- **Done when:** importing three real (non-trivial) workflows gives diagrams that need only notes added, not rebuilding.
-
-### Phase 6: Hardening and backlog
+### Phase 5: Hardening
 - [ ] Accessibility pass (keyboard use in the viewer, contrast, screen-reader labels on nodes).
 - [ ] Performance check with sheets of 300 or more nodes.
-- [ ] Usage logging: who opened which share link, and when.
-- [ ] Backlog candidates: real-time co-editing, client feedback mode, Mermaid, AI-assisted drafting, password-protected links.
+- [ ] Make the app installable (PWA) so it opens in its own window and works offline.
+- [ ] Write a short team guide: Box folder setup, working files vs. deliverables, what to send clients.
 
-**Milestones:**
-- **Internal alpha** at the end of Phase 2, when the team can build and share.
-- **Client-ready** at the end of Phase 4.
+### Backlog
+- HubSpot import from pasted workflow JSON
+- Mermaid import and export
+- Box API integration
+- AI-assisted drafting
+- Client feedback mode
 
 ---
 
-## 6. Open questions (need answers before Phase 0)
+## 7. Decisions log
 
-1. **Company sign-in:** does the team use Google Workspace or Microsoft 365, and on which domain? The domain goes into environment configuration, not this repository.
-2. **Hosting and billing:** is Supabase plus Vercel (or Netlify) acceptable? Both have free tiers that should cover the start. Whose account should own them?
-3. **Branding:** should the viewer and exports use company branding? Should client logos be shown together with ours (co-branding) on the PDF cover and viewer header?
-4. **Edit rights:** should the default be that "anyone at the company can edit any workbook", or should workbooks be owner-only unless shared?
-5. **Client access:** are hard-to-guess links with expiry enough, or do some clients need password or email-verified access?
-6. **HubSpot import:** do we usually have (or can we get) private-app tokens in client portals?
+| Date | Decision |
+|---|---|
+| 2026-12-15 | **File-based app with no accounts.** Workbooks are `.flowbook` files stored in Box. The app is hosted on GitHub Pages. |
+| 2026-12-15 | **Storage is Box**, through Box Drive. |
+| 2026-12-15 | **Anyone at the company can edit by default**, handled with Box team folder permissions. |
+| 2026-12-15 | **Branding:** our brand plus the client's logo on the viewer and PDF cover. |
+| 2026-12-15 | **HubSpot import moved to the backlog**, because client API tokens are rarely available. |
+
+## 8. Open questions (none block Phase 0)
+
+1. **Long-term home for the repository:** it's under a personal GitHub account today. View-only links depend on its GitHub Pages address. Should it move to a company GitHub organization, or get a custom domain, before client links go out?
+2. **Browsers:** the plan assumes the team edits in Chrome or Edge. Is anyone on Safari only?
