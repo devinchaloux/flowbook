@@ -633,7 +633,7 @@ function SheetDetails({ sheet }: { sheet: SheetData }) {
       </div>
       <p className="hint">
         {sheet.layoutMode === 'tidy'
-          ? 'Steps arrange themselves as you build. Switch to Freeform to drag them.'
+          ? 'Steps arrange themselves as you build. Drag a step onto another to move it there, or along its row to reorder.'
           : 'Drag steps anywhere. Tidy up arranges them once.'}
       </p>
       <h3>Client view</h3>

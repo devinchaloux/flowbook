@@ -170,7 +170,7 @@ The canvas stops fighting people. Mostly settings and small components. Shipped 
 - Viewer toolbar tidy-up (G2, G3).
 - **Done when:** a new person can start from a template and export a PDF without help, checked in a hallway test.
 
-### 6.6 Layout you can steer (L)
+### 6.6 Layout you can steer (L): drag in Tidy done early
 
 - Drag in Tidy to move a step under another step or reorder branches, with a ghost preview (D1).
 - Smart guides and "Tidy up selection" in Freeform (D2).
