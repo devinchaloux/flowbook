@@ -1,7 +1,6 @@
 import {
   Background,
   ConnectionMode,
-  Controls,
   MarkerType,
   MiniMap,
   Panel,
@@ -17,7 +16,7 @@ import type { FlowNodeData, SheetData } from '../format';
 import { applyPositions, computeLayout, preloadLayout } from '../layout/elkLayout';
 import { containerRects, isContainer, updateMembership } from '../model/containers';
 import { DEFAULT_SIZE, findNode } from '../model/graph';
-import { getActiveSheet, useActiveSheet, useEditor } from '../store/editorStore';
+import { getActiveSheet, historyMoveCount, useActiveSheet, useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
 import {
   NEW_NODE_OFFSET,
@@ -40,6 +39,10 @@ import { OutlineDialog } from './OutlineDialog';
 import { TypeMenu } from './TypeMenu';
 import { useEditorKeyboard } from './useEditorKeyboard';
 import { stepAriaLabel } from '../shared/stepLabel';
+import { useCanvasZoom, type CanvasZoom } from '../shared/useCanvasZoom';
+import { ZoomControl } from '../shared/ZoomControl';
+import type { Insets } from '../shared/viewport';
+import { CanvasContextMenu } from './ContextMenu';
 
 type EditorFlowNode = ShapeFlowNode | ContainerFlowNode;
 
@@ -49,6 +52,10 @@ const shapeCache = new WeakMap<FlowNodeData, ShapeFlowNode>();
 const nodeTypes = { shape: ShapeNode, container: ContainerNode };
 const edgeTypes = { labeled: LabeledEdge };
 const GRID = 20;
+/** Keeps fitted diagrams clear of the toolbar along the top of the canvas. */
+const INSETS: Insets = { top: 72, right: 40, bottom: 40, left: 40 };
+/** Sheets with at least this many steps show the minimap unless it was turned off. */
+const MINIMAP_AUTO = 60;
 
 export function Canvas() {
   const sheet = useActiveSheet();
@@ -66,12 +73,16 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
   const sheets = useEditor((s) => s.doc?.file.sheets);
   const typeMenuOpen = useUi((s) => s.typeMenuOpen);
   const outlineOpen = useUi((s) => s.outlineOpen);
+  const minimap = useUi((s) => s.minimap);
+  const showLegend = useUi((s) => s.editorLegend);
+  const contextMenu = useUi((s) => s.contextMenu);
   const flow = useReactFlow<EditorFlowNode, LabeledFlowEdge>();
   const wrapper = useRef<HTMLDivElement>(null);
   const freeform = sheet.layoutMode === 'freeform';
   const down = sheet.layoutDirection === 'down';
 
-  useEditorKeyboard(() => {
+  const zoom = useCanvasZoom(INSETS, sheet.layoutDirection);
+  useEditorKeyboard(zoom, () => {
     // Center of the visible canvas, for adding a node with nothing selected.
     const rect = wrapper.current?.getBoundingClientRect();
     if (!rect) return { x: 0, y: 0 };
@@ -83,7 +94,8 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
   });
   useEffect(preloadLayout, []);
   useAutoLayout(sheet);
-  useFitWhenAsked();
+  const onMoveStart = useOpenView(sheet, zoom);
+  useFitWhenAsked(zoom);
   useKeepSelectionVisible(wrapper);
 
   const sheetTitles = useMemo(() => new Map((sheets ?? []).map((s) => [s.id, s.title])), [sheets]);
@@ -226,6 +238,28 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
   const multi = selection.nodes.length >= 2;
   // Marked while a layout is waiting or running, so tests can wait for steps to settle.
   const laying = useEditor((s) => s.layoutPending || s.layoutRunning);
+  const minimapShown =
+    minimap === 'on' || (minimap === 'auto' && sheet.nodes.length >= MINIMAP_AUTO);
+
+  /** Right-click: select what was clicked (unless it is already selected) and show its menu. */
+  function openMenu(e: React.MouseEvent | MouseEvent, target: { node?: string; edge?: string }) {
+    e.preventDefault();
+    const store = useEditor.getState();
+    if (target.node && !store.selection.nodes.includes(target.node))
+      store.select({ nodes: [target.node], edges: [] });
+    if (target.edge && !store.selection.edges.includes(target.edge))
+      store.select({ nodes: [], edges: [target.edge] });
+    if (!target.node && !target.edge) store.select({ nodes: [], edges: [] });
+    const p = flow.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+    useUi.getState().set({
+      contextMenu: {
+        x: e.clientX,
+        y: e.clientY,
+        kind: target.node ? 'node' : target.edge ? 'edge' : 'pane',
+        at: { x: p.x - NEW_NODE_OFFSET.x, y: p.y - NEW_NODE_OFFSET.y },
+      },
+    });
+  }
 
   return (
     <div
@@ -270,6 +304,18 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         onNodeDoubleClick={(_, node) => startEditingNode(node.id)}
         onEdgeDoubleClick={(_, edge) => startEditingEdge(edge.id)}
         onPaneClick={() => useEditor.getState().select({ nodes: [], edges: [] })}
+        onMoveStart={onMoveStart}
+        onNodeContextMenu={(e, node) => openMenu(e, { node: node.id })}
+        onEdgeContextMenu={(e, edge) => openMenu(e, { edge: edge.id })}
+        onPaneContextMenu={(e) => openMenu(e, {})}
+        onSelectionContextMenu={(e, nodes) => openMenu(e, { node: nodes[0]?.id })}
+        // Scrolling moves around; Ctrl/⌘+scroll and pinching zoom. Dragging on empty space
+        // selects; Space+drag or the middle button pans.
+        panOnScroll
+        zoomOnScroll={false}
+        zoomOnPinch
+        selectionOnDrag
+        panOnDrag={[1]}
         connectionMode={ConnectionMode.Loose}
         // Selected groups would otherwise jump in front of their steps.
         elevateNodesOnSelect={false}
@@ -278,15 +324,29 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         zoomOnDoubleClick={false}
         snapToGrid={freeform}
         snapGrid={[GRID, GRID]}
-        fitView
-        fitViewOptions={{ maxZoom: 1, padding: 0.2 }}
         minZoom={0.1}
         maxZoom={2.5}
         proOptions={{ hideAttribution: true }}
       >
         <Background gap={GRID} size={1} />
-        <MiniMap pannable zoomable ariaLabel="Overview" />
-        <Controls showInteractive={false} />
+        {minimapShown && <MiniMap pannable zoomable ariaLabel="Overview" position="bottom-left" />}
+        <ZoomControl zoom={zoom}>
+          <button
+            aria-pressed={minimapShown}
+            onClick={() => useUi.getState().setView({ minimap: minimapShown ? 'off' : 'on' })}
+            title="Show or hide the overview map"
+          >
+            Map
+          </button>
+          <button
+            aria-pressed={showLegend}
+            onClick={() => useUi.getState().setView({ editorLegend: !showLegend })}
+            title="Preview the color legend readers see"
+          >
+            Legend
+          </button>
+          <span className="divider" />
+        </ZoomControl>
         <Panel position="top-left" className="canvas-toolbar">
           <button
             onClick={() =>
@@ -356,9 +416,11 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
             )}
           </Panel>
         )}
-        <Panel position="top-right">
-          <Legend sheet={sheet} />
-        </Panel>
+        {showLegend && (
+          <Panel position="top-right">
+            <Legend sheet={sheet} />
+          </Panel>
+        )}
         {sheet.nodes.length === 0 && (
           <Panel position="top-center" className="empty-hint">
             Press <kbd>Enter</kbd> or double-click to add the first step.
@@ -371,6 +433,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         )}
       </ReactFlow>
       {outlineOpen && <OutlineDialog origin={() => centerOf(wrapper.current, flow)} />}
+      {contextMenu && <CanvasContextMenu menu={contextMenu} zoom={zoom} />}
     </div>
   );
 }
@@ -413,8 +476,11 @@ function useAutoLayout(sheet: SheetData) {
       store.layoutDone();
       // Lay out the sheet as it is now: the timer may have waited out a few keystrokes.
       const current = getActiveSheet() ?? sheet;
+      const moves = historyMoveCount();
       computeLayout(current, useEditor.getState().sizes, anchor)
         .then((positions) => {
+          // Undo or redo while ELK worked: the sheet it laid out is gone.
+          if (historyMoveCount() !== moves) return;
           useEditor
             .getState()
             .editSheet((s) => void applyPositions(s, positions), { history: false });
@@ -433,15 +499,51 @@ function useAutoLayout(sheet: SheetData) {
   }, [pending, sizes, sheet, tick, typing]);
 }
 
-/** Fit the sheet in view once a requested layout has landed. */
-function useFitWhenAsked() {
-  const flow = useReactFlow();
+/** After opening, how long a late layout (e.g. once web fonts load) may still reset the view. */
+const OPEN_SETTLE_MS = 3000;
+
+/**
+ * Show the sheet readably once its steps are measured and laid out, when it first opens.
+ * Steps can still change size just after (when web fonts arrive) and be laid out again:
+ * until the person moves the view or edits, that shows the sheet readably again too.
+ * Returns the handler for React Flow's onMoveStart.
+ */
+function useOpenView(sheet: SheetData, zoom: CanvasZoom) {
+  const opened = useRef<{ at: number; history: number } | null>(null);
+  const moved = useRef(false);
+  const settled = useEditor((s) => !s.layoutPending && !s.layoutRunning);
+  const sizes = useEditor((s) => s.sizes);
+  const measured = sheet.nodes.every((n) => sizes[n.id] || isContainer(n));
+  useEffect(() => {
+    if (!settled || !measured || moved.current) return;
+    const history = useEditor.getState().past.length;
+    if (!opened.current) {
+      opened.current = { at: performance.now(), history };
+      // An empty sheet stays where it is, so adding the first steps doesn't move the view.
+      if (sheet.nodes.length === 0) moved.current = true;
+    } else if (
+      history !== opened.current.history ||
+      performance.now() - opened.current.at > OPEN_SETTLE_MS
+    ) {
+      moved.current = true;
+    }
+    if (moved.current) return;
+    // A frame later, so React Flow has the measured sizes too.
+    requestAnimationFrame(() => zoom.readable());
+  }, [settled, measured, sheet, sizes, zoom]);
+  return (event: MouseEvent | TouchEvent | null) => {
+    if (event) moved.current = true;
+  };
+}
+
+/** Show the sheet readably again once a requested layout (Tidy up, a template) has landed. */
+function useFitWhenAsked(zoom: CanvasZoom) {
   const ready = useEditor((s) => s.fitPending && !s.layoutPending && !s.layoutRunning);
   useEffect(() => {
     if (!ready) return;
     useEditor.getState().fitDone();
-    requestAnimationFrame(() => void flow.fitView({ maxZoom: 1, padding: 0.2, duration: 200 }));
-  }, [ready, flow]);
+    requestAnimationFrame(() => zoom.readable(200));
+  }, [ready, zoom]);
 }
 
 /** Pan so the selected or edited node is on screen, e.g. after Tab adds one below the fold. */

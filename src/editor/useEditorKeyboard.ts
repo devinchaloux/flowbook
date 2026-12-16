@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
+import { runZoomKey, zoomKeyOf, type CanvasZoom } from '../shared/useCanvasZoom';
 import {
   addChildOfSelection,
   addOutlineText,
@@ -34,12 +35,15 @@ const arrows = {
 } as const;
 
 /** Keyboard building and editing shortcuts for the canvas. See ShortcutsHelp for the list. */
-export function useEditorKeyboard(newNodePosition: () => { x: number; y: number }) {
+export function useEditorKeyboard(
+  zoom: CanvasZoom,
+  newNodePosition: () => { x: number; y: number },
+) {
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (e.defaultPrevented || isTyping(e.target)) return;
       const ui = useUi.getState();
-      if (ui.typeMenuOpen || ui.settingsOpen || ui.outlineOpen) return;
+      if (ui.typeMenuOpen || ui.settingsOpen || ui.outlineOpen || ui.contextMenu) return;
       const store = useEditor.getState();
       if (store.editing) {
         // The label editor is opening but doesn't have focus yet: keep the keys for it.
@@ -55,6 +59,12 @@ export function useEditorKeyboard(newNodePosition: () => { x: number; y: number 
         return;
       }
       const { nodes, edges } = store.selection;
+      const zoomKey = zoomKeyOf(e);
+      if (zoomKey) {
+        e.preventDefault();
+        runZoomKey(zoomKey, zoom, nodes);
+        return;
+      }
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key;
 
@@ -150,5 +160,5 @@ export function useEditorKeyboard(newNodePosition: () => { x: number; y: number 
       document.removeEventListener('cut', onCut);
       document.removeEventListener('paste', onPaste);
     };
-  }, [newNodePosition]);
+  }, [zoom, newNodePosition]);
 }

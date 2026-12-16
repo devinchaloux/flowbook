@@ -58,12 +58,16 @@ Clients don't need an account, Box access to the working file, or Flowbook insta
 - **Two people, one file.** Box doesn't merge changes. If someone saved after you opened the file, Flowbook says **"This file changed after you opened it"** and lets you choose: save yours as a copy, load theirs, or overwrite. Agree who edits which workbook.
 - **A closed tab or a crash.** Unsaved work comes back under **Unsaved work** on the start screen.
 - **Big flows.** Flowbook handles sheets of several hundred steps. Past about 150 steps, a flow is easier for clients to read as several sheets joined by link steps (a step's **Links to sheet** field).
+- **Getting around.** Scroll (or two-finger swipe) to move around; hold **Ctrl** (Windows) or **Cmd** (Mac) while scrolling, or pinch, to zoom. Drag on empty space to select several steps; hold **Space** and drag to move the view. The zoom bar at the bottom right has **Fit** to see the whole sheet (**Shift+1**).
+- **Right-click** a step, a connector or the canvas for what you can do there.
+- **Questions become decisions.** End a step's label with **?** and it turns into a decision with **Yes** and **No**. **Ctrl+Z** turns it back.
 - **Keyboard.** Press **?** in the editor for the shortcuts.
 
 ## For clients who use the keyboard or a screen reader
 
 In the viewer (HTML file or link):
 
+- **Scroll** moves around; **Ctrl/Cmd+scroll** or pinching zooms.
 - **Tab** reaches the steps.
 - **Arrow keys** move to the next step in that direction.
 - **Enter** shows a step's details.
@@ -74,4 +78,4 @@ Screen readers read each step's type, label, and anything hidden under it.
 
 ## Something's wrong
 
-Open **Diagnostics** at the bottom of the page, click **Copy diagnostics**, and paste the result into your message. It lists file names, times and errors, but no workbook content.
+Click **?** at the top right, choose **Diagnostics…**, click **Copy diagnostics**, and paste the result into your message. It lists file names, times and errors, but no workbook content.

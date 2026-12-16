@@ -28,8 +28,16 @@ const DRAFT_DELAY = 800;
 
 export function App() {
   const doc = useEditor((s) => s.doc);
-  const { error, conflict, settingsOpen, shortcutsOpen, shareOpen, templatesOpen, updateReady } =
-    useUi();
+  const {
+    error,
+    conflict,
+    settingsOpen,
+    shortcutsOpen,
+    shareOpen,
+    templatesOpen,
+    updateReady,
+    diagnosticsOpen,
+  } = useUi();
   const fileInput = useRef<HTMLInputElement>(null);
 
   useFileShortcuts(() => fileInput.current?.click());
@@ -101,7 +109,7 @@ export function App() {
         </main>
       )}
 
-      <Diagnostics />
+      {diagnosticsOpen && <Diagnostics />}
       {settingsOpen && <WorkbookSettings />}
       {shortcutsOpen && <ShortcutsHelp />}
       {shareOpen && <ShareDialog />}

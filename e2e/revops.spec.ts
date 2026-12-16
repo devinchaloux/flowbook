@@ -170,15 +170,23 @@ test.describe('RevOps kit and faster building', () => {
     await group.locator('.container-header').click();
     await expect(details(page)).toContainText('2 steps inside');
 
-    // The group's steps sit inside its box.
-    const box = (await group.boundingBox())!;
-    for (const label of ['German team', 'English team']) {
-      const step = (await node(page, label).boundingBox())!;
-      expect(step.x).toBeGreaterThan(box.x);
-      expect(step.y).toBeGreaterThan(box.y);
-      expect(step.x + step.width).toBeLessThan(box.x + box.width);
-      expect(step.y + step.height).toBeLessThan(box.y + box.height);
-    }
+    // The group's steps sit inside its box, once Undo's fresh layout has landed.
+    await expect(page.locator('.canvas')).toHaveAttribute('data-layout', 'idle');
+    const inside = async () => {
+      const box = (await group.boundingBox())!;
+      for (const label of ['German team', 'English team']) {
+        const step = (await node(page, label).boundingBox())!;
+        if (
+          step.x <= box.x ||
+          step.y <= box.y ||
+          step.x + step.width >= box.x + box.width ||
+          step.y + step.height >= box.y + box.height
+        )
+          return false;
+      }
+      return true;
+    };
+    await expect.poll(inside).toBe(true);
 
     await details(page).getByLabel('Start closed for clients').check();
     const client = await (await browser.newContext()).newPage();
@@ -254,6 +262,9 @@ test.describe('RevOps kit and faster building', () => {
   }) => {
     await fromTemplate(page, /Decision tree/);
     const legend = page.getByRole('group', { name: 'Legend' });
+    // Off while editing, until previewed from the zoom bar.
+    await expect(legend).toHaveCount(0);
+    await page.getByRole('button', { name: 'Legend', exact: true }).click();
     await expect(legend).toContainText('Decision');
     await expect(legend).toContainText('Process step');
 

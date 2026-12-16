@@ -1,4 +1,10 @@
-import { createSheet, type ContainerStyle, type NodeType, type SheetData } from '../format';
+import {
+  createSheet,
+  type ContainerStyle,
+  type NodeType,
+  type PaletteColor,
+  type SheetData,
+} from '../format';
 import { alignNodes, distributeNodes, type AlignMode, type DistributeAxis } from '../model/align';
 import { copyFragment, parseFragment, pasteFragment, serializeFragment } from '../model/clipboard';
 import {
@@ -18,6 +24,9 @@ import { nearestInDirection, type Direction } from '../model/navigation';
 import { addOutline, parseOutline } from '../model/outline';
 import { groupNodes, isContainer, setContainer, ungroup } from '../model/containers';
 import { getActiveSheet, nextEditSession, useEditor } from '../store/editorStore';
+import { useUi } from '../store/uiStore';
+
+type LineStyle = 'solid' | 'dashed' | 'dotted';
 
 /**
  * Editing commands shared by the keyboard, toolbar and mouse. Each reads the current state
@@ -118,8 +127,42 @@ export function setEditingText(text: string) {
   useEditor.setState({ lastMerge: merge });
 }
 
-export function commitEditing() {
-  if (store().editing) store().setEditing(null);
+/** A plain step whose label asks a question ("…?") is a decision. Null when it isn't. */
+export function questionType(node: { type: NodeType; label: string }): NodeType | null {
+  if (!/\?\s*$/.test(node.label)) return null;
+  if (node.type === 'process') return 'decision';
+  if (node.type === 'hubspot.action') return 'hubspot.branch';
+  return null;
+}
+
+/**
+ * Finish editing. A step whose new label ends in "?" becomes a decision and, if nothing
+ * follows it yet, gets Yes and No branches: one undo step of its own, so Undo keeps the
+ * label. Returns the Yes branch it added, if any.
+ */
+export function commitEditing(): string | null {
+  const editing = store().editing;
+  if (!editing) return null;
+  store().setEditing(null);
+  if (editing.kind !== 'node') return null;
+  const sheet = getActiveSheet();
+  const node = sheet && findNode(sheet, editing.id);
+  if (!sheet || !node || node.label === editing.original) return null;
+  const type = questionType(node);
+  if (!type) return null;
+  const sizes = store().sizes;
+  const branch = childrenOf(sheet, node.id).length === 0;
+  let yes: string | null = null;
+  store().editSheet(
+    (s) => {
+      const n = findNode(s, editing.id);
+      if (!n) return;
+      n.type = type;
+      if (branch) yes = addDecisionBranches(s, n.id, { sizes })[0];
+    },
+    { layout: true, anchor: editing.id },
+  );
+  return yes;
 }
 
 /** Escape: put the label back, and remove a node that was created just for this edit. */
@@ -284,6 +327,24 @@ export function setTypeOfSelection(type: NodeType) {
   );
 }
 
+/** Color the selected steps. */
+export function setColorOfSelection(color: PaletteColor) {
+  const ids = new Set(store().selection.nodes);
+  if (ids.size === 0) return;
+  store().editSheet((s) => {
+    for (const n of s.nodes) if (ids.has(n.id)) n.style = { ...n.style, color };
+  });
+}
+
+/** Draw the selected connectors solid, dashed or dotted. */
+export function setLineOfSelection(line: LineStyle) {
+  const ids = new Set(store().selection.edges);
+  if (ids.size === 0) return;
+  store().editSheet((s) => {
+    for (const e of s.edges) if (ids.has(e.id)) e.style = { ...e.style, line };
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Selection and navigation
 
@@ -392,6 +453,30 @@ export function addOutlineText(text: string, origin: { x: number; y: number }): 
   // On a sheet that was empty, show the whole new diagram.
   if (sheet.nodes.length === 0) store().requestLayout(null, { fit: true });
   return ids.length;
+}
+
+/** Copy the selected steps from a menu, where there is no copy event to hook into. */
+export async function copySelectionToClipboard(): Promise<void> {
+  const text = copySelectionText();
+  if (text) await navigator.clipboard.writeText(text);
+}
+
+/**
+ * Paste from a menu. Browsers may refuse to let a page read the clipboard: then say how to
+ * paste with the keyboard, which always works.
+ */
+export async function pasteFromClipboard(origin: { x: number; y: number }): Promise<void> {
+  let text: string;
+  try {
+    text = await navigator.clipboard.readText();
+  } catch {
+    const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
+    useUi.getState().set({
+      error: `The browser didn’t allow pasting from the menu. Press ${mod}+V to paste instead.`,
+    });
+    return;
+  }
+  if (text && !pasteText(text)) addOutlineText(text, origin);
 }
 
 /** Paste copied Flowbook nodes. Returns false if the text isn't a Flowbook fragment. */

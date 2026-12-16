@@ -6,6 +6,7 @@ import {
   currentLabel,
   selectParentOf,
   setEditingText,
+  startEditingNode,
   takeTypeAhead,
 } from './commands';
 
@@ -84,8 +85,10 @@ export function LabelEditor({
           // Pressing Enter again (now not editing) adds a sibling; see useEditorKeyboard.
         } else if (e.key === 'Tab' && kind === 'node') {
           e.preventDefault();
-          commitEditing();
+          // A question that just became a decision goes on to its Yes branch.
+          const yes = commitEditing();
           if (e.shiftKey) selectParentOf(id);
+          else if (yes) startEditingNode(yes);
           else addChildOfSelection();
         } else if (e.key === 'Escape') {
           e.preventDefault();

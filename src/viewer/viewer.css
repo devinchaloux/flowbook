@@ -362,7 +362,7 @@
   .viewer-toolbar,
   .viewer-details,
   .viewer .react-flow__minimap,
-  .viewer .react-flow__controls,
+  .viewer .zoom-control,
   .branch-toggle,
   .group-toggle {
     display: none !important;

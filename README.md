@@ -4,7 +4,7 @@ A lightweight tool for building **decision trees, flowcharts and workflow docume
 
 Flowbook works like a spreadsheet workbook. A **workbook** holds many **sheets**, and each sheet is one diagram, such as a single HubSpot workflow, a lead-routing decision tree or a lifecycle-stage flow.
 
-> **Status:** Phase 5 (hardening). The editor, the client viewer, the RevOps kit and every export (HTML, view-only links, PDF, PNG and SVG) are built. The app is keyboard- and screen-reader-friendly, handles sheets of several hundred steps, and installs as an app that works offline. **Start with [`docs/TEAM_GUIDE.md`](docs/TEAM_GUIDE.md)** for Box folders and what to send clients. See [`docs/PLAN.md`](docs/PLAN.md) for the feature list, what was cut, and the build plan, [`docs/TEMPLATES.md`](docs/TEMPLATES.md) for the team templates folder, and [`docs/BOX_DRIVE_TEST.md`](docs/BOX_DRIVE_TEST.md) for the manual Box test.
+> **Status:** Phase 6 (editor UX), from the review in [`docs/UX_REVIEW.md`](docs/UX_REVIEW.md); its quick wins are done. The editor, the client viewer, the RevOps kit and every export (HTML, view-only links, PDF, PNG and SVG) are built. The app is keyboard- and screen-reader-friendly, handles sheets of several hundred steps, and installs as an app that works offline. **Start with [`docs/TEAM_GUIDE.md`](docs/TEAM_GUIDE.md)** for Box folders and what to send clients. See [`docs/PLAN.md`](docs/PLAN.md) for the feature list, what was cut, and the build plan, [`docs/TEMPLATES.md`](docs/TEMPLATES.md) for the team templates folder, and [`docs/BOX_DRIVE_TEST.md`](docs/BOX_DRIVE_TEST.md) for the manual Box test.
 
 ## How it works
 
