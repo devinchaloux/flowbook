@@ -150,7 +150,7 @@ Used by both the exported HTML file and view-only links.
 | **Revocable or expiring share links**                                                                   | **Dropped**           | Without a server, a link or file can't be withdrawn once sent. For anything sensitive, share the PDF or HTML file through a Box folder, where access can be removed, rather than sending a link.                                                                                                      |
 | **Box API integration** (open and save in Box from the browser, without Box Drive installed)            | **Deferred**          | Needs a Box developer app (an account and an admin approval). Box Drive plus Chrome or Edge saving to the same file gives the same result for free. Revisit if Box Drive is a blocker.                                                                                                                |
 | **Making the working file self-viewing** (save the workbook itself as HTML)                             | **Dropped**           | Mixing editable files and client deliverables makes it easy to send the wrong one. Keeping `.flowbook` (internal, editable) separate from exports (client-facing, read-only) is safer and keeps working files small.                                                                                  |
-| **HubSpot workflow import**                                                                             | **Deferred**          | API tokens for client portals are rarely available, and without a server the browser can't call HubSpot's API directly. Fast keyboard building plus templates covers the need. A "paste workflow JSON" importer is in the backlog.                                                                    |
+| **HubSpot workflow import**                                                                             | **Deferred**          | API tokens for client portals are rarely available, and without a server the browser can't call HubSpot's API directly. Fast keyboard building plus templates covers the need. A "paste workflow JSON" importer was considered and dropped (there is no practical way to get the JSON).               |
 | **Writing workflows back to HubSpot**                                                                   | **Dropped**           | Risky, since a diagram could change a live portal. Flowbook documents workflows and does not run them.                                                                                                                                                                                                |
 | **Real-time co-editing** (live cursors, edits merging as they happen)                                   | **Dropped**           | Can't work with plain files, and workflow docs usually have one author at a time. The changed-file check prevents overwrites.                                                                                                                                                                         |
 | **Comments and client feedback threads**                                                                | **Deferred**          | Without a server there's nowhere to store comments. Client feedback comes by email or call, and the node notes hold internal comments.                                                                                                                                                                |
@@ -264,9 +264,20 @@ Size estimates assume one developer. **S** is about 1 to 2 days, **M** is about 
 - [x] Make the app installable (PWA) so it opens in its own window and works offline. Install from the start screen or the address bar. A service worker keeps the whole app, including layout and PDF export, for use with no internet. An update notice appears when a new version is out, and only changed files download. Once installed, double-clicking a `.flowbook` file opens it in Flowbook, ready to save in place.
 - [x] Write a short team guide: Box folder setup, working files vs. deliverables, what to send clients. See `docs/TEAM_GUIDE.md`.
 
+### Phase 6: Editor UX (planned)
+
+A review after Phase 5 found the editor slow to use: it is built like a form with a diagram attached. The full review, with findings, proposals and the plan, is in `docs/UX_REVIEW.md`. In short:
+
+- [ ] 6.1 Quick wins: scrolling pans, drag selects, readable zoom on open, zoom control, context menus, "?" makes a decision, less clutter on the canvas.
+- [ ] 6.2 Build with the mouse: quick-add "+" handles, re-attach connectors, shape panel.
+- [ ] 6.3 Edit in place: selection toolbar, details panel only when needed, one Settings dialog, HubSpot action picker, find.
+- [ ] 6.4 App bar, menus and look: menus with shortcuts, icons, keyboard model, first-save prompt, visual pass.
+- [ ] 6.5 Starting, sharing and exporting: template thumbnails, Share and Export split with preview.
+- [ ] 6.6 Layout you can steer: drag to move or reorder in Tidy, smart guides in Freeform.
+- **Done when:** the five benchmark tasks in the review take fewer clicks after each step, and three new teammates can build and export a flow without help.
+
 ### Backlog
 
-- HubSpot import from pasted workflow JSON
 - Mermaid import and export
 - Box API integration
 - AI-assisted drafting
@@ -296,6 +307,8 @@ Size estimates assume one developer. **S** is about 1 to 2 days, **M** is about 
 | 2026-12-16 | **Layout runs in a background worker.** Where a worker can't start (the offline HTML export allows no extra files), it runs on the page as before.                                                                                              |
 | 2026-12-16 | **Installable app with a hand-written service worker**, generated at build time from the built files. No new dependency. Updates wait for the person to reload.                                                                                 |
 | 2026-12-16 | **Editor sheet tabs are navigation buttons**, not ARIA tabs, because each tab carries its own actions menu. The viewer's sheet tabs are ARIA tabs.                                                                                              |
+| 2026-12-16 | **HubSpot workflow JSON import dropped**: there is no practical way to get a workflow's JSON out of HubSpot.                                                                                                                                    |
+| 2026-12-16 | **Phase 6 is editor UX**, from the review in `docs/UX_REVIEW.md`. Mermaid, Box API, AI drafting and client feedback stay in the backlog.                                                                                                        |
 
 ## 8. Open questions (none block Phase 0)
 
