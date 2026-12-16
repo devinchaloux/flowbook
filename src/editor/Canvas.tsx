@@ -494,7 +494,6 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
   );
 }
 
-/** Where a dragged "+" or connector end was let go, and the step there, if any. */
 /** The step under the pointer during a drag, other than the one being dragged. */
 function dropTargetOf(event: MouseEvent | TouchEvent, dragged: string): string | null {
   const point = 'changedTouches' in event ? event.changedTouches[0]! : event;
@@ -515,6 +514,7 @@ function showDropTarget(id: string | null) {
       ?.classList.add('drop-target');
 }
 
+/** Where a dragged "+" or connector end was let go, and the step there, if any. */
 function dropTarget(event: MouseEvent | TouchEvent) {
   const point = 'changedTouches' in event ? event.changedTouches[0]! : event;
   const under = document.elementFromPoint(point.clientX, point.clientY);
