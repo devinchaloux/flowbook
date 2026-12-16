@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
-import type { PaletteColor } from '../format';
+import type { NodeType, PaletteColor, SheetKind } from '../format';
 import { isContainer } from '../model/containers';
 import { findNode } from '../model/graph';
-import { paletteColors, paletteNames, defaultColor } from '../shared/theme';
+import { defaultColor, nodeTypeInfo, paletteColors, paletteNames } from '../shared/theme';
 import { modKey, type CanvasZoom } from '../shared/useCanvasZoom';
 import { useActiveSheet, useEditor } from '../store/editorStore';
 import { useUi, type ContextMenuState } from '../store/uiStore';
 import {
+  addConnectedAt,
   addChildOfSelection,
   addFreeNode,
   addSiblingOfSelection,
@@ -67,6 +68,22 @@ function Item({
 
 const Separator = () => <div role="separator" className="menu-separator" />;
 
+const shapes: NodeType[] = ['process', 'decision', 'terminal', 'note'];
+const hubspot: NodeType[] = [
+  'hubspot.action',
+  'hubspot.branch',
+  'hubspot.delay',
+  'hubspot.goal',
+  'hubspot.end',
+];
+
+/** The picker's choices, the sheet's own kit first. */
+function pickerGroups(kind: SheetKind): { name: string; types: NodeType[] }[] {
+  const general = { name: 'Shapes', types: shapes };
+  const kit = { name: 'HubSpot', types: hubspot };
+  return kind === 'hubspotWorkflow' ? [kit, general] : [general, kit];
+}
+
 /** The right-click menu for steps, connectors and empty canvas. */
 export function CanvasContextMenu({ menu, zoom }: { menu: ContextMenuState; zoom: CanvasZoom }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -120,7 +137,28 @@ export function CanvasContextMenu({ menu, zoom }: { menu: ContextMenuState; zoom
   const hasContainer = nodes.some((id) => isContainer(findNode(sheet, id)));
   let content: ReactNode;
 
-  if (menu.kind === 'pane') {
+  if (menu.kind === 'add') {
+    const from = menu.from;
+    content = (
+      <>
+        {pickerGroups(sheet.kind).map((group, i) => (
+          <div key={group.name} role="group" aria-label={group.name}>
+            {i > 0 && <Separator />}
+            <div className="menu-heading" aria-hidden>
+              {group.name}
+            </div>
+            {group.types.map((type) => (
+              <Item
+                key={type}
+                label={nodeTypeInfo[type].label}
+                onSelect={() => from && addConnectedAt(from, type, menu.at)}
+              />
+            ))}
+          </div>
+        ))}
+      </>
+    );
+  } else if (menu.kind === 'pane') {
     content = (
       <>
         <Item label="Add step here" onSelect={() => addFreeNode(menu.at)} />
@@ -228,19 +266,21 @@ export function CanvasContextMenu({ menu, zoom }: { menu: ContextMenuState; zoom
   }
 
   const name =
-    menu.kind === 'pane'
-      ? 'Canvas'
-      : menu.kind === 'edge'
-        ? 'Connector'
-        : nodes.length > 1
-          ? `${nodes.length} steps`
-          : 'Step';
+    menu.kind === 'add'
+      ? 'Add a step'
+      : menu.kind === 'pane'
+        ? 'Canvas'
+        : menu.kind === 'edge'
+          ? 'Connector'
+          : nodes.length > 1
+            ? `${nodes.length} steps`
+            : 'Step';
   return (
     <div
       ref={ref}
       className="context-menu"
       role="menu"
-      aria-label={`${name} actions`}
+      aria-label={menu.kind === 'add' ? name : `${name} actions`}
       style={{ left: menu.x, top: menu.y }}
       onKeyDown={onKeyDown}
       onContextMenu={(e) => e.preventDefault()}

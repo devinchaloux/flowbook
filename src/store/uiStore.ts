@@ -31,7 +31,10 @@ function readView(): ViewPrefs {
 export interface ContextMenuState {
   x: number;
   y: number;
-  kind: 'node' | 'edge' | 'pane';
+  /** 'add' is the shape picker for a "+" dragged to empty canvas. */
+  kind: 'node' | 'edge' | 'pane' | 'add';
+  /** For 'add': the step the new one follows. */
+  from?: string;
   /** Where a step added from the menu goes. */
   at: { x: number; y: number };
 }

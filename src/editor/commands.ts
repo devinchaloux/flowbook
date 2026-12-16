@@ -15,9 +15,11 @@ import {
   connect,
   deleteElements,
   findNode,
+  insertBefore,
   isDecision,
   makeNode,
   parentsOf,
+  reconnectEdge,
   DEFAULT_SIZE,
 } from '../model/graph';
 import { nearestInDirection, type Direction } from '../model/navigation';
@@ -300,6 +302,88 @@ export function addSiblingOfSelection() {
     anchor: id,
   });
   startEditingNode(created, { isNew: true });
+}
+
+// ---------------------------------------------------------------------------
+// Building with the mouse
+
+/** A step's sides, as React Flow names its handles. */
+export type Side = 't' | 'r' | 'b' | 'l';
+
+/** What the "+" on each side does, for a sheet that flows down or right. */
+export function quickAddAction(
+  side: Side,
+  direction: SheetData['layoutDirection'],
+): 'next' | 'before' | 'beside-after' | 'beside-before' {
+  const [forward, back, after, before]: Side[] =
+    direction === 'down' ? ['b', 't', 'r', 'l'] : ['r', 'l', 'b', 't'];
+  if (side === forward) return 'next';
+  if (side === back) return 'before';
+  if (side === after) return 'beside-after';
+  void before;
+  return 'beside-before';
+}
+
+export const quickAddTitles = {
+  next: 'Add the next step (Tab)',
+  before: 'Add a step before this one',
+  'beside-after': 'Add a step beside this one (Enter)',
+  'beside-before': 'Add a step beside this one',
+} as const;
+
+/**
+ * The "+" on a step's side: the next step after it, a step before it (taking over what led
+ * to it), or a step beside it. The new step opens for typing.
+ */
+export function quickAdd(nodeId: string, side: Side) {
+  const sheet = getActiveSheet();
+  const node = sheet && findNode(sheet, nodeId);
+  if (!sheet || !node) return;
+  const action = quickAddAction(side, sheet.layoutDirection);
+  store().select({ nodes: [nodeId], edges: [] });
+  if (action === 'next') {
+    addChildOfSelection();
+    return;
+  }
+  const sizes = store().sizes;
+  let created = '';
+  store().editSheet(
+    (s) => {
+      created =
+        action === 'before'
+          ? insertBefore(s, nodeId, { sizes })
+          : addSibling(s, nodeId, {
+              sizes,
+              side: action === 'beside-before' ? 'before' : 'after',
+            });
+    },
+    { layout: true, anchor: nodeId },
+  );
+  startEditingNode(created, { isNew: true });
+}
+
+/**
+ * A "+" dragged to empty canvas, once a type is picked: a step of that type after `fromId`.
+ * On a Freeform sheet it goes where the drag ended; on a Tidy sheet the layout places it.
+ */
+export function addConnectedAt(fromId: string, type: NodeType, at: { x: number; y: number }) {
+  const sheet = getActiveSheet();
+  if (!sheet || !findNode(sheet, fromId)) return;
+  const sizes = store().sizes;
+  let created = '';
+  store().editSheet((s) => void (created = addChild(s, fromId, { type, sizes, position: at })), {
+    layout: true,
+    anchor: fromId,
+  });
+  startEditingNode(created, { isNew: true });
+}
+
+/** A connector's end dragged onto another step. */
+export function reconnect(edgeId: string, source: string, target: string) {
+  store().editSheet((s) => void reconnectEdge(s, edgeId, source, target), {
+    layout: true,
+    anchor: target,
+  });
 }
 
 export function connectNodes(source: string, target: string) {

@@ -24,6 +24,7 @@ import {
   addFreeNode,
   alignSelection,
   connectNodes,
+  reconnect,
   distributeSelection,
   groupSelection,
   startEditingEdge,
@@ -170,6 +171,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
   }, [sheet.edges, selection.edges, down]);
 
   const dragSession = useRef(0);
+  const reconnecting = useRef(false);
 
   function onNodesChange(changes: NodeChangeset<EditorFlowNode>) {
     const store = useEditor.getState();
@@ -294,6 +296,45 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
           );
         }}
         onConnect={(c) => connectNodes(c.source, c.target)}
+        onConnectEnd={(event, state) => {
+          // A "+" (or connector end) let go somewhere other than a handle.
+          if (state.isValid || !state.fromNode || reconnecting.current) return;
+          const { point, under, onto } = dropTarget(event);
+          if (onto) {
+            // Anywhere on a step connects to it, not only its edge.
+            if (onto !== state.fromNode.id) connectNodes(state.fromNode.id, onto);
+            return;
+          }
+          if (!under?.closest('.react-flow__pane')) return;
+          // Empty canvas: pick what kind of step goes there.
+          const p = flow.screenToFlowPosition({ x: point.clientX, y: point.clientY });
+          useUi.getState().set({
+            contextMenu: {
+              kind: 'add',
+              from: state.fromNode.id,
+              x: point.clientX,
+              y: point.clientY,
+              at: { x: p.x - NEW_NODE_OFFSET.x, y: p.y - NEW_NODE_OFFSET.y },
+            },
+          });
+        }}
+        onReconnect={(edge, c) => reconnect(edge.id, c.source, c.target)}
+        onReconnectStart={() => void (reconnecting.current = true)}
+        onReconnectEnd={(event, edge, _type, state) => {
+          reconnecting.current = false;
+          // Let go on a step but away from its edge: still attach there.
+          if (state.isValid || !state.fromNode) return;
+          const { onto } = dropTarget(event);
+          if (!onto) return;
+          // The connector is drawn from the end that stays put.
+          if (state.fromNode.id === edge.source) reconnect(edge.id, edge.source, onto);
+          else reconnect(edge.id, onto, edge.target);
+        }}
+        connectionRadius={30}
+        edgesReconnectable
+        reconnectRadius={14}
+        connectOnClick={false}
+        connectionDragThreshold={4}
         onNodeClick={(e, node) => {
           // A plain click on one of several selected steps selects just that one.
           if (e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -436,6 +477,15 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
       {contextMenu && <CanvasContextMenu menu={contextMenu} zoom={zoom} />}
     </div>
   );
+}
+
+/** Where a dragged "+" or connector end was let go, and the step there, if any. */
+function dropTarget(event: MouseEvent | TouchEvent) {
+  const point = 'changedTouches' in event ? event.changedTouches[0]! : event;
+  const under = document.elementFromPoint(point.clientX, point.clientY);
+  // Steps only: groups and lanes don't take connectors.
+  const onto = under?.closest<HTMLElement>('.react-flow__node-shape')?.dataset.id;
+  return { point, under, onto };
 }
 
 function centerOf(
