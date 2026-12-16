@@ -43,6 +43,58 @@ export const actionTypes = [
   'Enroll in another workflow',
 ] as const;
 
+export type ActionType = (typeof actionTypes)[number];
+
+/** A blank in a label pattern, for the person to fill in. */
+export const BLANK = '___';
+
+type TextKey = 'objectType' | 'property' | 'value';
+
+/**
+ * How a label for each action reads, with blanks to fill in, and the fields the blanks fill.
+ * "Set property: Lead status = New" fills Property and Value.
+ */
+export const actionPatterns: Record<ActionType, { label: string; fields: TextKey[] }> = {
+  'Set property': { label: `Set property: ${BLANK} = ${BLANK}`, fields: ['property', 'value'] },
+  'Copy property value': { label: `Copy ${BLANK} to ${BLANK}`, fields: ['property', 'value'] },
+  'Create record': { label: `Create ${BLANK}`, fields: ['objectType'] },
+  'Create task': { label: `Create task: ${BLANK}`, fields: ['value'] },
+  'Send email': { label: `Send email: ${BLANK}`, fields: ['value'] },
+  'Send internal notification': { label: `Notify ${BLANK}`, fields: ['value'] },
+  'Rotate owner': { label: `Rotate owner among ${BLANK}`, fields: ['value'] },
+  'Add to list': { label: `Add to list: ${BLANK}`, fields: ['value'] },
+  'Remove from list': { label: `Remove from list: ${BLANK}`, fields: ['value'] },
+  Webhook: { label: `Webhook: ${BLANK}`, fields: ['value'] },
+  'Custom code': { label: `Custom code: ${BLANK}`, fields: ['value'] },
+  'Enroll in another workflow': { label: `Enroll in ${BLANK}`, fields: ['value'] },
+};
+
+const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * The fields a label fills in, read against its action's pattern, e.g. "Set property: Lead
+ * status = New" gives Property "Lead status" and Value "New". Blanks still to fill come back
+ * empty. Null when the label doesn't follow the pattern (someone wrote their own).
+ */
+export function fieldsFromLabel(
+  actionType: string | undefined,
+  label: string,
+): Partial<Record<TextKey, string>> | null {
+  const pattern = actionType ? actionPatterns[actionType as ActionType] : undefined;
+  if (!pattern) return null;
+  const parts = pattern.label.split(BLANK).map(escapeRegex);
+  const source = parts.map((part, i) => (i < parts.length - 1 ? `${part}(.*?)` : part)).join('');
+  // The last blank takes the rest of the label.
+  const match = new RegExp(`^${source.replace(/\(\.\*\?\)$/, '(.*)')}$`, 'is').exec(label.trim());
+  if (!match) return null;
+  const fields: Partial<Record<TextKey, string>> = {};
+  pattern.fields.forEach((key, i) => {
+    const value = match[i + 1]!.trim();
+    fields[key] = value === BLANK ? '' : value;
+  });
+  return fields;
+}
+
 /** The fields offered for each type, in order. Other fields still show once they have a value. */
 export const hubspotFieldsFor: Record<NodeType, HubspotKey[]> = {
   process: [],

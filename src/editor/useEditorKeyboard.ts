@@ -8,12 +8,14 @@ import {
   addFreeNode,
   addSiblingOfSelection,
   bufferTypeAhead,
+  closeDetails,
   copySelectionText,
   deleteSelection,
   duplicateSelection,
   groupSelection,
   ungroupSelection,
   navigate,
+  openDetails,
   pasteText,
   selectAll,
   selectParentOf,
@@ -76,11 +78,18 @@ export function useEditorKeyboard(
         else if (k === 'd') duplicateSelection();
         else if (k === 'g' && e.shiftKey) ungroupSelection();
         else if (k === 'g') groupSelection();
+        else if (k === 'f') ui.set({ findOpen: true });
         else return;
         e.preventDefault();
         return;
       }
-      if (e.altKey) return;
+      if (e.altKey) {
+        if (key === 'Enter') {
+          e.preventDefault();
+          openDetails();
+        }
+        return;
+      }
       // Let Enter and Space activate a focused button as usual.
       if (
         (key === 'Enter' || key === ' ') &&
@@ -111,7 +120,9 @@ export function useEditorKeyboard(
         e.preventDefault();
         navigate(arrows[key as keyof typeof arrows]);
       } else if (key === 'Escape') {
-        store.select({ nodes: [], edges: [] });
+        // Close the details panel first, then let go of the selection.
+        if (ui.detailsOpen) closeDetails();
+        else store.select({ nodes: [], edges: [] });
       } else if (key === '/') {
         e.preventDefault();
         if (nodes.length > 0) ui.set({ typeMenuOpen: true });

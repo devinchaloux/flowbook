@@ -10,6 +10,7 @@ import {
   routingWorkbook,
   shareLink,
   test,
+  openSettings,
 } from './fixtures';
 
 const viewerLabels = nodeLabels;
@@ -196,8 +197,7 @@ test.describe('sharing with clients', () => {
     browser,
   }) => {
     await openSample(page, files);
-    await page.getByRole('button', { name: 'Workbook settings' }).click();
-    const settings = page.getByRole('dialog', { name: 'Workbook settings' });
+    const settings = await openSettings(page, 'Branding');
     await settings.getByLabel('Name', { exact: true }).fill('Harbor Consulting');
     await settings.getByRole('combobox', { name: 'Header' }).selectOption('brand');
     await settings.getByRole('button', { name: 'Use for my new workbooks' }).click();
@@ -212,7 +212,7 @@ test.describe('sharing with clients', () => {
 
     page.once('dialog', (d) => d.accept()); // discard unsaved changes
     await page.getByRole('button', { name: 'New', exact: true }).click();
-    await page.getByRole('button', { name: 'Workbook settings' }).click();
+    await openSettings(page, 'Branding');
     await expect(settings.getByLabel('Name', { exact: true })).toHaveValue('Harbor Consulting');
   });
 });

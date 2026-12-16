@@ -291,3 +291,31 @@ export function largeWorkbook(count: number, layoutMode: 'tidy' | 'freeform' = '
     ],
   });
 }
+
+/** The floating toolbar over the selected steps. */
+export const stepToolbar = (page: Page) => page.locator('.selection-toolbar').first();
+
+/** Pick from one of the selection toolbar's menus, e.g. tool('Type'), choice 'Action'. */
+export async function useTool(page: Page, tool: RegExp | string, choice: string) {
+  await stepToolbar(page).getByRole('button', { name: tool }).click();
+  const menu = page.getByRole('menu');
+  await menu
+    .getByRole('menuitemradio', { name: choice, exact: true })
+    .or(menu.getByRole('menuitem', { name: choice, exact: true }))
+    .click();
+}
+
+/** Open the details panel for the selected step. */
+export async function openDetails(page: Page) {
+  await stepToolbar(page).getByRole('button', { name: 'Details' }).click();
+  return page.getByRole('complementary', { name: 'Details' });
+}
+
+/** Open Settings on a tab: Workbook, Sheet or Branding. */
+export async function openSettings(page: Page, tab: 'Workbook' | 'Sheet' | 'Branding') {
+  if (tab === 'Sheet') await page.locator('.sheet-header').getByTitle('Sheet settings').click();
+  else await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  await dialog.getByRole('tab', { name: new RegExp(`^${tab}`) }).click();
+  return dialog;
+}

@@ -147,7 +147,9 @@ The canvas stops fighting people. Mostly settings and small components. Shipped 
 - Shape panel on the left with drag-and-drop and click-to-add (A2).
 - **Done when:** a 10-step flow with two decisions, one Delay and one Action can be built with the mouse only, never touching the right panel. A scripted test counts the clicks: at most 2 per step plus typing.
 
-### 6.3 Edit in place (M)
+### 6.3 Edit in place (M): done
+
+Shipped as planned; the "done when" checks are in `e2e/inplace.spec.ts`. Settled while building: the toolbar sits in the gap above the step, so it goes see-through while you point at another step and steps aside when you point at that step's "+" or a group's header. Group, ungroup and delete are on the toolbar too, and **Alt+Enter** opens the details.
 
 - Selection toolbar above the selection (C1).
 - Right panel only for step details; sheet settings move to a dialog; one Settings dialog with tabs (C2, C3, C5).

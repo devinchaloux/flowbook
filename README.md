@@ -4,7 +4,7 @@ A lightweight tool for building **decision trees, flowcharts and workflow docume
 
 Flowbook works like a spreadsheet workbook. A **workbook** holds many **sheets**, and each sheet is one diagram, such as a single HubSpot workflow, a lead-routing decision tree or a lifecycle-stage flow.
 
-> **Status:** Phase 6 (editor UX), from the review in [`docs/UX_REVIEW.md`](docs/UX_REVIEW.md); its quick wins and building with the mouse are done. The editor, the client viewer, the RevOps kit and every export (HTML, view-only links, PDF, PNG and SVG) are built. The app is keyboard- and screen-reader-friendly, handles sheets of several hundred steps, and installs as an app that works offline. **Start with [`docs/TEAM_GUIDE.md`](docs/TEAM_GUIDE.md)** for Box folders and what to send clients. See [`docs/PLAN.md`](docs/PLAN.md) for the feature list, what was cut, and the build plan, [`docs/TEMPLATES.md`](docs/TEMPLATES.md) for the team templates folder, and [`docs/BOX_DRIVE_TEST.md`](docs/BOX_DRIVE_TEST.md) for the manual Box test.
+> **Status:** Phase 6 (editor UX), from the review in [`docs/UX_REVIEW.md`](docs/UX_REVIEW.md); its quick wins, building with the mouse and editing in place are done. The editor, the client viewer, the RevOps kit and every export (HTML, view-only links, PDF, PNG and SVG) are built. The app is keyboard- and screen-reader-friendly, handles sheets of several hundred steps, and installs as an app that works offline. **Start with [`docs/TEAM_GUIDE.md`](docs/TEAM_GUIDE.md)** for Box folders and what to send clients. See [`docs/PLAN.md`](docs/PLAN.md) for the feature list, what was cut, and the build plan, [`docs/TEMPLATES.md`](docs/TEMPLATES.md) for the team templates folder, and [`docs/BOX_DRIVE_TEST.md`](docs/BOX_DRIVE_TEST.md) for the manual Box test.
 
 ## How it works
 
@@ -36,22 +36,22 @@ The browser tests need Playwright's Chromium once: `npx playwright install chrom
 
 Every pull request runs these checks. Each push to `main` deploys to GitHub Pages.
 
-| Folder           | What's in it                                                               |
-| ---------------- | -------------------------------------------------------------------------- |
-| `src/format/`    | The `.flowbook` file format: schema, version upgrades, read and write      |
-| `src/files/`     | Opening, saving, autosave and crash recovery, recent files                 |
-| `src/model/`     | Graph edits: add, connect, delete, align, copy and paste                   |
-| `src/store/`     | Editor state with undo and redo                                            |
-| `src/layout/`    | Automatic layout with ELK                                                  |
-| `src/editor/`    | The canvas, shapes, connectors, details panel, sheet tabs and shortcuts    |
-| `src/app/`       | Top bar, start screen, diagnostics, installing and updating the app        |
-| `src/viewer/`    | The read-only client viewer, built on its own into one file                |
-| `src/share/`     | Client deliverables: choosing sheets, view-only links, the HTML export     |
-| `src/shared/`    | Shapes, connectors and styles used by both the editor and the viewer       |
-| `src/export/`    | PDF, PNG and SVG: drawing sheets offscreen and writing them out            |
-| `src/templates/` | Built-in templates and starting from a team template                       |
-| `e2e/`           | Playwright browser tests                                                   |
-| `samples/`       | Made-up example workbooks (the only `.flowbook` files allowed in the repo) |
+| Folder           | What's in it                                                                    |
+| ---------------- | ------------------------------------------------------------------------------- |
+| `src/format/`    | The `.flowbook` file format: schema, version upgrades, read and write           |
+| `src/files/`     | Opening, saving, autosave and crash recovery, recent files                      |
+| `src/model/`     | Graph edits: add, connect, delete, align, copy and paste                        |
+| `src/store/`     | Editor state with undo and redo                                                 |
+| `src/layout/`    | Automatic layout with ELK                                                       |
+| `src/editor/`    | The canvas, shapes, connectors, toolbars, details, settings, find and shortcuts |
+| `src/app/`       | Top bar, start screen, diagnostics, installing and updating the app             |
+| `src/viewer/`    | The read-only client viewer, built on its own into one file                     |
+| `src/share/`     | Client deliverables: choosing sheets, view-only links, the HTML export          |
+| `src/shared/`    | Shapes, connectors and styles used by both the editor and the viewer            |
+| `src/export/`    | PDF, PNG and SVG: drawing sheets offscreen and writing them out                 |
+| `src/templates/` | Built-in templates and starting from a team template                            |
+| `e2e/`           | Playwright browser tests                                                        |
+| `samples/`       | Made-up example workbooks (the only `.flowbook` files allowed in the repo)      |
 
 ## Stack
 

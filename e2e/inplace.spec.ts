@@ -1,0 +1,193 @@
+import type { Page } from '@playwright/test';
+import {
+  expect,
+  newWorkbook,
+  node,
+  openSample,
+  openSettings,
+  stepToolbar,
+  test,
+  typeLabel,
+  useTool,
+} from './fixtures';
+
+const details = (page: Page) => page.getByRole('complementary', { name: 'Details' });
+
+/** How much of the workspace's width the canvas gets. */
+async function canvasShare(page: Page) {
+  return page.evaluate(() => {
+    const canvas = document.querySelector('.react-flow')!.getBoundingClientRect().width;
+    const workspace = document.querySelector('.workspace')!.getBoundingClientRect().width;
+    return canvas / workspace;
+  });
+}
+
+test.describe('Edit in place', () => {
+  test('type, color and text size change on the canvas; the panel stays shut', async ({ page }) => {
+    await newWorkbook(page);
+    // Nothing selected: the canvas has the whole width.
+    expect(await canvasShare(page)).toBeGreaterThan(0.99);
+
+    await page.keyboard.press('Enter');
+    await typeLabel(page, 'Assign owner');
+    const step = node(page, 'Assign owner');
+    await expect(stepToolbar(page)).toBeVisible();
+    await useTool(page, /^Type/, 'Action');
+    await useTool(page, /^Color/, 'Purple');
+    await stepToolbar(page).getByRole('button', { name: 'Large text' }).click();
+    await expect(step).toHaveAttribute('data-node-type', 'hubspot.action');
+    await expect(step).toHaveClass(/color-purple/);
+    await expect(step).toHaveClass(/text-large/);
+    await expect(stepToolbar(page).getByRole('button', { name: 'Large text' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    // None of that opened the side panel, and the canvas kept its width.
+    await expect(details(page)).toHaveCount(0);
+    expect(await canvasShare(page)).toBeGreaterThan(0.99);
+
+    // Alt+Enter opens the details for notes; Esc closes them and returns to the step.
+    await page.keyboard.press('Alt+Enter');
+    await expect(details(page).getByLabel('Notes')).toBeFocused();
+    expect(await canvasShare(page)).toBeLessThan(0.9);
+    await page.keyboard.press('Escape');
+    await expect(details(page)).toHaveCount(0);
+    await expect(step.locator('xpath=..')).toBeFocused();
+    // Esc again lets go of the step, and the toolbar goes with it.
+    await page.keyboard.press('Escape');
+    await expect(stepToolbar(page)).toHaveCount(0);
+    expect(await canvasShare(page)).toBeGreaterThan(0.99);
+
+    // Undo takes back one change at a time.
+    await page.keyboard.press('Control+z');
+    await expect(step).not.toHaveClass(/text-large/);
+    await expect(step).toHaveClass(/color-purple/);
+  });
+
+  test('the HubSpot action picker fills the label, and the label fills the fields', async ({
+    page,
+  }) => {
+    await newWorkbook(page);
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter'); // a step with no label yet
+    await useTool(page, /^Type/, 'Action');
+    await stepToolbar(page).getByRole('button', { name: 'Choose the HubSpot action' }).click();
+    const search = page.getByRole('combobox', { name: 'Search actions' });
+    await expect(search).toBeFocused();
+    await search.fill('set prop');
+    await expect(page.getByRole('listbox', { name: 'HubSpot actions' })).toContainText(
+      'Set property: ___ = ___',
+    );
+    await page.keyboard.press('Enter');
+
+    // The pattern lands in the label, with its first blank ready to type over.
+    await typeLabel(page, 'Lifecycle stage', 'Tab');
+    await typeLabel(page, 'Customer');
+    const step = node(page, 'Set property: Lifecycle stage = Customer');
+    await expect(step).toBeVisible();
+    await expect(
+      stepToolbar(page).getByRole('button', { name: 'Action: Set property' }),
+    ).toBeVisible();
+
+    await page.keyboard.press('Alt+Enter');
+    await expect(details(page).getByRole('textbox', { name: 'Property', exact: true })).toHaveValue(
+      'Lifecycle stage',
+    );
+    await expect(details(page).getByRole('textbox', { name: 'Value', exact: true })).toHaveValue(
+      'Customer',
+    );
+    await page.keyboard.press('Escape');
+
+    // Rewording the label keeps the fields in step.
+    await page.keyboard.press('F2');
+    await page.keyboard.press('ControlOrMeta+a');
+    await typeLabel(page, 'Set property: Lead status = Open');
+    await page.keyboard.press('Alt+Enter');
+    await expect(details(page).getByRole('textbox', { name: 'Property', exact: true })).toHaveValue(
+      'Lead status',
+    );
+    await expect(details(page).getByRole('textbox', { name: 'Value', exact: true })).toHaveValue(
+      'Open',
+    );
+  });
+
+  test('one Settings dialog, with tabs for the workbook, the sheet and branding', async ({
+    page,
+  }) => {
+    await newWorkbook(page);
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Settings' });
+    const tab = (name: RegExp) => dialog.getByRole('tab', { name });
+    await expect(tab(/^Workbook/)).toHaveAttribute('aria-selected', 'true');
+    await tab(/^Workbook/).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(tab(/^Sheet/)).toHaveAttribute('aria-selected', 'true');
+    await expect(tab(/^Sheet/)).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(tab(/^Branding/)).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+
+    // The sheet's title opens its own tab, and so does the sheet tab's menu.
+    const sheet = await openSettings(page, 'Sheet');
+    await sheet.getByLabel('Title').fill('Renewals');
+    await sheet.getByRole('button', { name: 'Done' }).click();
+    await expect(page.locator('.sheet-header').getByRole('heading')).toHaveText('Renewals');
+    await page.getByRole('button', { name: 'More actions for Renewals' }).click();
+    await page.getByRole('menuitem', { name: 'Sheet settings…' }).click();
+    await expect(tab(/^Sheet: Renewals/)).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('Ctrl+F finds steps on every sheet', async ({ page, files }) => {
+    await openSample(page, files);
+    await page.locator('.react-flow__pane').click();
+    await page.keyboard.press('ControlOrMeta+f');
+    const find = page
+      .getByRole('searchbox', { name: 'Find steps' })
+      .or(page.getByRole('textbox', { name: 'Find steps' }));
+    await expect(find).toBeFocused();
+    const count = page.locator('#find-count');
+
+    await find.fill('nurture');
+    await expect(count).toHaveText('1 of 1');
+    await expect(node(page, 'Enroll in SMB nurture').locator('xpath=..')).toHaveClass(/selected/);
+
+    // A match on another sheet names that sheet; Enter goes there.
+    await find.fill('case study');
+    await expect(count).toHaveText('1 of 1 · SMB nurture');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.sheet-header').getByRole('heading')).toHaveText('SMB nurture');
+    await expect(node(page, 'Send case study').locator('xpath=..')).toHaveClass(/selected/);
+
+    await find.fill('no such step');
+    await expect(count).toHaveText('No matches');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('search', { name: 'Find' })).toHaveCount(0);
+  });
+
+  test('a selected connector gets its own toolbar: label, line and shape', async ({ page }) => {
+    await newWorkbook(page);
+    await page.keyboard.press('Enter');
+    await typeLabel(page, 'Start', 'Tab');
+    await typeLabel(page, 'Next');
+    await page.keyboard.press('Escape');
+    // The connector runs straight down, so its box has no width: click its middle.
+    const edge = page.locator('.react-flow__edge').first();
+    const line = (await edge.locator('.react-flow__edge-interaction').boundingBox())!;
+    await page.mouse.click(line.x + line.width / 2, line.y + line.height / 2);
+    const toolbar = page.getByRole('toolbar', { name: 'Connector' });
+    await expect(toolbar).toBeVisible();
+
+    const path = edge.locator('.react-flow__edge-path');
+    await toolbar.getByRole('button', { name: 'Line: Solid' }).click();
+    await page.getByRole('menuitemradio', { name: 'Dashed' }).click();
+    await expect(path).toHaveCSS('stroke-dasharray', /\d/);
+    await toolbar.getByRole('button', { name: 'Shape: Right angles' }).click();
+    await page.getByRole('menuitemradio', { name: 'Curved' }).click();
+    await expect(path).toHaveAttribute('d', /C/);
+
+    await toolbar.getByRole('button', { name: 'Add label' }).click();
+    await typeLabel(page, 'Yes');
+    await expect(page.getByTestId('edge-label')).toHaveText('Yes');
+  });
+});

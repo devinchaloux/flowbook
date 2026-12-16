@@ -122,6 +122,7 @@ export function SheetTabs() {
               <ul className="tab-menu" role="menu" onMouseLeave={() => setMenuFor(null)}>
                 {[
                   ['Rename', () => setRenaming(sheet.id)],
+                  ['Sheet settings…', () => useUi.getState().set({ settingsOpen: 'sheet' })],
                   ['Duplicate', () => duplicate(sheet)],
                   ['Move left', () => move(sheet.id, Math.max(0, index - 1))],
                   ['Move right', () => move(sheet.id, Math.min(sheets.length - 1, index + 1))],

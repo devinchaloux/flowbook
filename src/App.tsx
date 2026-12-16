@@ -8,7 +8,7 @@ import { SheetHeader } from './editor/SheetHeader';
 import { SheetTabs } from './editor/SheetTabs';
 import { ShareDialog } from './editor/ShareDialog';
 import { ShortcutsHelp } from './editor/ShortcutsHelp';
-import { WorkbookSettings } from './editor/WorkbookSettings';
+import { Settings } from './editor/Settings';
 import { supportsSaveInPlace } from './files/fileAccess';
 import {
   keepDraft,
@@ -110,7 +110,7 @@ export function App() {
       )}
 
       {diagnosticsOpen && <Diagnostics />}
-      {settingsOpen && <WorkbookSettings />}
+      {settingsOpen && <Settings />}
       {shortcutsOpen && <ShortcutsHelp />}
       {shareOpen && <ShareDialog />}
       {templatesOpen && <TemplatesDialog />}

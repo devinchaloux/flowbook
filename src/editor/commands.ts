@@ -1,6 +1,7 @@
 import {
   createSheet,
   type ContainerStyle,
+  type FlowNodeData,
   type NodeType,
   type PaletteColor,
   type SheetData,
@@ -30,8 +31,15 @@ import { addOutline, parseOutline } from '../model/outline';
 import { groupNodes, isContainer, setContainer, ungroup } from '../model/containers';
 import { getActiveSheet, nextEditSession, useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
+import {
+  actionPatterns,
+  fieldsFromLabel,
+  inferActionType,
+  type ActionType,
+} from '../shared/hubspot';
 
 type LineStyle = 'solid' | 'dashed' | 'dotted';
+type EdgeShape = 'orthogonal' | 'straight' | 'curved';
 
 /**
  * Editing commands shared by the keyboard, toolbar and mouse. Each reads the current state
@@ -116,7 +124,9 @@ export function setEditingText(text: string) {
     store().editSheet(
       (sheet) => {
         const node = findNode(sheet, editing.id);
-        if (node) node.label = text;
+        if (!node) return;
+        node.label = text;
+        if (node.type === 'hubspot.action') fillActionFields(node);
       },
       { merge, layout: true, anchor: editing.anchor ?? editing.id },
     );
@@ -426,6 +436,46 @@ export function setColorOfSelection(color: PaletteColor) {
   });
 }
 
+/** Large or normal text on the selected steps. */
+export function setTextSizeOfSelection(large: boolean) {
+  const ids = new Set(store().selection.nodes);
+  if (ids.size === 0) return;
+  store().editSheet(
+    (s) => {
+      for (const n of s.nodes) {
+        if (!ids.has(n.id)) continue;
+        const style = { ...n.style };
+        if (large) style.textSize = 'large';
+        else delete style.textSize;
+        n.style = style;
+      }
+    },
+    { layout: true },
+  );
+}
+
+/** Point a step at another sheet, or at none. */
+export function setLinkOf(nodeId: string, sheetId: string | null) {
+  store().editSheet(
+    (s) => {
+      const n = findNode(s, nodeId);
+      if (!n) return;
+      if (sheetId) n.linkToSheetId = sheetId;
+      else delete n.linkToSheetId;
+    },
+    { layout: true, anchor: nodeId },
+  );
+}
+
+/** Draw the selected connectors with right angles, straight or curved. */
+export function setShapeOfSelection(shape: EdgeShape) {
+  const ids = new Set(store().selection.edges);
+  if (ids.size === 0) return;
+  store().editSheet((s) => {
+    for (const e of s.edges) if (ids.has(e.id)) e.style = { ...e.style, shape };
+  });
+}
+
 /** Draw the selected connectors solid, dashed or dotted. */
 export function setLineOfSelection(line: LineStyle) {
   const ids = new Set(store().selection.edges);
@@ -646,4 +696,63 @@ export function dropInTidy(nodeId: string, onto: string | null, merge: string) {
   // now follows stays still, so the rest of the diagram doesn't move.
   const still = onto ?? parent ?? sheet.nodes.find((n) => n.id !== nodeId)?.id ?? null;
   store().requestLayout(still);
+}
+
+// ---------------------------------------------------------------------------
+// The details panel
+
+/** Open the details panel (notes, HubSpot fields, links) for the one selected step. */
+export function openDetails() {
+  const { nodes, edges } = store().selection;
+  if (nodes.length === 1 && edges.length === 0) useUi.getState().set({ detailsOpen: true });
+}
+
+/** Close the details panel and put the keyboard back on the canvas. */
+export function closeDetails() {
+  useUi.getState().set({ detailsOpen: false });
+  const id = store().selection.nodes[0];
+  const step = id
+    ? document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"]`)
+    : null;
+  (step ?? document.querySelector<HTMLElement>('.react-flow'))?.focus();
+}
+
+// ---------------------------------------------------------------------------
+// HubSpot actions
+
+/** A HubSpot action's fields follow its label: "Set property: Lead status = New". */
+function fillActionFields(node: FlowNodeData) {
+  const hubspot = { ...node.hubspot };
+  hubspot.actionType ??= inferActionType(node.label);
+  const fields = fieldsFromLabel(hubspot.actionType, node.label);
+  if (!hubspot.actionType && !node.hubspot) return;
+  for (const [key, value] of Object.entries(fields ?? {})) {
+    const k = key as 'objectType' | 'property' | 'value';
+    if (value) hubspot[k] = value;
+    else delete hubspot[k];
+  }
+  if (!hubspot.actionType) delete hubspot.actionType;
+  node.hubspot = hubspot;
+}
+
+/**
+ * Pick what a HubSpot action does. A step with no label yet gets the action's pattern, such
+ * as "Set property: ___ = ___", ready to fill in; a label someone wrote is left alone.
+ */
+export function chooseAction(nodeId: string, action: ActionType) {
+  const sheet = getActiveSheet();
+  const node = sheet && findNode(sheet, nodeId);
+  if (!node) return;
+  const blank = !node.label.trim();
+  store().editSheet(
+    (s) => {
+      const n = findNode(s, nodeId);
+      if (!n) return;
+      n.hubspot = { ...n.hubspot, actionType: action };
+      if (blank) n.label = actionPatterns[action].label;
+      fillActionFields(n);
+    },
+    { layout: true, anchor: nodeId },
+  );
+  if (blank) startEditingNode(nodeId);
 }

@@ -9,10 +9,21 @@ import {
   startEditingNode,
   takeTypeAhead,
 } from './commands';
+import { BLANK } from '../shared/hubspot';
+
+/** Select the next "___" after the caret (or the first, from the end). False when none is left. */
+function nextBlank(el: HTMLTextAreaElement): boolean {
+  const after = el.value.indexOf(BLANK, el.selectionEnd);
+  const at = after >= 0 ? after : el.value.indexOf(BLANK);
+  if (at < 0) return false;
+  el.setSelectionRange(at, at + BLANK.length);
+  return true;
+}
 
 /**
  * Inline label editor for nodes and connectors.
- * Enter: done. Shift+Enter: new line. Tab: done + add child. Escape: cancel.
+ * Enter: done. Shift+Enter: new line. Tab: the next ___ blank, if any, else done + add child.
+ * Escape: cancel.
  */
 export function LabelEditor({
   value,
@@ -47,8 +58,13 @@ export function LabelEditor({
           setText(next);
           setEditingText(next);
         }
-        const end = el.value.length + early.length;
-        el.setSelectionRange(end, end);
+        // A pattern such as "Set property: ___ = ___" starts on its first blank.
+        const blank = early ? -1 : el.value.indexOf(BLANK);
+        if (blank >= 0) el.setSelectionRange(blank, blank + BLANK.length);
+        else {
+          const end = el.value.length + early.length;
+          el.setSelectionRange(end, end);
+        }
       } else if (tries++ < 30) {
         frame = requestAnimationFrame(tryFocus);
       }
@@ -83,6 +99,14 @@ export function LabelEditor({
           e.preventDefault();
           commitEditing();
           // Pressing Enter again (now not editing) adds a sibling; see useEditorKeyboard.
+        } else if (
+          e.key === 'Tab' &&
+          kind === 'node' &&
+          !e.shiftKey &&
+          nextBlank(e.currentTarget)
+        ) {
+          // Still blanks to fill in: Tab goes to the next one.
+          e.preventDefault();
         } else if (e.key === 'Tab' && kind === 'node') {
           e.preventDefault();
           // A question that just became a decision goes on to its Yes branch.

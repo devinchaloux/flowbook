@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import {
   expect,
   newWorkbook,
@@ -12,9 +12,30 @@ import {
   sheetTab,
   test,
   typeLabel,
+  openDetails,
+  openSettings,
+  useTool,
 } from './fixtures';
 
 const details = (page: Page) => page.getByRole('complementary', { name: 'Details' });
+
+/**
+ * Select a group by its header and open its details. The selected step's toolbar can float
+ * over the header, so clear the selection first (Esc closes the details, Esc again deselects).
+ */
+async function selectGroup(group: Locator) {
+  const page = group.page();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await group.locator('.container-header').click();
+  return ensureDetails(page);
+}
+
+/** The details panel for the selected step, opened if it isn't already. */
+async function ensureDetails(page: Page) {
+  if ((await details(page).count()) === 0) await openDetails(page);
+  return details(page);
+}
 
 async function fromTemplate(page: Page, name: RegExp) {
   await page.goto('./');
@@ -46,6 +67,7 @@ test.describe('RevOps kit and faster building', () => {
     await expect(rotate.locator('.shape-tag')).toContainText('Action');
     await expect(rotate.locator('.shape-tag svg')).toHaveCount(1);
     await node(page, '1 business day').click();
+    await ensureDetails(page);
     await expect(details(page).getByLabel('Wait')).toHaveValue('fixed');
     await expect(details(page).getByLabel('How long')).toHaveValue('1 business day');
 
@@ -75,12 +97,14 @@ test.describe('RevOps kit and faster building', () => {
     await expect(node(page, '2 days')).toHaveAttribute('data-node-type', 'hubspot.delay');
     await expect(node(page, 'Owner responded')).toHaveAttribute('data-node-type', 'hubspot.branch');
     await node(page, 'Rotate owner to the backup queue').click();
+    await ensureDetails(page);
     await expect(details(page).getByLabel('Notes')).toHaveValue('Backup queue is the team lead');
     await expect(details(page).getByRole('combobox', { name: 'Action', exact: true })).toHaveValue(
       'Rotate owner',
     );
 
-    // Two more and it's a 25-step workflow.
+    // Two more and it's a 25-step workflow. (Esc closes the details and returns to the step.)
+    await page.keyboard.press('Escape');
     await page.keyboard.press('Tab');
     await typeLabel(page, 'Create task: Call within 4 hours', 'Tab');
     await typeLabel(page, 'Send email: Intro from the new owner');
@@ -114,9 +138,7 @@ test.describe('RevOps kit and faster building', () => {
     await node(page, 'Send internal notification to the account executive').click();
     await page.keyboard.press('Tab');
     await typeLabel(page, 'Enroll in Enterprise nurture');
-    await details(page)
-      .getByLabel('Links to sheet')
-      .selectOption({ label: 'New sheet “Enterprise nurture”' });
+    await useTool(page, /^Link/, 'New sheet “Enterprise nurture”');
     await expect(sheetTab(page, 'Enterprise nurture')).toBeVisible();
 
     const chip = page.getByRole('button', { name: '→ Enterprise nurture' });
@@ -124,7 +146,10 @@ test.describe('RevOps kit and faster building', () => {
     await expect(page.getByRole('heading', { name: 'Enterprise nurture' })).toBeVisible();
     await page.getByRole('button', { name: '← Back to Lead routing' }).click();
     await expect(page.getByRole('heading', { name: 'Lead routing' })).toBeVisible();
-    await expect(details(page).getByLabel('Label')).toHaveValue('Enroll in Enterprise nurture');
+    // Back where you left: the step that links there is selected.
+    await expect(node(page, 'Enroll in Enterprise nurture').locator('xpath=..')).toHaveClass(
+      /selected/,
+    );
 
     const client = await (await browser.newContext()).newPage();
     await client.goto(await shareLink(page));
@@ -156,6 +181,7 @@ test.describe('RevOps kit and faster building', () => {
     await typeLabel(page, 'EMEA teams');
     const group = page.getByTestId('container').filter({ hasText: 'EMEA teams' });
     await expect(group).toBeVisible();
+    await ensureDetails(page);
     await expect(details(page).getByRole('heading', { name: 'Group' })).toBeVisible();
     await expect(details(page)).toContainText('2 steps inside');
 
@@ -164,10 +190,10 @@ test.describe('RevOps kit and faster building', () => {
     await details(page)
       .getByRole('combobox', { name: 'Container', exact: true })
       .selectOption({ label: 'EMEA teams' });
-    await group.locator('.container-header').click();
+    await selectGroup(group);
     await expect(details(page)).toContainText('3 steps inside');
     await page.getByRole('button', { name: 'Undo' }).click();
-    await group.locator('.container-header').click();
+    await selectGroup(group);
     await expect(details(page)).toContainText('2 steps inside');
 
     // The group's steps sit inside its box, once Undo's fresh layout has landed.
@@ -188,7 +214,8 @@ test.describe('RevOps kit and faster building', () => {
     };
     await expect.poll(inside).toBe(true);
 
-    await details(page).getByLabel('Start closed for clients').check();
+    await selectGroup(group);
+    await (await ensureDetails(page)).getByLabel('Start closed for clients').check();
     const client = await (await browser.newContext()).newPage();
     await client.goto(await shareLink(page));
     await client.getByRole('button', { name: 'Expand all' }).click();
@@ -208,10 +235,11 @@ test.describe('RevOps kit and faster building', () => {
     await client.context().close();
 
     // A swimlane, then ungroup.
-    await group.locator('.container-header').click();
-    await details(page).getByLabel('Style').selectOption('lane');
+    await selectGroup(group);
+    await (await ensureDetails(page)).getByLabel('Style').selectOption('lane');
     await expect(page.locator('.container-lane')).toHaveCount(1);
     const count = await nodes(page).count();
+    await page.keyboard.press('Escape'); // close the details, back to the group
     await page.keyboard.press('ControlOrMeta+Shift+g');
     await expect(page.getByTestId('container')).toHaveCount(0);
     await expect(nodes(page)).toHaveCount(count);
@@ -224,7 +252,9 @@ test.describe('RevOps kit and faster building', () => {
     await page.keyboard.press('Tab');
     await typeLabel(page, 'Outside');
     await page.keyboard.press('Escape');
-    await details(page).getByLabel('Layout').selectOption('freeform');
+    const settings = await openSettings(page, 'Sheet');
+    await settings.getByLabel('Layout').selectOption('freeform');
+    await settings.getByRole('button', { name: 'Done' }).click();
     await node(page, 'Inside').click();
     await page.keyboard.press('ControlOrMeta+g');
     await typeLabel(page, 'Team');
@@ -241,16 +271,18 @@ test.describe('RevOps kit and faster building', () => {
     const box = (await group.boundingBox())!;
     await drag('Outside', { x: box.x + box.width - 30, y: box.y + box.height - 20 });
     await node(page, 'Outside').click();
+    await ensureDetails(page);
     await expect(
       details(page).getByRole('combobox', { name: 'Container', exact: true }),
     ).toHaveValue(/.+/);
-    await group.locator('.container-header').click();
+    await selectGroup(group);
     await expect(details(page)).toContainText('2 steps inside');
 
     const grown = (await group.boundingBox())!;
     // Down and to the left, clear of the overview map in the corner.
     await drag('Outside', { x: grown.x - 150, y: grown.y + grown.height + 120 });
     await node(page, 'Outside').click();
+    await ensureDetails(page);
     await expect(
       details(page).getByRole('combobox', { name: 'Container', exact: true }),
     ).toHaveValue('');
@@ -268,8 +300,9 @@ test.describe('RevOps kit and faster building', () => {
     await expect(legend).toContainText('Decision');
     await expect(legend).toContainText('Process step');
 
-    await page.locator('.react-flow__pane').click({ position: { x: 700, y: 600 } });
-    await details(page).getByLabel('Legend name for Purple').fill('Question');
+    const settings = await openSettings(page, 'Sheet');
+    await settings.getByLabel('Legend name for Purple').fill('Question');
+    await settings.getByRole('button', { name: 'Done' }).click();
     await expect(legend).toContainText('Question');
 
     const client = await (await browser.newContext()).newPage();
@@ -277,7 +310,7 @@ test.describe('RevOps kit and faster building', () => {
     await expect(client.getByRole('group', { name: 'Legend' })).toContainText('Question');
     await client.context().close();
 
-    await details(page).getByLabel('Show the color legend').uncheck();
+    await (await openSettings(page, 'Sheet')).getByLabel('Show the color legend').uncheck();
     await expect(legend).toHaveCount(0);
   });
 

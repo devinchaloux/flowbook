@@ -16,6 +16,7 @@ import {
   duplicateSelection,
   groupSelection,
   linkToNewSheet,
+  openDetails,
   openLinkedSheet,
   pasteFromClipboard,
   selectAll,
@@ -214,6 +215,7 @@ export function CanvasContextMenu({ menu, zoom }: { menu: ContextMenuState; zoom
             onSelect={() => startEditingNode(one.id)}
           />
         )}
+        {one && <Item label="Details…" keys="Alt+Enter" onSelect={openDetails} />}
         {one && !isContainer(one) && (
           <>
             <Item label="Add step after" keys="Tab" onSelect={() => addChildOfSelection()} />
