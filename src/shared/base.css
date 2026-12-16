@@ -317,9 +317,63 @@ kbd {
   background: var(--panel);
   border: 1.5px solid var(--accent);
   opacity: 0;
+  pointer-events: none;
 }
-.shape:hover .react-flow__handle,
-.shape.selected .react-flow__handle {
+/* Quick-add "+": a 28px hit area against each side, with a round button inside. */
+.shape .react-flow__handle.quick-add {
+  width: 28px;
+  height: 28px;
+  background: none;
+  border: none;
+  border-radius: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: opacity 0.12s;
+}
+.shape .react-flow__handle.quick-add span {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--panel);
+  border: 1.5px solid var(--accent);
+  color: var(--accent-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font:
+    600 15px/1 system-ui,
+    sans-serif;
+  box-shadow: 0 1px 2px rgb(16 24 40 / 12%);
+  pointer-events: none;
+}
+.shape .react-flow__handle.quick-add:hover span {
+  background: var(--accent);
+  color: #fff;
+}
+.react-flow__handle-top.quick-add {
+  top: -14px;
+}
+.react-flow__handle-bottom.quick-add {
+  top: auto;
+  bottom: -14px;
+}
+.react-flow__handle-left.quick-add {
+  left: -14px;
+}
+.react-flow__handle-right.quick-add {
+  left: auto;
+  right: -14px;
+}
+.react-flow__node:hover .shape .react-flow__handle.quick-add,
+.shape.selected .react-flow__handle.quick-add {
+  opacity: 1;
+}
+/* While a connector is being dragged, steps show where it can attach. */
+.react-flow__node:hover .shape .react-flow__handle.anchor.connectingto,
+.react-flow__handle.anchor.valid {
   opacity: 1;
 }
 .label-editor {
@@ -414,6 +468,14 @@ kbd {
 .react-flow__controls-button svg {
   width: 12px;
   height: 12px;
+}
+
+/* Connectors. A selected connector shows its ends, which can be dragged to another step. */
+.react-flow__edge.selected .react-flow__edgeupdater {
+  fill: var(--panel);
+  stroke: var(--accent);
+  stroke-width: 1.5px;
+  r: 5px;
 }
 
 /* Connectors */

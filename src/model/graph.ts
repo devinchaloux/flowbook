@@ -98,6 +98,13 @@ export interface AddOptions {
   edgeLabel?: string;
   direction?: LayoutDirection;
   sizes?: Sizes;
+  /** Where to put it, instead of after the parent's other children. */
+  position?: { x: number; y: number };
+  /**
+   * Put it just before this sibling in the file. Tidy layout keeps file order, so the new
+   * step lands on that side of it.
+   */
+  before?: string;
 }
 
 /** Add a node connected from `parentId`. Returns the new node's id. */
@@ -108,11 +115,19 @@ export function addChild(sheet: SheetData, parentId: string, options: AddOptions
   const node = makeNode(
     options.type ?? childType(parent, sheet.kind),
     options.label ?? '',
-    nextChildPosition(sheet, parent, direction, options.sizes ?? {}),
+    options.position ?? nextChildPosition(sheet, parent, direction, options.sizes ?? {}),
   );
   if (parent.parentId) node.parentId = parent.parentId;
-  sheet.nodes.push(node);
-  connect(sheet, parentId, node.id, options.edgeLabel);
+  const at = options.before ? sheet.nodes.findIndex((n) => n.id === options.before) : -1;
+  if (at >= 0) sheet.nodes.splice(at, 0, node);
+  else sheet.nodes.push(node);
+  const edge = connect(sheet, parentId, node.id, options.edgeLabel);
+  if (edge && options.before) {
+    const edgeAt = sheet.edges.findIndex(
+      (e) => e.source === parentId && e.target === options.before,
+    );
+    if (edgeAt >= 0) sheet.edges.splice(edgeAt, 0, sheet.edges.pop()!);
+  }
   return node.id;
 }
 
@@ -120,21 +135,92 @@ export function addChild(sheet: SheetData, parentId: string, options: AddOptions
  * Add a node next to `nodeId`: connected from the same parent when there is one,
  * otherwise as a new unconnected node beside it. Returns the new node's id.
  */
-export function addSibling(sheet: SheetData, nodeId: string, options: AddOptions = {}): string {
+export function addSibling(
+  sheet: SheetData,
+  nodeId: string,
+  options: Omit<AddOptions, 'before'> & { side?: 'after' | 'before' } = {},
+): string {
   const node = findNode(sheet, nodeId);
   if (!node) throw new Error(`No node ${nodeId}`);
+  const { side = 'after', ...rest } = options;
+  const direction = rest.direction ?? sheet.layoutDirection;
+  const size = sizeOf(rest.sizes ?? {}, nodeId);
   const [parentId] = parentsOf(sheet, nodeId);
-  if (parentId) return addChild(sheet, parentId, { ...options, type: options.type ?? node.type });
+  if (parentId) {
+    return addChild(sheet, parentId, {
+      ...rest,
+      type: rest.type ?? node.type,
+      ...(side === 'before'
+        ? { before: nodeId, position: rest.position ?? besideBefore(node, direction) }
+        : {}),
+    });
+  }
 
-  const direction = options.direction ?? sheet.layoutDirection;
-  const size = sizeOf(options.sizes ?? {}, nodeId);
   const position =
-    direction === 'down'
-      ? { x: node.position.x + size.width + SIBLING_GAP, y: node.position.y }
-      : { x: node.position.x, y: node.position.y + size.height + SIBLING_GAP };
-  const sibling = makeNode(options.type ?? node.type, options.label ?? '', position);
-  sheet.nodes.push(sibling);
+    rest.position ??
+    (side === 'before'
+      ? besideBefore(node, direction)
+      : direction === 'down'
+        ? { x: node.position.x + size.width + SIBLING_GAP, y: node.position.y }
+        : { x: node.position.x, y: node.position.y + size.height + SIBLING_GAP });
+  const sibling = makeNode(rest.type ?? node.type, rest.label ?? '', position);
+  if (node.parentId) sibling.parentId = node.parentId;
+  const at = side === 'before' ? sheet.nodes.indexOf(node) : -1;
+  if (at >= 0) sheet.nodes.splice(at, 0, sibling);
+  else sheet.nodes.push(sibling);
   return sibling.id;
+}
+
+/** Where a new step goes to the left of (or above, left to right) `node`. */
+function besideBefore(node: FlowNodeData, direction: LayoutDirection) {
+  return direction === 'down'
+    ? { x: node.position.x - DEFAULT_SIZE.width - SIBLING_GAP, y: node.position.y }
+    : { x: node.position.x, y: node.position.y - DEFAULT_SIZE.height - SIBLING_GAP };
+}
+
+/**
+ * Add a step in front of `nodeId`: whatever led to it now leads to the new step (keeping
+ * connector labels such as "Yes"), and the new step leads on to it. Returns the new id.
+ */
+export function insertBefore(sheet: SheetData, nodeId: string, options: AddOptions = {}): string {
+  const node = findNode(sheet, nodeId);
+  if (!node) throw new Error(`No node ${nodeId}`);
+  const direction = options.direction ?? sheet.layoutDirection;
+  const position =
+    options.position ??
+    (direction === 'down'
+      ? { x: node.position.x, y: node.position.y - DEFAULT_SIZE.height - LAYER_GAP }
+      : { x: node.position.x - DEFAULT_SIZE.width - LAYER_GAP, y: node.position.y });
+  const fresh = makeNode(
+    options.type ?? childType(node, sheet.kind),
+    options.label ?? '',
+    position,
+  );
+  if (node.parentId) fresh.parentId = node.parentId;
+  sheet.nodes.splice(sheet.nodes.indexOf(node), 0, fresh);
+  for (const edge of sheet.edges) if (edge.target === nodeId) edge.target = fresh.id;
+  connect(sheet, fresh.id, nodeId);
+  return fresh.id;
+}
+
+/**
+ * Move a connector's ends. Refused (false) for a loop back to the same step or a copy of a
+ * connector that already exists.
+ */
+export function reconnectEdge(
+  sheet: SheetData,
+  edgeId: string,
+  source: string,
+  target: string,
+): boolean {
+  const edge = sheet.edges.find((e) => e.id === edgeId);
+  if (!edge || source === target) return false;
+  if (!findNode(sheet, source) || !findNode(sheet, target)) return false;
+  if (sheet.edges.some((e) => e.id !== edgeId && e.source === source && e.target === target))
+    return false;
+  edge.source = source;
+  edge.target = target;
+  return true;
 }
 
 /** Give a decision its first two branches, labelled Yes and No. Returns [yesId, noId]. */

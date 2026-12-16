@@ -140,7 +140,7 @@ The canvas stops fighting people. Mostly settings and small components. Shipped 
 - Click the workbook name to rename it in place (C5, part).
 - **Done when:** a scripted test opens the Lead routing template at 100% with the trigger in view. Scrolling moves the canvas, and a drag selects 3 steps.
 
-### 6.2 Build with the mouse (M)
+### 6.2 Build with the mouse (M): done, except the shape panel (waiting on question 3)
 
 - Quick-add "+" handles on hover: click to add, drag to connect, drop on empty space for a shape picker (A1, A5).
 - Drag connector ends to re-attach them (A5).
