@@ -197,3 +197,14 @@ describe('step details appendix', () => {
     expect(describeStep(action, titles)).toEqual(['Action: Webhook']);
   });
 });
+
+describe('export file names', () => {
+  it('join the parts, skipping repeats and characters files cannot have', async () => {
+    const { exportFileName } = await import('./imageExport');
+    expect(exportFileName(['Lead routing', 'Lead routing'], 'pdf')).toBe('Lead routing.pdf');
+    expect(exportFileName(['Acme: RevOps', 'Lead routing'], 'png')).toBe(
+      'Acme RevOps - Lead routing.png',
+    );
+    expect(exportFileName(['', ' '], 'svg')).toBe('Flowbook.svg');
+  });
+});

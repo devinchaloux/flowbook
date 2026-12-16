@@ -1,4 +1,13 @@
-import { expect, newWorkbook, node, nodeLabels, openSample, test, typeLabel } from './fixtures';
+import {
+  expect,
+  newWorkbook,
+  node,
+  nodeLabels,
+  openSample,
+  sheetTab,
+  test,
+  typeLabel,
+} from './fixtures';
 
 const statusSaved = /^Saved /;
 
@@ -13,7 +22,7 @@ test.describe('opening and saving files', () => {
     expect(await nodeLabels(page)).toContain('Rotate to Enterprise team');
     await expect(page.getByTestId('edge-label')).toHaveText(['500 or more', 'Under 500']);
     await expect(node(page, 'Enroll in SMB nurture')).toContainText('→ SMB nurture');
-    await page.getByRole('tab', { name: 'SMB nurture' }).click();
+    await sheetTab(page, 'SMB nurture').click();
     expect(await nodeLabels(page)).toContain('Opened last email?');
     await expect(page.locator('.sheet-header').getByText('Draft')).toBeVisible();
   });
@@ -93,7 +102,7 @@ test.describe('opening and saving files', () => {
     await openSample(page, files);
     await page.reload();
     await page.getByRole('button', { name: 'Example.flowbook' }).click();
-    await expect(page.getByRole('tab', { name: 'Inbound lead routing' })).toBeVisible();
+    await expect(sheetTab(page, 'Inbound lead routing')).toBeVisible();
   });
 
   test('a file that is not a workbook gives a clear error', async ({ page, files }) => {

@@ -261,6 +261,13 @@ export async function forgetRecent(item: RecentFile): Promise<void> {
   await deleteHandle(handleKey(item.id));
 }
 
+/** A file the computer opened with the installed app (double-click, or Open with). */
+export async function openLaunched(handle: FileSystemFileHandle): Promise<OpenedFile> {
+  const opened = await readHandle(handle);
+  await rememberRecent(handle);
+  return opened;
+}
+
 /** Reopen a recent file. Null if permission was refused. Must be called from a click. */
 export async function openRecent(item: RecentFile): Promise<OpenedFile | null> {
   const handle = await getHandle(handleKey(item.id));

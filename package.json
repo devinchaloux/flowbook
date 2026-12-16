@@ -4,7 +4,7 @@
   "description": "Lightweight workbook-style flowchart and decision-tree builder for RevOps",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build && vite build --config vite.viewer.config.ts && node scripts/third-party-notices.mjs",
+    "build": "tsc -b && vite build && vite build --config vite.viewer.config.ts && node scripts/third-party-notices.mjs && node scripts/service-worker.mjs",
     "preview": "vite preview",
     "lint": "eslint .",
     "typecheck": "tsc -b",
@@ -37,6 +37,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "1.66.0",
     "@types/node": "^26.6.12",

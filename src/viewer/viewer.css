@@ -47,7 +47,10 @@
 }
 .viewer-header .client {
   font-size: 13px;
-  opacity: 0.75;
+  color: var(--muted);
+}
+.viewer-header.brand .client {
+  color: inherit;
 }
 
 .viewer-tabs {
@@ -136,8 +139,14 @@
 .viewer .shape {
   transition: opacity 0.15s;
 }
+/* Steps off the selected route fade to gray, but their text stays readable. */
 .viewer .shape.dim {
-  opacity: 0.35;
+  filter: grayscale(1);
+  border-color: var(--line);
+}
+.viewer .shape.dim .shape-label,
+.viewer .shape.dim .shape-tag {
+  color: var(--muted);
 }
 .viewer .shape.match {
   box-shadow:
@@ -218,7 +227,7 @@
 }
 .group-toggle:hover,
 .group-toggle:focus-visible {
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--accent);
 }
 .container-rail .group-toggle {
@@ -236,9 +245,12 @@
   stroke: var(--accent);
   stroke-width: 2.5px;
 }
-.viewer .react-flow__edge-path.edge-path.dim,
-.viewer .edge-label.dim {
+.viewer .react-flow__edge-path.edge-path.dim {
   opacity: 0.3;
+}
+.viewer .edge-label.dim {
+  color: var(--muted);
+  border-color: var(--line);
 }
 .viewer .edge-label.route {
   border-color: var(--accent);
@@ -359,4 +371,11 @@
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
+}
+
+/* Keyboard focus on a step: a clear ring, a little away from its edge. */
+.viewer .react-flow__node:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 6px;
 }

@@ -10,10 +10,12 @@ import {
 import { listDrafts, type RecoveryDraft } from '../files/recovery';
 import { useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
+import { installApp } from './installedApp';
 
 export function StartScreen({ onNeedFileInput }: { onNeedFileInput: () => void }) {
   const [recent, setRecent] = useState<RecentFile[]>([]);
   const [drafts, setDrafts] = useState<RecoveryDraft[]>([]);
+  const installable = useUi((s) => s.installable);
 
   const refresh = () => {
     listRecent()
@@ -43,6 +45,17 @@ export function StartScreen({ onNeedFileInput }: { onNeedFileInput: () => void }
           Open a file…
         </button>
       </div>
+      {installable && (
+        <p className="install">
+          <button className="link" onClick={() => void installApp()}>
+            Install Flowbook
+          </button>{' '}
+          <span className="muted">
+            to open it in its own window, use it with no internet, and open <code>.flowbook</code>{' '}
+            files by double-clicking them.
+          </span>
+        </p>
+      )}
 
       {drafts.length > 0 && (
         <>

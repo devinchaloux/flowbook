@@ -1,0 +1,116 @@
+import AxeBuilder from '@axe-core/playwright';
+import type { Page } from '@playwright/test';
+import { expect, node, nodes, openSample, routingWorkbook, shareLink, test } from './fixtures';
+
+/** Every rule axe checks (WCAG 2.2 A and AA, plus best practices), with no violations. */
+async function expectAccessible(page: Page, where: string) {
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  const found = violations.map(
+    (v) => `${where}: ${v.id} on ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`,
+  );
+  expect(found).toEqual([]);
+}
+
+const focused = (page: Page) => page.locator(':focus');
+
+test.describe('Accessibility', () => {
+  test('the editor, its dialogs and the viewer pass an automated check', async ({
+    page,
+    files,
+    browser,
+  }) => {
+    await page.goto('./');
+    await expectAccessible(page, 'start screen');
+
+    await openSample(page, files, 'Routing.flowbook', routingWorkbook(), 'Lead routing');
+    await expectAccessible(page, 'editor');
+    await node(page, 'Which region?').click();
+    await expectAccessible(page, 'details panel');
+
+    await page.getByTitle('Workbook settings').click();
+    await expectAccessible(page, 'workbook settings');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Keyboard shortcuts' }).click();
+    await expectAccessible(page, 'keyboard shortcuts');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Share…' }).click();
+    await expectAccessible(page, 'share dialog');
+    await page.keyboard.press('Escape');
+
+    // The viewer, with a brand-colored header and a route highlighted.
+    const link = await shareLink(page);
+    const client = await (await browser.newContext()).newPage();
+    await client.goto(link);
+    await expect(nodes(client)).toHaveCount(5);
+    await expectAccessible(client, 'viewer');
+    await node(client, 'EMEA queue').click();
+    await expect(node(client, 'APAC queue')).toHaveClass(/dim/);
+    await expectAccessible(client, 'viewer with details and a route');
+    await client.context().close();
+  });
+
+  test('clients can read and open a flow with the keyboard alone', async ({
+    page,
+    files,
+    browser,
+  }) => {
+    await openSample(page, files, 'Routing.flowbook', routingWorkbook(), 'Lead routing');
+    const client = await (await browser.newContext()).newPage();
+    await client.goto(await shareLink(page));
+    await expect(nodes(client)).toHaveCount(5);
+
+    // Tab reaches the first step, which says what it is.
+    await client.getByRole('searchbox', { name: 'Search this sheet' }).focus();
+    for (let i = 0; i < 10; i++) {
+      await client.keyboard.press('Tab');
+      if (await focused(client).evaluate((el) => el.classList.contains('react-flow__node'))) break;
+    }
+    await expect(focused(client)).toHaveAttribute('aria-label', /^Start \/ end: Lead comes in/);
+
+    // Arrows follow the picture: down to the decision, then down and across to a region.
+    await client.keyboard.press('ArrowDown');
+    await expect(focused(client)).toHaveAttribute('aria-label', /^Decision: Which region\?/);
+    await client.keyboard.press('ArrowDown');
+    await expect(focused(client)).toHaveAttribute('aria-label', /queue, \d more steps? hidden/);
+    for (let i = 0; i < 3; i++) {
+      const label = await focused(client).getAttribute('aria-label');
+      if (label?.includes('North America')) break;
+      await client.keyboard.press('ArrowLeft');
+    }
+    await expect(focused(client)).toHaveAttribute(
+      'aria-label',
+      /North America queue, 4 more steps hidden/,
+    );
+
+    // Space opens what comes next; the step keeps focus and stops saying steps are hidden.
+    await client.keyboard.press(' ');
+    await expect(nodes(client)).toHaveCount(9);
+    await expect(focused(client)).toHaveAttribute('aria-label', /North America queue$/);
+    // Enter shows the details; Escape closes them.
+    await client.keyboard.press('Enter');
+    const details = client.getByRole('complementary', { name: 'Step details' });
+    await expect(details.getByRole('heading', { name: 'North America queue' })).toBeVisible();
+    await client.keyboard.press('Escape');
+    await expect(details).toBeHidden();
+    await client.keyboard.press('ArrowUp');
+    await expect(focused(client)).toHaveAttribute('aria-label', /^Decision: Which region\?/);
+    await client.context().close();
+  });
+
+  test('viewer sheet tabs move with the arrow keys', async ({ page, files, browser }) => {
+    await openSample(page, files);
+    const client = await (await browser.newContext()).newPage();
+    await client.goto(await shareLink(page));
+    const first = client.getByRole('tab', { name: 'Inbound lead routing' });
+    await first.focus();
+    await client.keyboard.press('ArrowRight');
+    const second = client.getByRole('tab', { name: 'SMB nurture' });
+    await expect(second).toBeFocused();
+    await expect(second).toHaveAttribute('aria-selected', 'true');
+    await expect(client.getByRole('tabpanel', { name: 'SMB nurture' })).toBeVisible();
+    await client.keyboard.press('End');
+    await client.keyboard.press('Home');
+    await expect(first).toHaveAttribute('aria-selected', 'true');
+    await client.context().close();
+  });
+});

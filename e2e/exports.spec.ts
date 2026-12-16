@@ -2,7 +2,16 @@ import type { Page } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { expect, nodes, openSample, routingWorkbook, test, type Files } from './fixtures';
+import {
+  expect,
+  nodes,
+  openSample,
+  routingWorkbook,
+  sheetTab,
+  sheetTabs,
+  test,
+  type Files,
+} from './fixtures';
 
 const share = (page: Page) => page.getByRole('dialog', { name: 'Share with a client' });
 
@@ -36,7 +45,7 @@ async function fiveSheets(page: Page) {
     await page.getByRole('button', { name: 'From template…' }).click();
     await page.getByRole('button', { name }).click();
   }
-  await expect(page.getByRole('tab')).toHaveCount(5);
+  await expect(sheetTabs(page)).toHaveCount(5);
 }
 
 async function savePdf(page: Page, files: Files) {
@@ -52,7 +61,7 @@ test.describe('PDF and pictures', () => {
   }) => {
     await fiveSheets(page);
     // A note to find in the appendix.
-    await page.getByRole('tab', { name: 'Decision tree' }).click();
+    await sheetTab(page, 'Decision tree').click();
     await page.getByTestId('node').filter({ hasText: 'Outcome A' }).click();
     await page
       .getByRole('complementary', { name: 'Details' })

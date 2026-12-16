@@ -3,18 +3,14 @@ import { isContainer } from '../model/containers';
 import { childrenOf } from '../model/graph';
 import { startsOf } from '../model/visibility';
 import { hubspotEntries, hubspotFieldLabels } from '../shared/hubspot';
-import { nodeTypeInfo } from '../shared/theme';
+import { stepTypeName } from '../shared/stepLabel';
 
 /** The PDF's "Step details" appendix: what each step says beyond its label. */
 
 /** A step's type and settings, leaving out what its label already says. */
 export function describeStep(node: FlowNodeData, titles: ReadonlyMap<string, string>): string[] {
   const label = node.label.toLowerCase();
-  const type = isContainer(node)
-    ? node.containerStyle === 'lane'
-      ? 'Swimlane'
-      : 'Group'
-    : nodeTypeInfo[node.type].label;
+  const type = stepTypeName(node);
   const fields = hubspotEntries(node)
     .filter(([, value]) => !label.includes(value.toLowerCase()))
     .map(([key, value]) => `${hubspotFieldLabels[key]}: ${value}`);

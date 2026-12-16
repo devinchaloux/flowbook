@@ -259,10 +259,10 @@ Size estimates assume one developer. **S** is about 1 to 2 days, **M** is about 
 
 ### Phase 5: Hardening
 
-- [ ] Accessibility pass (keyboard use in the viewer, contrast, screen-reader labels on nodes).
-- [ ] Performance check with sheets of 300 or more nodes.
-- [ ] Make the app installable (PWA) so it opens in its own window and works offline.
-- [ ] Write a short team guide: Box folder setup, working files vs. deliverables, what to send clients.
+- [x] Accessibility pass (keyboard use in the viewer, contrast, screen-reader labels on nodes). In the viewer, arrow keys move between steps by what is on screen, Enter shows details, Space opens or closes a branch or group, and the sheet tabs work with the arrow keys. Every step is announced with its type, label, hidden steps, notes and links. Contrast fixes: a darker gray for secondary text, brand colors darkened when used for text, readable text on brand-colored headers, and steps off a highlighted route fade to gray without losing readable text. An automated check (axe, WCAG 2.2 AA) covers every screen in the end-to-end tests.
+- [x] Performance check with sheets of 300 or more nodes. Checked with made-up 400- and 800-step sheets. Typing on a 400-step sheet took half a second per key because layout ran on every keystroke and froze the page. Layout now runs in a background worker, waits for a pause in typing on sheets of 150 or more steps, and unchanged steps aren't redrawn. Typing is now instant, adding a step takes under 0.2 seconds, and the viewer opens a 400-step sheet in under a second. A test keeps a 400-step sheet within limits.
+- [x] Make the app installable (PWA) so it opens in its own window and works offline. Install from the start screen or the address bar. A service worker keeps the whole app, including layout and PDF export, for use with no internet. An update notice appears when a new version is out, and only changed files download. Once installed, double-clicking a `.flowbook` file opens it in Flowbook, ready to save in place.
+- [x] Write a short team guide: Box folder setup, working files vs. deliverables, what to send clients. See `docs/TEAM_GUIDE.md`.
 
 ### Backlog
 
@@ -293,6 +293,9 @@ Size estimates assume one developer. **S** is about 1 to 2 days, **M** is about 
 | 2026-12-16 | **Exports share one drawing path:** PDF, PNG and SVG draw steps with the same components and styles as the editor, so they look the same everywhere.                                                                                            |
 | 2026-12-16 | **PDFs embed the Inter font** (SIL Open Font License), so text looks the same on every machine and stays selectable. PNG and SVG use the brand fonts.                                                                                           |
 | 2026-12-16 | **PDF library: jsPDF with svg2pdf.js** (both MIT). It loads only when a PDF is saved. No format changes in Phase 4.                                                                                                                             |
+| 2026-12-16 | **Layout runs in a background worker.** Where a worker can't start (the offline HTML export allows no extra files), it runs on the page as before.                                                                                              |
+| 2026-12-16 | **Installable app with a hand-written service worker**, generated at build time from the built files. No new dependency. Updates wait for the person to reload.                                                                                 |
+| 2026-12-16 | **Editor sheet tabs are navigation buttons**, not ARIA tabs, because each tab carries its own actions menu. The viewer's sheet tabs are ARIA tabs.                                                                                              |
 
 ## 8. Open questions (none block Phase 0)
 

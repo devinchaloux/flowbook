@@ -33,6 +33,8 @@ import { ContainerView } from '../shared/ContainerView';
 import { dashFor, edgeGeometry } from '../shared/edgeGeometry';
 import { Legend } from '../shared/Legend';
 import { ShapeView } from '../shared/ShapeView';
+import { stepAriaLabel } from '../shared/stepLabel';
+import { nearestInDirection, type Direction } from './keyboardNav';
 import { useCollapsed, useViewer } from './viewerStore';
 
 type ViewNodeData = {
@@ -172,6 +174,24 @@ const ViewContainer = memo(function ViewContainer({
 });
 
 const nodeTypes = { view: ViewNode, container: ViewContainer };
+
+const arrows: Record<string, Direction | undefined> = {
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+};
+
+const ariaLabels = {
+  'node.a11yDescription.default':
+    'Arrow keys move to the next step in that direction. Enter shows the step’s details. ' +
+    'Space opens or closes what comes after it.',
+};
+
+function focusStep(from: HTMLElement, id: string) {
+  const pane = from.closest('.react-flow');
+  pane?.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"]`)?.focus();
+}
 const edgeTypes = { view: ViewEdge };
 
 export function ViewerCanvas({
@@ -201,10 +221,11 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
   const { visible, hiddenBy, closed } = view;
   const openContainer = (id: string) =>
     !closed.has(id) && isContainer(view.sheet.nodes.find((n) => n.id === id));
-  const positions = useLayoutPositions(view, sizes, visible.size === sheet.nodes.length);
+  const [positions, settled] = useLayoutPositions(view, sizes, visible.size === sheet.nodes.length);
   // Fit once real sizes are known; before that, steps have a placeholder size.
   const ready = positions !== null && [...visible].every((id) => sizes[id] || openContainer(id));
   useFitOnOpen(ready);
+  useFitWhenAsked(ready && settled);
   useFocusSelected(ready);
 
   const route = useMemo(
@@ -245,6 +266,7 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
                 initialWidth: DEFAULT_SIZE.width,
                 initialHeight: DEFAULT_SIZE.height,
               }),
+          ariaLabel: stepAriaLabel(node, { inside: count }),
           data: {
             node,
             direction: sheet.layoutDirection,
@@ -255,15 +277,22 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
           selected: node.id === selected,
         };
       }
+      const linkTitle = node.linkToSheetId ? sheetTitles.get(node.linkToSheetId) : undefined;
+      const hidden = hasChildren(view.sheet, node.id) ? (hiddenBy.get(node.id) ?? 0) : null;
+      const isCollapsed = collapsed.has(node.id);
       return {
         id: node.id,
         type: 'view',
         position: node.position,
+        ariaLabel: stepAriaLabel(node, {
+          linkTitle,
+          hidden: isCollapsed ? (hidden ?? 0) : 0,
+        }),
         data: {
           node,
-          linkTitle: node.linkToSheetId ? sheetTitles.get(node.linkToSheetId) : undefined,
-          hidden: hasChildren(view.sheet, node.id) ? (hiddenBy.get(node.id) ?? 0) : null,
-          collapsed: collapsed.has(node.id),
+          linkTitle,
+          hidden,
+          collapsed: isCollapsed,
           dim,
           match: matches.has(node.id),
         },
@@ -324,8 +353,46 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
     if (Object.keys(next).length) setSizes((s) => ({ ...s, ...next }));
   }
 
+  const flow = useReactFlow<ViewFlowNode | ViewContainerNode>();
+  /** Keys on a focused step: arrows move between steps, Enter shows details, Space opens. */
+  function onKeyDown(e: React.KeyboardEvent) {
+    const target = e.target as HTMLElement;
+    // Only the step itself: its buttons keep their own keys.
+    if (!target.classList.contains('react-flow__node') || e.altKey || e.ctrlKey || e.metaKey)
+      return;
+    const id = target.dataset.id;
+    const node = nodes.find((n) => n.id === id);
+    if (!id || !node) return;
+    const direction = arrows[e.key];
+    if (direction) {
+      e.preventDefault();
+      const rects = flow
+        .getNodes()
+        // An open group surrounds its steps; arrows move between steps.
+        .filter((n) => n.type === 'view' || n.data.closed !== null)
+        .map((n) => ({
+          id: n.id,
+          x: n.position.x,
+          y: n.position.y,
+          width: n.measured?.width ?? 0,
+          height: n.measured?.height ?? 0,
+        }));
+      const next = nearestInDirection(rects, id, direction);
+      if (next) focusStep(target, next);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      select(id === selected ? null : id);
+    } else if (e.key === ' ') {
+      e.preventDefault();
+      // Groups always open or close; a step only when something comes after it.
+      const toggles = node.type === 'container' || node.data.hidden !== null;
+      if (toggles) useViewer.getState().toggle(id);
+      else select(id);
+    }
+  }
+
   return (
-    <div className={`viewer-canvas${positions ? '' : ' laying-out'}`}>
+    <div className={`viewer-canvas${positions ? '' : ' laying-out'}`} onKeyDown={onKeyDown}>
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -345,9 +412,9 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
         zoomOnDoubleClick={false}
         minZoom={0.1}
         maxZoom={2}
-        onlyRenderVisibleElements={sheet.nodes.length > 300}
         proOptions={{ hideAttribution: true }}
         aria-label={`Diagram: ${sheet.title}`}
+        ariaLabelConfig={ariaLabels}
       >
         <MiniMap pannable zoomable ariaLabel="Overview" />
         <Controls showInteractive={false} />
@@ -366,7 +433,11 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
  * gaps, keeping the step that was just opened or closed in place. Null while the first layout
  * runs.
  */
-function useLayoutPositions(view: ReaderView, sizes: Sizes, everything: boolean): Positions | null {
+function useLayoutPositions(
+  view: ReaderView,
+  sizes: Sizes,
+  everything: boolean,
+): [positions: Positions | null, settled: boolean] {
   const { sheet, visible, closed } = view;
   const toggled = useViewer((s) => s.toggled);
   const [laidOut, setLaidOut] = useState<{ key: string; positions: Positions } | null>(null);
@@ -402,22 +473,24 @@ function useLayoutPositions(view: ReaderView, sizes: Sizes, everything: boolean)
   }, [useSaved, measured, key, laidOut, sheet, visible, closed, sizes, toggled]);
 
   if (useSaved) {
-    return Object.fromEntries(
+    const saved = Object.fromEntries(
       sheet.nodes.map((n) => [
         n.id,
         { x: n.position.x, y: n.position.y, ...(n.size && !closed.has(n.id) ? n.size : {}) },
       ]),
     );
+    return [saved, true];
   }
-  if (laidOut?.key === key) return laidOut.positions;
+  if (laidOut?.key === key) return [laidOut.positions, true];
   if (laidOut) {
     // Newly shown steps appear next to the step that revealed them until the layout lands.
     const at = (toggled && laidOut.positions[toggled]) || undefined;
-    return Object.fromEntries(
+    const interim = Object.fromEntries(
       sheet.nodes.map((n) => [n.id, laidOut.positions[n.id] ?? at ?? n.position]),
     );
+    return [interim, false];
   }
-  return null;
+  return [null, false];
 }
 
 function useFitOnOpen(ready: boolean) {
@@ -428,6 +501,19 @@ function useFitOnOpen(ready: boolean) {
     done.current = true;
     requestAnimationFrame(() => void flow.fitView({ padding: 0.15, maxZoom: 1 }));
   }, [ready, flow]);
+}
+
+/** Fit the sheet in view after Expand all or Collapse all, once the new layout has landed. */
+function useFitWhenAsked(settled: boolean) {
+  const flow = useReactFlow();
+  const tick = useViewer((s) => s.fitTick);
+  const last = useRef(tick);
+  useEffect(() => {
+    if (!settled || tick === last.current) return;
+    last.current = tick;
+    // A frame later, so React Flow has the new positions and sizes.
+    requestAnimationFrame(() => void flow.fitView({ padding: 0.15, maxZoom: 1, duration: 250 }));
+  }, [settled, tick, flow]);
 }
 
 /** Center on the selected step when search or a link asks for it. */

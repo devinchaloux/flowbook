@@ -1,4 +1,14 @@
-import { expect, newWorkbook, node, nodeLabels, nodes, test, typeLabel } from './fixtures';
+import {
+  expect,
+  newWorkbook,
+  node,
+  nodeLabels,
+  nodes,
+  sheetTab,
+  sheetTabs,
+  test,
+  typeLabel,
+} from './fixtures';
 
 test.describe('building with the keyboard', () => {
   test('Enter, Tab, typing and arrows build a decision tree', async ({ page }) => {
@@ -157,25 +167,19 @@ test.describe('sheets and details', () => {
     await page.getByRole('button', { name: 'Add sheet' }).click();
     await page.getByRole('textbox', { name: 'Sheet name' }).fill('Lead routing');
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('tab', { name: 'Lead routing' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    await expect(sheetTab(page, 'Lead routing')).toHaveAttribute('aria-current', 'page');
 
     await page.keyboard.press('Enter');
     await typeLabel(page, 'Router step');
     await page.getByRole('button', { name: 'More actions for Lead routing' }).click();
     await page.getByRole('menuitem', { name: 'Duplicate' }).click();
-    await expect(page.getByRole('tab', { name: 'Lead routing (copy)' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    await expect(sheetTab(page, 'Lead routing (copy)')).toHaveAttribute('aria-current', 'page');
     expect(await nodeLabels(page)).toEqual(['Router step']);
 
     page.once('dialog', (d) => d.accept());
     await page.getByRole('button', { name: 'More actions for Lead routing (copy)' }).click();
     await page.getByRole('menuitem', { name: 'Delete' }).click();
-    await expect(page.getByRole('tab')).toHaveText(['Sheet 1', 'Lead routing']);
+    await expect(sheetTabs(page)).toHaveText(['Sheet 1', 'Lead routing']);
   });
 
   test('the details panel edits steps and the sheet header', async ({ page }) => {

@@ -47,13 +47,32 @@ function SheetTabs() {
   const current = useViewer((s) => activeSheet(s)?.id);
   const showSheet = useViewer((s) => s.showSheet);
   if (file.sheets.length < 2) return null;
+  const onKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    const at = file.sheets.findIndex((s) => s.id === current);
+    const last = file.sheets.length - 1;
+    const to = {
+      ArrowRight: at === last ? 0 : at + 1,
+      ArrowLeft: at === 0 ? last : at - 1,
+      Home: 0,
+      End: last,
+    }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    const id = file.sheets[to]!.id;
+    showSheet(id);
+    e.currentTarget.querySelector<HTMLElement>(`#${CSS.escape(`tab-${id}`)}`)?.focus();
+  };
   return (
-    <nav className="viewer-tabs" role="tablist" aria-label="Sheets">
+    <nav className="viewer-tabs" role="tablist" aria-label="Sheets" onKeyDown={onKeyDown}>
       {file.sheets.map((sheet) => (
         <button
           key={sheet.id}
+          id={`tab-${sheet.id}`}
           role="tab"
           aria-selected={sheet.id === current}
+          aria-controls="sheet-panel"
+          // One tab stop for the row; arrow keys move between sheets.
+          tabIndex={sheet.id === current ? 0 : -1}
           className={sheet.id === current ? 'active' : ''}
           onClick={() => showSheet(sheet.id)}
         >
@@ -73,7 +92,11 @@ function Workspace() {
   const backTitle = back ? titles.get(back.sheetId) : undefined;
   return (
     <main className={`viewer-main${selected ? ' with-details' : ''}`}>
-      <div className="viewer-column">
+      <div
+        className="viewer-column"
+        id="sheet-panel"
+        {...(file.sheets.length > 1 && { role: 'tabpanel', 'aria-labelledby': `tab-${sheet.id}` })}
+      >
         <SheetMeta
           sheet={sheet}
           back={
