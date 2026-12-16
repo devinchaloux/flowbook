@@ -166,12 +166,12 @@ export async function saveAs(text: string, suggestedName: string): Promise<Saved
  * it doesn't become the open file or a recent file. Browsers without the picker download it.
  */
 export async function saveExport(
-  text: string,
+  data: string | Blob,
   suggestedName: string,
   type: { description: string; mime: `${string}/${string}`; extension: `.${string}` },
 ): Promise<{ name: string; downloaded: boolean } | null> {
   if (!supportsSaveInPlace) {
-    downloadText(text, suggestedName, type.mime);
+    downloadText(data, suggestedName, type.mime);
     return { name: suggestedName, downloaded: true };
   }
   try {
@@ -180,7 +180,7 @@ export async function saveExport(
       types: [{ description: type.description, accept: { [type.mime]: [type.extension] } }],
     });
     const writable = await handle.createWritable();
-    await writable.write(text);
+    await writable.write(data);
     await writable.close();
     return { name: handle.name, downloaded: false };
   } catch (error) {
@@ -189,8 +189,12 @@ export async function saveExport(
   }
 }
 
-export function downloadText(text: string, fileName: string, mime = 'application/json'): void {
-  const url = URL.createObjectURL(new Blob([text], { type: mime }));
+export function downloadText(
+  data: string | Blob,
+  fileName: string,
+  mime = 'application/json',
+): void {
+  const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type: mime }));
   const link = document.createElement('a');
   link.href = url;
   link.download = fileName;

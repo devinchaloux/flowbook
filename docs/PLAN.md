@@ -252,9 +252,9 @@ Size estimates assume one developer. **S** is about 1 to 2 days, **M** is about 
 
 ### Phase 4: PDF and images (M)
 
-- [ ] Add the vector PDF: fit to one page or split across pages, branded cover page with the client logo, contents page, legend, and node-details appendix.
-- [ ] Add PNG and SVG export.
-- **Done when:** a 5-sheet workbook exports to a clean, readable PDF that previews correctly in Box.
+- [x] Add the vector PDF: fit to one page or split across pages, branded cover page with the client logo, contents page, legend, and node-details appendix. Share → PDF has the options: large sheets fit on one page or split across pages (a sheet is split only when fitting would make its text too small, and steps are never cut in half), Letter or A4, everything open or as clients first see it, cover page, contents, step details at the end, and an optional version label. Each sheet page has its title, status, owner, summary and legend. Text is real, selectable text in an embedded font, and the PDF has bookmarks and links from the contents page.
+- [x] Add PNG and SVG export. Share → "Picture of this sheet" saves the current sheet with everything open or as clients first see it (closed groups and "+N more" badges). The viewer has a "Save picture" button that saves what the client is looking at.
+- **Done when:** a 5-sheet workbook exports to a clean, readable PDF that previews correctly in Box. _(An end-to-end test exports the five built-in templates as one workbook and checks the cover, contents, bookmarks, every sheet's text, the step details, the embedded font and the size, which is under 1 MB. Previewing it in Box is a check for the team.)_
 - **Ready for clients:** client deliverables can be sent at this point.
 
 ### Phase 5: Hardening
@@ -290,6 +290,9 @@ Size estimates assume one developer. **S** is about 1 to 2 days, **M** is about 
 | 2026-12-15 | **Format additions for the RevOps kit:** steps gain an optional `containerStyle` (group or lane) and text size; HubSpot fields gain branch type, wait type and wait length; sheets gain an optional `legend`. All optional, so no version bump. |
 | 2026-12-15 | **Containers don't nest**, and step positions stay absolute in the file. One level of grouping keeps diagrams readable and files simple.                                                                                                        |
 | 2026-12-15 | **Format additions for sharing:** workbooks gain an optional `theme` (brand), sheets an optional `collapseBelowLevel`, and deliverables an `exportedAt` time. All optional, so no version bump.                                                 |
+| 2026-12-16 | **Exports share one drawing path:** PDF, PNG and SVG draw steps with the same components and styles as the editor, so they look the same everywhere.                                                                                            |
+| 2026-12-16 | **PDFs embed the Inter font** (SIL Open Font License), so text looks the same on every machine and stays selectable. PNG and SVG use the brand fonts.                                                                                           |
+| 2026-12-16 | **PDF library: jsPDF with svg2pdf.js** (both MIT). It loads only when a PDF is saved. No format changes in Phase 4.                                                                                                                             |
 
 ## 8. Open questions (none block Phase 0)
 

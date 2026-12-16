@@ -517,6 +517,30 @@ dialog h2 {
   font-size: 12px;
   color: var(--muted);
 }
+.share .pdf-options {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.share .pdf-options label,
+.share .version-label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.share .pdf-options select {
+  width: auto;
+}
+.share .version-label {
+  width: min(320px, 100%);
+}
+.share .choice-row {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
 .share-status {
   background: var(--accent-soft);
   border-radius: 6px;

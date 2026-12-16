@@ -12,14 +12,15 @@ const sections = Object.entries(lock.packages)
   .map(([path, pkg]) => {
     const name = path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length);
     const meta = JSON.parse(readFileSync(join(path, 'package.json'), 'utf8'));
-    const file = existsSync(path)
-      ? readdirSync(path).find((n) => /^(licen[cs]e|copying)/i.test(n))
-      : undefined;
+    // Every license file: a font package ships the code license and the font license (OFL) apart.
+    const files = existsSync(path)
+      ? readdirSync(path).filter((n) => /^(licen[cs]e|copying)/i.test(n))
+      : [];
     const repo = typeof meta.repository === 'string' ? meta.repository : meta.repository?.url;
     const head = [`${name} ${pkg.version}`, `License: ${pkg.license ?? meta.license}`];
     if (repo) head.push(`Source: ${repo.replace(/^git\+/, '')}`);
-    const body = file
-      ? readFileSync(join(path, file), 'utf8').trim()
+    const body = files.length
+      ? files.map((f) => readFileSync(join(path, f), 'utf8').trim()).join('\n\n---\n\n')
       : `(No license file is shipped with this package. See its source for the full text.)`;
     return `${head.join('\n')}\n\n${body}`;
   })

@@ -4,7 +4,7 @@ A lightweight tool for building **decision trees, flowcharts and workflow docume
 
 Flowbook works like a spreadsheet workbook. A **workbook** holds many **sheets**, and each sheet is one diagram, such as a single HubSpot workflow, a lead-routing decision tree or a lifecycle-stage flow.
 
-> **Status:** Phase 3. The editor, the client viewer with its HTML and link exports, and the RevOps kit (HubSpot steps, templates, groups and swimlanes, outlines, links between sheets, legend) are built. PDF, PNG and SVG come in Phase 4. See [`docs/PLAN.md`](docs/PLAN.md) for the feature list, what was cut, and the build plan, [`docs/TEMPLATES.md`](docs/TEMPLATES.md) for the team templates folder, and [`docs/BOX_DRIVE_TEST.md`](docs/BOX_DRIVE_TEST.md) for the manual Box test.
+> **Status:** Phase 4. The editor, the client viewer, the RevOps kit (HubSpot steps, templates, groups and swimlanes, outlines, links between sheets, legend) and every export (HTML, view-only links, PDF, PNG and SVG) are built. Phase 5 is hardening. See [`docs/PLAN.md`](docs/PLAN.md) for the feature list, what was cut, and the build plan, [`docs/TEMPLATES.md`](docs/TEMPLATES.md) for the team templates folder, and [`docs/BOX_DRIVE_TEST.md`](docs/BOX_DRIVE_TEST.md) for the manual Box test.
 
 ## How it works
 
@@ -46,6 +46,7 @@ Every pull request runs these checks. Each push to `main` deploys to GitHub Page
 | `src/viewer/`    | The read-only client viewer, built on its own into one file                |
 | `src/share/`     | Client deliverables: choosing sheets, view-only links, the HTML export     |
 | `src/shared/`    | Shapes, connectors and styles used by both the editor and the viewer       |
+| `src/export/`    | PDF, PNG and SVG: drawing sheets offscreen and writing them out            |
 | `src/templates/` | Built-in templates and starting from a team template                       |
 | `e2e/`           | Playwright browser tests                                                   |
 | `samples/`       | Made-up example workbooks (the only `.flowbook` files allowed in the repo) |
