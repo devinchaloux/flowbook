@@ -14,7 +14,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FlowNodeData, SheetData } from '../format';
-import { applyPositions, computeLayout } from '../layout/elkLayout';
+import { applyPositions, computeLayout, preloadLayout } from '../layout/elkLayout';
 import { containerRects, isContainer, updateMembership } from '../model/containers';
 import { DEFAULT_SIZE, findNode } from '../model/graph';
 import { getActiveSheet, useActiveSheet, useEditor } from '../store/editorStore';
@@ -81,6 +81,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
     });
     return { x: p.x - NEW_NODE_OFFSET.x, y: p.y - NEW_NODE_OFFSET.y };
   });
+  useEffect(preloadLayout, []);
   useAutoLayout(sheet);
   useFitWhenAsked();
   useKeepSelectionVisible(wrapper);
@@ -223,11 +224,14 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
   }
 
   const multi = selection.nodes.length >= 2;
+  // Marked while a layout is waiting or running, so tests can wait for steps to settle.
+  const laying = useEditor((s) => s.layoutPending || s.layoutRunning);
 
   return (
     <div
       className="canvas"
       ref={wrapper}
+      data-layout={laying ? 'busy' : 'idle'}
       onDoubleClick={(e) => {
         if (!(e.target as HTMLElement).classList.contains('react-flow__pane')) return;
         const p = flow.screenToFlowPosition({ x: e.clientX, y: e.clientY });

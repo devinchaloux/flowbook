@@ -1,0 +1,30 @@
+{
+  "name": "Flowbook",
+  "short_name": "Flowbook",
+  "description": "Decision trees, flowcharts and HubSpot workflow docs, saved as files.",
+  "id": "/flowbook/",
+  "start_url": "/flowbook/",
+  "scope": "/flowbook/",
+  "display": "standalone",
+  "background_color": "#f6f7f9",
+  "theme_color": "#2f5bd3",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    {
+      "src": "icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "file_handlers": [
+    {
+      "action": "/flowbook/",
+      "accept": { "application/x-flowbook+json": [".flowbook"] },
+      "icons": [{ "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" }],
+      "launch_type": "multiple-clients"
+    }
+  ]
+}

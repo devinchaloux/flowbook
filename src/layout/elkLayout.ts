@@ -28,6 +28,11 @@ function getElk(): Promise<ElkInstance> {
   return elk;
 }
 
+/** Start the layout engine early (when a workbook opens), so the first layout is quick. */
+export function preloadLayout(): void {
+  void getElk().catch(() => undefined);
+}
+
 const WORKER_START_TIMEOUT = 5000;
 
 async function inWorker(): Promise<ElkInstance> {

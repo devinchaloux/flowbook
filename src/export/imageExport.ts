@@ -100,7 +100,9 @@ export function downloadBlob(blob: Blob, fileName: string): void {
 /** A file name such as "Example Co. workflows - Lead routing.png". */
 export function exportFileName(parts: string[], extension: string): string {
   const name = parts
-    .filter(Boolean)
+    .map((p) => p.trim())
+    // "Lead routing - Lead routing" when the sheet is named like the workbook.
+    .filter((p, i, all) => p && all.findIndex((q) => q.toLowerCase() === p.toLowerCase()) === i)
     .join(' - ')
     .replace(/[\\/:*?"<>|]+/g, ' ')
     .replace(/\s+/g, ' ')

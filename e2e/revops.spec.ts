@@ -229,6 +229,7 @@ test.describe('RevOps kit and faster building', () => {
       await page.mouse.move(to.x, to.y, { steps: 8 });
       await page.mouse.up();
     };
+    await expect(page.locator('.canvas')).toHaveAttribute('data-layout', 'idle');
     const box = (await group.boundingBox())!;
     await drag('Outside', { x: box.x + box.width - 30, y: box.y + box.height - 20 });
     await node(page, 'Outside').click();

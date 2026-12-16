@@ -21,13 +21,15 @@ import {
 import { isDirty, useEditor } from './store/editorStore';
 import { useUi } from './store/uiStore';
 import { TemplatesDialog } from './templates/TemplatesDialog';
+import { loadUpdate } from './app/installedApp';
 
 const AUTOSAVE_DELAY = 1500;
 const DRAFT_DELAY = 800;
 
 export function App() {
   const doc = useEditor((s) => s.doc);
-  const { error, conflict, settingsOpen, shortcutsOpen, shareOpen, templatesOpen } = useUi();
+  const { error, conflict, settingsOpen, shortcutsOpen, shareOpen, templatesOpen, updateReady } =
+    useUi();
   const fileInput = useRef<HTMLInputElement>(null);
 
   useFileShortcuts(() => fileInput.current?.click());
@@ -49,6 +51,15 @@ export function App() {
         <div className="banner warn">
           This browser can’t save back to the same file, so Save downloads a copy instead. Use
           Chrome or Edge to save directly into your Box folder.
+        </div>
+      )}
+      {updateReady && (
+        <div className="banner info" role="status">
+          <p>A new version of Flowbook is ready.</p>
+          <button onClick={() => void loadUpdate()}>Reload to update</button>
+          <button className="link" onClick={() => useUi.getState().set({ updateReady: false })}>
+            Later
+          </button>
         </div>
       )}
       {error && (

@@ -11,6 +11,8 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${port}/flowbook/`,
     trace: 'off',
+    // Tests start from the network, not a cached copy; the installed-app test allows it.
+    serviceWorkers: 'block',
     viewport: { width: 1400, height: 900 },
     launchOptions: process.env.PW_CHROMIUM_PATH
       ? { executablePath: process.env.PW_CHROMIUM_PATH }

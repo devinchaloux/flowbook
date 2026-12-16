@@ -83,6 +83,17 @@ label.check {
   gap: 12px;
   align-items: flex-start;
 }
+.banner.info {
+  border-color: var(--line);
+  background: var(--accent-soft);
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.banner.info p {
+  margin: 0;
+  flex: 1;
+}
 .banner pre {
   margin: 0;
   flex: 1;

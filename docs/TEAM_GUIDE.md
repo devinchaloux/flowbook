@@ -1,0 +1,77 @@
+# Flowbook team guide
+
+How the team keeps workbooks in Box, and what to send clients. It takes about five minutes to read.
+
+## Get set up
+
+1. Install **Box Drive** and sign in, so Box folders show up in Finder or File Explorer.
+2. Open **https://devinchaloux.github.io/flowbook/** in **Chrome or Edge**. Other browsers can only download copies instead of saving back to the file.
+3. **Install it.** Click **Install Flowbook** on the start screen, or the install icon at the right end of the address bar. Once installed, Flowbook:
+   - opens in its own window, from the Dock, Start menu or Launchpad;
+   - works with no internet;
+   - opens a `.flowbook` file when you double-click it in Box Drive. The first time, the computer or Chrome may ask which app to use: choose Flowbook.
+
+When a new version comes out, Flowbook says so at the top of the window. Click **Reload to update** when it suits you.
+
+## Box folders (set up once per team)
+
+```text
+Flowbook/
+  Templates/                  team templates (see TEMPLATES.md)
+  Clients/
+    Client name/
+      Working files/          .flowbook workbooks: the team edits these
+      Deliverables/           PDFs, HTML files and pictures for the client
+```
+
+- The team gets **Editor** access to `Flowbook/`. The team templates guide explains who can change `Templates/`.
+- **Clients never get access to `Working files/`.** If a client has a shared Box folder, put only deliverables there.
+- Box keeps **version history** for every file. To undo a bad save, restore an earlier version in Box on the web.
+
+## Working files and deliverables
+
+|                | Working file (`.flowbook`)                                       | Deliverable (PDF, HTML, link, picture)                    |
+| -------------- | ---------------------------------------------------------------- | --------------------------------------------------------- |
+| Who it's for   | The team                                                         | The client                                                |
+| Can be edited  | Yes, in Flowbook                                                 | No. It's a read-only snapshot                             |
+| What's in it   | Every sheet: drafts, internal notes, everything                  | Only the sheets you choose when you share                 |
+| When it's made | You save it (autosave saves a moment after each change, when on) | **Share…** in the top bar, each time you want to send one |
+
+A deliverable doesn't change when the workbook does. After changes, make it again and send the new one. The **Version** box on the PDF cover helps clients tell versions apart.
+
+**Before you share, check what goes out.** A step's **notes** and **HubSpot fields** are part of what the client sees: in the viewer's step details and in the PDF's "Step details" pages. Keep internal comments out of notes on sheets you share, or leave those sheets out when you share. Also set each shared sheet's status (Draft, Proposed, Live), owner and last-reviewed date. They show at the top of the sheet.
+
+## What to send clients
+
+| The client needs…                       | Send                                | How                                                                                                                                                                                        |
+| --------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A document to read, print or sign off   | **PDF**                             | Share → **Save PDF…** into the client's Box folder. Box previews it without a download.                                                                                                    |
+| To explore: search, open/close branches | **HTML file**                       | Share → **Save HTML file…** into the client's Box folder. Box's preview doesn't run it, so the client downloads it and opens it in their browser. It works offline and contacts no server. |
+| A quick look, without a file            | **View-only link**                  | Share → copy the link. The diagram is inside the link itself, so **anyone with the link can open it, and it can't be taken back.** Use a PDF or HTML file in Box for anything sensitive.   |
+| A picture for a slide or a doc          | **PNG** (or SVG for crisp resizing) | Share → **Picture of this sheet**. The viewer's **Save picture** button does the same for what's on screen.                                                                                |
+
+Clients don't need an account, Box access to the working file, or Flowbook installed for any of these.
+
+## Day to day
+
+- **Saving.** With autosave on, Flowbook saves a moment after each change. **Ctrl+S** (Windows) or **Cmd+S** (Mac) saves now.
+- **Two people, one file.** Box doesn't merge changes. If someone saved after you opened the file, Flowbook says **"This file changed after you opened it"** and lets you choose: save yours as a copy, load theirs, or overwrite. Agree who edits which workbook.
+- **A closed tab or a crash.** Unsaved work comes back under **Unsaved work** on the start screen.
+- **Big flows.** Flowbook handles sheets of several hundred steps. Past about 150 steps, a flow is easier for clients to read as several sheets joined by link steps (a step's **Links to sheet** field).
+- **Keyboard.** Press **?** in the editor for the shortcuts.
+
+## For clients who use the keyboard or a screen reader
+
+In the viewer (HTML file or link):
+
+- **Tab** reaches the steps.
+- **Arrow keys** move to the next step in that direction.
+- **Enter** shows a step's details.
+- **Space** opens or closes what comes after a step.
+- **/** jumps to search.
+
+Screen readers read each step's type, label, and anything hidden under it.
+
+## Something's wrong
+
+Open **Diagnostics** at the bottom of the page, click **Copy diagnostics**, and paste the result into your message. It lists file names, times and errors, but no workbook content.

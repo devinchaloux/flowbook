@@ -43,8 +43,8 @@ test.describe('Large sheets', () => {
     expect(Date.now() - started).toBeLessThan(8_000);
     await page.keyboard.press('Enter');
     await expect(node(page, 'Send the welcome email')).toBeVisible();
-    // Give the layout time to make room for the longer label, without freezing the page.
-    await page.waitForTimeout(2_000);
+    // The layout makes room for the longer label, without freezing the page.
+    await expect(page.locator('.canvas')).toHaveAttribute('data-layout', 'idle');
     expect(await longestFreeze(page)).toBeLessThan(1_000);
 
     // Clients open it, close everything and still see where the flow starts.

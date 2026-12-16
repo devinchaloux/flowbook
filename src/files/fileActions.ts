@@ -13,6 +13,7 @@ import {
   FileChangedError,
   forgetRecent,
   openFromInput,
+  openLaunched,
   openRecent,
   openWithPicker,
   RecentFileUnavailableError,
@@ -128,6 +129,15 @@ export async function openInputFile(file: File) {
   await run(async () => {
     const startedAt = performance.now();
     load(await openFromInput(file), startedAt);
+  });
+}
+
+/** Open a .flowbook file double-clicked on the computer, when Flowbook is installed. */
+export async function openLaunchedFile(handle: FileSystemFileHandle) {
+  if (!confirmDiscard()) return;
+  await run(async () => {
+    const startedAt = performance.now();
+    load(await openLaunched(handle), startedAt);
   });
 }
 

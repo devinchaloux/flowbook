@@ -24,6 +24,10 @@ interface UiState {
   error: string | null;
   conflict: FileChangedError | null;
   autosave: boolean;
+  /** A new version of the app has downloaded and loads on reload. */
+  updateReady: boolean;
+  /** The browser offers to install Flowbook as an app. */
+  installable: boolean;
   set(patch: Partial<Omit<UiState, 'set' | 'setAutosave'>>): void;
   setAutosave(on: boolean): void;
 }
@@ -38,6 +42,8 @@ export const useUi = create<UiState>()((set) => ({
   busy: false,
   error: null,
   conflict: null,
+  updateReady: false,
+  installable: false,
   autosave: readAutosave(),
   set: (patch) => set(patch),
   setAutosave(on) {
