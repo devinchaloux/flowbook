@@ -9,6 +9,7 @@ import {
   routingWorkbook,
   sample,
   shareLink,
+  sheetTab,
   test,
   typeLabel,
 } from './fixtures';
@@ -35,7 +36,7 @@ test.describe('RevOps kit and faster building', () => {
     page,
   }) => {
     await fromTemplate(page, /Lead routing/);
-    await expect(page.getByRole('tab', { name: 'Lead routing' })).toBeVisible();
+    await expect(sheetTab(page, 'Lead routing')).toBeVisible();
     await expect(page.getByText('Not saved yet')).toBeVisible();
     const start = await nodes(page).count();
     expect(start).toBe(17);
@@ -116,7 +117,7 @@ test.describe('RevOps kit and faster building', () => {
     await details(page)
       .getByLabel('Links to sheet')
       .selectOption({ label: 'New sheet “Enterprise nurture”' });
-    await expect(page.getByRole('tab', { name: 'Enterprise nurture' })).toBeVisible();
+    await expect(sheetTab(page, 'Enterprise nurture')).toBeVisible();
 
     const chip = page.getByRole('button', { name: '→ Enterprise nurture' });
     await chip.click();
@@ -274,7 +275,7 @@ test.describe('RevOps kit and faster building', () => {
     await files.pick('Team template.flowbook');
     await page.getByRole('button', { name: 'New from a template…' }).click();
     await page.getByRole('button', { name: 'Open a team template…' }).click();
-    await expect(page.getByRole('tab', { name: 'Inbound lead routing' })).toBeVisible();
+    await expect(sheetTab(page, 'Inbound lead routing')).toBeVisible();
     await expect(page.getByText('Not saved yet')).toBeVisible();
 
     await node(page, 'Rotate to Enterprise team').click();
@@ -289,7 +290,7 @@ test.describe('RevOps kit and faster building', () => {
     // Built-in templates also add sheets to an open workbook.
     await page.getByRole('button', { name: 'From template…' }).click();
     await page.getByRole('button', { name: /Deal stage automation/ }).click();
-    await expect(page.getByRole('tab', { name: 'Deal stage automation' })).toBeVisible();
+    await expect(sheetTab(page, 'Deal stage automation')).toBeVisible();
     expect(await nodeLabels(page)).toContain('Deal stage changes');
   });
 });

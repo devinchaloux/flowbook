@@ -75,13 +75,13 @@ export function App() {
 
       {doc ? (
         <>
-          <div className="workspace">
+          <main className="workspace">
             <div className="canvas-column">
               <SheetHeader />
               <Canvas />
             </div>
             <DetailsPanel />
-          </div>
+          </main>
           <SheetTabs />
         </>
       ) : (

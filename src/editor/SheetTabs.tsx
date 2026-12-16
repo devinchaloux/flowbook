@@ -101,8 +101,7 @@ export function SheetTabs() {
             ) : (
               <button
                 className="tab-name"
-                role="tab"
-                aria-selected={active}
+                aria-current={active ? 'page' : undefined}
                 onClick={() => store().setActiveSheet(sheet.id)}
                 onDoubleClick={() => setRenaming(sheet.id)}
                 title="Double-click to rename, drag to reorder"

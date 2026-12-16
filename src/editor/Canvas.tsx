@@ -13,7 +13,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { SheetData } from '../format';
+import type { FlowNodeData, SheetData } from '../format';
 import { applyPositions, computeLayout } from '../layout/elkLayout';
 import { containerRects, isContainer, updateMembership } from '../model/containers';
 import { DEFAULT_SIZE, findNode } from '../model/graph';
@@ -39,8 +39,12 @@ import { resizing } from './resizeState';
 import { OutlineDialog } from './OutlineDialog';
 import { TypeMenu } from './TypeMenu';
 import { useEditorKeyboard } from './useEditorKeyboard';
+import { stepAriaLabel } from '../shared/stepLabel';
 
 type EditorFlowNode = ShapeFlowNode | ContainerFlowNode;
+
+/** Last render's React Flow step for each step in the file (edits make new step objects). */
+const shapeCache = new WeakMap<FlowNodeData, ShapeFlowNode>();
 
 const nodeTypes = { shape: ShapeNode, container: ContainerNode };
 const edgeTypes = { labeled: LabeledEdge };
@@ -100,25 +104,40 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
           data: { node, direction: sheet.layoutDirection, resizable: freeform },
           selected: selected.has(node.id),
           draggable: freeform,
+          ariaLabel: stepAriaLabel(node),
         };
       }
-      return {
+      const linkTitle = node.linkToSheetId ? sheetTitles.get(node.linkToSheetId) : undefined;
+      const isSelected = selected.has(node.id);
+      const measured = sizes[node.id];
+      // Reuse last render's step when nothing about it changed, so only edited steps
+      // redraw: on a sheet of hundreds of steps, typing stays quick.
+      const last = shapeCache.get(node);
+      if (
+        last &&
+        last.data.linkTitle === linkTitle &&
+        last.selected === isSelected &&
+        last.draggable === freeform &&
+        last.measured === measured
+      )
+        return last;
+      const shape: ShapeFlowNode = {
         id: node.id,
         type: 'shape',
         position: node.position,
-        data: {
-          node,
-          linkTitle: node.linkToSheetId ? sheetTitles.get(node.linkToSheetId) : undefined,
-        },
-        selected: selected.has(node.id),
+        data: { node, linkTitle },
+        ariaLabel: stepAriaLabel(node, { linkTitle }),
+        selected: isSelected,
         draggable: freeform,
         // Without its measured size, React Flow hides a node until it re-measures it,
         // which happens on every edit and swallows keystrokes in the label editor.
-        measured: sizes[node.id],
+        measured,
         // A starting size makes a new node visible (and its label editor focusable) at once.
         initialWidth: DEFAULT_SIZE.width,
         initialHeight: DEFAULT_SIZE.height,
       };
+      shapeCache.set(node, shape);
+      return shape;
     });
   }, [sheet, selection.nodes, freeform, sheetTitles, sizes]);
 
@@ -365,10 +384,15 @@ function centerOf(
   return { x: p.x - NEW_NODE_OFFSET.x, y: p.y - NEW_NODE_OFFSET.y };
 }
 
+/** Sheets this big wait for a pause in typing before laying out again. */
+const LARGE_SHEET = 150;
+const TYPING_PAUSE_MS = 400;
+
 /** Runs ELK when the store asks for a layout and every node has been measured. */
 function useAutoLayout(sheet: SheetData) {
   const pending = useEditor((s) => s.layoutPending);
   const sizes = useEditor((s) => s.sizes);
+  const typing = useEditor((s) => s.editing !== null);
   const running = useRef(false);
   // Bumped after each run, so edits made while ELK was busy get their own pass.
   const [tick, setTick] = useState(0);
@@ -377,24 +401,32 @@ function useAutoLayout(sheet: SheetData) {
     if (!pending || running.current) return;
     // Wait for new steps to be measured. Containers take their size from their steps.
     if (!sheet.nodes.every((n) => sizes[n.id] || isContainer(n))) return;
-    running.current = true;
-    const store = useEditor.getState();
-    const anchor = store.layoutAnchor;
-    store.setLayoutRunning(true);
-    store.layoutDone();
-    computeLayout(sheet, sizes, anchor)
-      .then((positions) => {
-        useEditor
-          .getState()
-          .editSheet((s) => void applyPositions(s, positions), { history: false });
-      })
-      .catch((e: unknown) => useEditor.getState().note(`Layout failed: ${String(e)}`, 'error'))
-      .finally(() => {
-        running.current = false;
-        useEditor.getState().setLayoutRunning(false);
-        setTick((t) => t + 1);
-      });
-  }, [pending, sizes, sheet, tick]);
+    const run = () => {
+      running.current = true;
+      const store = useEditor.getState();
+      const anchor = store.layoutAnchor;
+      store.setLayoutRunning(true);
+      store.layoutDone();
+      // Lay out the sheet as it is now: the timer may have waited out a few keystrokes.
+      const current = getActiveSheet() ?? sheet;
+      computeLayout(current, useEditor.getState().sizes, anchor)
+        .then((positions) => {
+          useEditor
+            .getState()
+            .editSheet((s) => void applyPositions(s, positions), { history: false });
+        })
+        .catch((e: unknown) => useEditor.getState().note(`Layout failed: ${String(e)}`, 'error'))
+        .finally(() => {
+          running.current = false;
+          useEditor.getState().setLayoutRunning(false);
+          setTick((t) => t + 1);
+        });
+    };
+    // Small sheets reflow with every keystroke; big ones wait until typing pauses.
+    if (!typing || sheet.nodes.length < LARGE_SHEET) return run();
+    const timer = setTimeout(run, TYPING_PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [pending, sizes, sheet, tick, typing]);
 }
 
 /** Fit the sheet in view once a requested layout has landed. */

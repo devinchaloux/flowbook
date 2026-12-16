@@ -77,6 +77,10 @@ export class Files {
 export { expect };
 
 export const nodes = (page: Page) => page.getByTestId('node');
+/** The editor's sheet tabs (the viewer's are ARIA tabs: use getByRole('tab') there). */
+export const sheetTabs = (page: Page) => page.locator('.sheet-tabs .tab-name');
+export const sheetTab = (page: Page, name: string) =>
+  page.getByRole('navigation', { name: 'Sheets' }).getByRole('button', { name, exact: true });
 export const nodeLabels = (page: Page) => nodes(page).locator('.shape-label').allInnerTexts();
 export const node = (page: Page, label: string) =>
   nodes(page).filter({
@@ -97,7 +101,7 @@ export async function openSample(
   await files.write(name, text);
   await files.pick(name);
   await page.getByRole('button', { name: 'Open a file…' }).click();
-  await expect(page.getByRole('tab', { name: firstTab })).toBeVisible();
+  await expect(sheetTab(page, firstTab)).toBeVisible();
 }
 
 export async function newWorkbook(page: Page) {
@@ -216,4 +220,74 @@ export async function shareLink(
     .toBe(true);
   await dialog.getByRole('button', { name: 'Done' }).click();
   return value;
+}
+
+/**
+ * A made-up workbook with one large sheet, for speed checks: `count` steps in a branching
+ * flow (a decision every few steps, branches that merge back), with HubSpot steps, notes and
+ * edge labels mixed in. Positions are a rough grid; Tidy sheets lay themselves out.
+ */
+export function largeWorkbook(count: number, layoutMode: 'tidy' | 'freeform' = 'tidy'): string {
+  const types = ['process', 'hubspot.action', 'hubspot.delay', 'process', 'hubspot.action'];
+  const nodes: object[] = [];
+  const edges: object[] = [];
+  const open: string[] = ['s0']; // steps waiting for what comes next
+  nodes.push({
+    id: 's0',
+    type: 'hubspot.trigger',
+    label: 'Contact is created',
+    position: { x: 0, y: 0 },
+  });
+  for (let i = 1; i < count; i++) {
+    const from = open.shift() ?? `s${i - 1}`;
+    const id = `s${i}`;
+    const decision = i % 5 === 0;
+    nodes.push({
+      id,
+      type: decision ? 'decision' : types[i % types.length],
+      label: decision ? `Check rule ${i}?` : `Step ${i}: update the record and notify the owner`,
+      ...(i % 7 === 0 ? { details: `Notes for step ${i}.` } : {}),
+      ...(i % 9 === 0 ? { hubspot: { actionType: 'Set property value' } } : {}),
+      position: { x: (i % 20) * 240, y: Math.floor(i / 20) * 140 },
+    });
+    const branch = nodes.find((n) => (n as { id: string }).id === from) as { type: string };
+    edges.push({
+      id: `e${i}`,
+      source: from,
+      target: id,
+      ...(branch.type === 'decision' ? { label: i % 2 ? 'Yes' : 'No' } : {}),
+    });
+    open.push(id);
+    if (decision) open.push(id); // a decision gets two branches
+    // Now and then two branches merge into the next step.
+    if (i % 23 === 0 && open.length > 3) {
+      const merge = open.splice(1, 1)[0]!;
+      edges.push({ id: `m${i}`, source: merge, target: id });
+    }
+  }
+  const at = '2026-12-01T12:00:00.000Z';
+  return JSON.stringify({
+    format: 'flowbook',
+    version: 1,
+    workbook: {
+      id: 'wb-large',
+      title: 'Large flow',
+      client: '',
+      description: '',
+      createdAt: at,
+      updatedAt: at,
+    },
+    sheets: [
+      {
+        id: 'large',
+        title: 'Large flow',
+        kind: 'hubspotWorkflow',
+        metadata: { status: 'draft' },
+        layoutMode,
+        layoutDirection: 'down',
+        nodes,
+        edges,
+      },
+    ],
+  });
 }

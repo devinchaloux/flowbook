@@ -595,7 +595,7 @@ dialog h2 {
   font-size: 13px;
 }
 .tab.from-template:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .template-list {
   list-style: none;

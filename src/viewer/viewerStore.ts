@@ -22,6 +22,8 @@ interface ViewerState {
   match: number;
   /** Bumped to ask the canvas to center on the selected step. */
   focusTick: number;
+  /** Bumped to ask the canvas to fit the whole sheet in view, once laid out. */
+  fitTick: number;
   /** Where "Back" returns to after following a link to another sheet. */
   back: { sheetId: string; nodeId: string } | null;
 
@@ -74,6 +76,7 @@ export const useViewer = create<ViewerState>()((set, get) => {
     query: '',
     match: 0,
     focusTick: 0,
+    fitTick: 0,
     back: null,
 
     load(file) {
@@ -122,13 +125,15 @@ export const useViewer = create<ViewerState>()((set, get) => {
     expandAll() {
       const sheet = activeSheet(get());
       if (sheet) setCollapsed(sheet, new Set(), get().selected);
+      set((s) => ({ fitTick: s.fitTick + 1 }));
     },
 
     collapseAll() {
       const sheet = activeSheet(get());
       if (!sheet) return;
       setCollapsed(sheet, allCollapsible(sheet), null);
-      set({ selected: null });
+      // What's left may be off screen, so bring it into view.
+      set((s) => ({ selected: null, fitTick: s.fitTick + 1 }));
     },
 
     select(nodeId) {

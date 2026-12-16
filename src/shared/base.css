@@ -2,12 +2,14 @@
 
 :root {
   --ink: #1d2330;
-  --muted: #667085;
+  --muted: #5a6475;
   --line: #d9dee7;
   --bg: #f6f7f9;
   --panel: #ffffff;
   --accent: #2f5bd3;
   --accent-soft: #e8eefc;
+  /* The accent for text: brand colors are darkened for it when too light (see brand.ts). */
+  --accent-text: #2f5bd3;
   --warn-bg: #fff6e0;
   --warn-line: #f0c36d;
   --error-bg: #fdecec;
@@ -85,7 +87,7 @@ button.danger {
 button.link {
   border: none;
   background: none;
-  color: var(--accent);
+  color: var(--accent-text);
   padding: 0 4px;
 }
 :focus-visible {
@@ -142,7 +144,7 @@ kbd {
 .sheet-header .back-link {
   font: inherit;
   font-size: 13px;
-  color: var(--accent);
+  color: var(--accent-text);
   background: none;
   border: none;
   padding: 0;
@@ -180,7 +182,7 @@ kbd {
 }
 .status-proposed {
   background: var(--blue-fill);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .status-deprecated {
   background: var(--red-fill);
@@ -301,7 +303,7 @@ kbd {
 }
 .shape-meta .sheet-link {
   font: inherit;
-  color: var(--accent);
+  color: var(--accent-text);
   background: none;
   border: none;
   padding: 0;

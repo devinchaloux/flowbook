@@ -17,11 +17,37 @@ import { sizeOf, type Sizes } from '../model/graph';
  * out as one flow and then each lane's steps are gathered into a band of its own.
  */
 
-// ELK is large, so it loads the first time a layout runs rather than with the app.
+// ELK is large, so it loads the first time a layout runs rather than with the app. It runs in
+// a background worker, so laying out a big sheet never freezes the page. Where a worker can't
+// start (the offline HTML export allows no extra files), it runs on the page instead.
 let elk: Promise<ElkInstance> | null = null;
 function getElk(): Promise<ElkInstance> {
-  elk ??= import('elkjs/lib/elk.bundled.js').then(({ default: ELK }) => new ELK());
+  elk ??= inWorker().catch(() =>
+    import('elkjs/lib/elk.bundled.js').then(({ default: ELK }) => new ELK()),
+  );
   return elk;
+}
+
+const WORKER_START_TIMEOUT = 5000;
+
+async function inWorker(): Promise<ElkInstance> {
+  if (typeof Worker === 'undefined') throw new Error('No workers here');
+  const [{ default: ELK }, { default: workerUrl }] = await Promise.all([
+    import('elkjs/lib/elk-api.js'),
+    import('elkjs/lib/elk-worker.min.js?url'),
+  ]);
+  let worker: Worker | undefined;
+  const instance = new ELK({
+    workerFactory: (url) => (worker = new Worker(url!)),
+    workerUrl,
+  });
+  // A worker that can't load never answers: check it does before relying on it.
+  const failed = new Promise<never>((_, reject) => {
+    worker?.addEventListener('error', () => reject(new Error('Layout worker failed')));
+    setTimeout(() => reject(new Error('Layout worker timed out')), WORKER_START_TIMEOUT);
+  });
+  await Promise.race([instance.layout({ id: 'check', children: [] }), failed]);
+  return instance;
 }
 
 /** Where a step goes; containers also get a size. */
