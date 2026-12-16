@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { FlowbookFile } from '../format';
-import { searchSheet } from '../model/visibility';
+import { downloadBlob, exportFileName, sheetImage } from '../export/imageExport';
+import { defaultCollapsed, searchSheet } from '../model/visibility';
 import { brandStyle } from '../shared/brand';
 import { SheetMeta } from '../shared/SheetMeta';
 import { hubspotEntries, hubspotFieldLabels } from '../shared/hubspot';
@@ -134,12 +135,45 @@ function Toolbar() {
       <button onClick={expandAll}>Expand all</button>
       <button onClick={collapseAll}>Collapse all</button>
       <button onClick={() => window.print()}>Print / Save as PDF</button>
+      <SavePicture />
       {file.exportedAt && (
         <span className="snapshot">
           Read-only snapshot, {new Date(file.exportedAt).toLocaleDateString()}
         </span>
       )}
     </div>
+  );
+}
+
+/** A PNG of the sheet as it is now: the branches and groups open or closed as on screen. */
+function SavePicture() {
+  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle');
+  const save = async () => {
+    const s = useViewer.getState();
+    const sheet = activeSheet(s);
+    if (!s.file || !sheet) return;
+    setState('busy');
+    try {
+      const collapsed = s.collapsed[sheet.id] ?? defaultCollapsed(sheet);
+      const blob = await sheetImage(s.file, sheet, { kind: 'collapsed', collapsed }, 'png');
+      downloadBlob(blob, exportFileName([s.file.workbook.title, sheet.title], 'png'));
+      setState('idle');
+    } catch {
+      setState('failed');
+    }
+  };
+  return (
+    <button
+      onClick={() => void save()}
+      disabled={state === 'busy'}
+      title="Save a picture of this sheet as it is shown now"
+    >
+      {state === 'busy'
+        ? 'Saving…'
+        : state === 'failed'
+          ? 'Couldn’t save, try again'
+          : 'Save picture'}
+    </button>
   );
 }
 

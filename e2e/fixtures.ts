@@ -45,6 +45,21 @@ export class Files {
       return (await (await root.getFileHandle(n)).getFile()).text();
     }, name);
   }
+  /** A saved file's bytes, for binary exports such as PDFs and PNGs. */
+  async bytes(name: string): Promise<Buffer> {
+    const base64 = await this.page.evaluate(async (n) => {
+      const root = await navigator.storage.getDirectory();
+      const data = new Uint8Array(
+        await (await (await root.getFileHandle(n)).getFile()).arrayBuffer(),
+      );
+      let binary = '';
+      for (let i = 0; i < data.length; i += 0x8000) {
+        binary += String.fromCharCode(...data.subarray(i, i + 0x8000));
+      }
+      return btoa(binary);
+    }, name);
+    return Buffer.from(base64, 'base64');
+  }
   async json(name: string) {
     return JSON.parse(await this.read(name));
   }

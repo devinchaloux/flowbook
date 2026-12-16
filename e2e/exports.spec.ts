@@ -1,0 +1,194 @@
+import type { Page } from '@playwright/test';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { expect, nodes, openSample, routingWorkbook, test, type Files } from './fixtures';
+
+const share = (page: Page) => page.getByRole('dialog', { name: 'Share with a client' });
+
+/** Read a PDF the way a PDF viewer (Box's preview among them) would: pages and their text. */
+async function readPdf(data: Buffer) {
+  const pdf = await getDocument({ data: new Uint8Array(data), useSystemFonts: false }).promise;
+  const pages: string[] = [];
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const content = await (await pdf.getPage(i)).getTextContent();
+    pages.push(
+      content.items
+        .map((item) => ('str' in item ? item.str : ''))
+        .join(' ')
+        .replace(/\s+/g, ' '),
+    );
+  }
+  const { info } = (await pdf.getMetadata()) as { info: Record<string, string> };
+  return { pages, info, outline: (await pdf.getOutline())?.map((o) => o.title) ?? [] };
+}
+
+function pngSize(data: Buffer) {
+  expect(data.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  return { width: data.readUInt32BE(16), height: data.readUInt32BE(20) };
+}
+
+async function fiveSheets(page: Page) {
+  await page.goto('./');
+  await page.getByRole('button', { name: 'New from a template…' }).click();
+  await page.getByRole('button', { name: /Lead routing/ }).click();
+  for (const name of [/Lifecycle/, /Deal stage/, /MQL/, /Decision tree/]) {
+    await page.getByRole('button', { name: 'From template…' }).click();
+    await page.getByRole('button', { name }).click();
+  }
+  await expect(page.getByRole('tab')).toHaveCount(5);
+}
+
+async function savePdf(page: Page, files: Files) {
+  await share(page).getByRole('button', { name: 'Save PDF…' }).click();
+  await expect(share(page).getByRole('status')).toContainText('Saved “', { timeout: 20_000 });
+  return files.bytes(await files.lastSuggested());
+}
+
+test.describe('PDF and pictures', () => {
+  test('a five-sheet workbook becomes a PDF with a cover, contents, every sheet and step details', async ({
+    page,
+    files,
+  }) => {
+    await fiveSheets(page);
+    // A note to find in the appendix.
+    await page.getByRole('tab', { name: 'Decision tree' }).click();
+    await page.getByTestId('node').filter({ hasText: 'Outcome A' }).click();
+    await page
+      .getByRole('complementary', { name: 'Details' })
+      .getByLabel('Notes')
+      .fill('Hand these to the client success team.');
+
+    await page.getByRole('button', { name: 'Share…' }).click();
+    await share(page).getByLabel('Version on the cover (optional)').fill('v2, for review');
+    const data = await savePdf(page, files);
+    expect(await files.lastSuggested()).toBe('Lead routing.pdf');
+    expect(data.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(data.length).toBeLessThan(1_000_000);
+    // The font travels inside the file, so it looks the same everywhere.
+    expect(data.includes('/FontFile2')).toBe(true);
+
+    const { pages, info, outline } = await readPdf(data);
+    const titles = [
+      'Lead routing',
+      'Lifecycle stage progression',
+      'Deal stage automation',
+      'MQL to SQL handoff',
+      'Decision tree',
+    ];
+    expect(info.Title).toBe('Lead routing');
+    expect(info.Creator).toBe('Flowbook');
+    expect(pages[0]).toContain('v2, for review');
+    expect(pages[1]).toContain('Contents');
+    for (const title of titles) expect(pages[1]).toContain(title);
+    expect(outline).toEqual(['Contents', ...titles, 'Step details']);
+
+    // Each sheet has its page, with its steps as real text.
+    const sheetPages = pages.slice(2, 7);
+    titles.forEach((title, i) => expect(sheetPages[i]).toContain(title));
+    expect(sheetPages[0]).toContain('Rotate owner among SMB reps');
+    expect(sheetPages[0]).toContain('1-200 employees');
+    expect(sheetPages[4]).toContain('Third question');
+
+    const appendix = pages.slice(7).join(' ');
+    expect(appendix).toContain('Step details');
+    expect(appendix).toContain('Hand these to the client success team.');
+    expect(pages[3]).toContain(`Page 4 of ${pages.length}`);
+  });
+
+  test('large sheets can be split across pages instead of shrunk', async ({ page, files }) => {
+    await fiveSheets(page);
+    await page.getByRole('button', { name: 'Share…' }).click();
+    const dialog = share(page);
+    await dialog.getByRole('checkbox', { name: 'Cover page' }).uncheck();
+    await dialog.getByRole('checkbox', { name: 'Contents' }).uncheck();
+    await dialog.getByRole('checkbox', { name: 'Step details at the end' }).uncheck();
+    const fitted = await readPdf(await savePdf(page, files));
+    expect(fitted.pages).toHaveLength(5);
+
+    await dialog.getByRole('combobox', { name: 'Large sheets' }).selectOption('split');
+    const split = await readPdf(await savePdf(page, files));
+    expect(split.pages.length).toBeGreaterThan(5);
+    expect(split.pages.join(' ')).toMatch(/Lead routing \(continued\) Part 2 of \d/);
+    // Every step is still there, each printed once.
+    const all = split.pages.join(' ');
+    expect(all.match(/Rotate owner among SMB reps/g)).toHaveLength(1);
+  });
+
+  test('a picture of a sheet: SVG or PNG, everything open or as clients first see it', async ({
+    page,
+    files,
+  }) => {
+    await openSample(page, files, 'Routing.flowbook', routingWorkbook(), 'Lead routing');
+    await page.getByRole('button', { name: 'Share…' }).click();
+    const dialog = share(page);
+
+    await dialog.getByRole('button', { name: 'Save SVG…' }).click();
+    await expect(dialog.getByRole('status')).toContainText(
+      'Saved “Northwind routing - Lead routing.svg”',
+    );
+    const open = await files.read('Northwind routing - Lead routing.svg');
+    expect(open).toMatch(/^<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
+    for (const label of ['Lead comes in', 'German team', 'Notify the owner', 'EMEA'])
+      expect(open).toContain(`>${label}</text>`);
+
+    await dialog.getByRole('radio', { name: 'As clients first see it' }).check();
+    await dialog.getByRole('button', { name: 'Save SVG…' }).click();
+    await expect(dialog.getByRole('status')).toContainText('Saved');
+    const first = await files.read('Northwind routing - Lead routing.svg');
+    expect(first).toContain('>Which region?</text>');
+    expect(first).not.toContain('>German team</text>');
+    // A closed branch is marked, since a picture can't be opened.
+    expect(first).toMatch(/>\+\d+ more<\/text>/);
+
+    await dialog.getByRole('button', { name: 'Save PNG…' }).click();
+    await expect(dialog.getByRole('status')).toContainText(
+      'Saved “Northwind routing - Lead routing.png”',
+    );
+    const size = pngSize(await files.bytes('Northwind routing - Lead routing.png'));
+    expect(size.width).toBeGreaterThan(400);
+    expect(size.height).toBeGreaterThan(300);
+  });
+
+  test('clients save a picture of what they see, even from the offline HTML file', async ({
+    page,
+    files,
+    browser,
+  }, testInfo) => {
+    await openSample(page, files, 'Routing.flowbook', routingWorkbook(), 'Lead routing');
+    await page.getByRole('button', { name: 'Share…' }).click();
+    await share(page).getByRole('button', { name: 'Save HTML file…' }).click();
+    await expect(share(page).getByRole('status')).toContainText('Saved');
+    const path = testInfo.outputPath('export.html');
+    writeFileSync(path, await files.read(await files.lastSuggested()));
+
+    const context = await browser.newContext({ offline: true, acceptDownloads: true });
+    const requests: string[] = [];
+    context.on('request', (r) => {
+      if (!/^(file|data|blob):/.test(r.url())) requests.push(r.url());
+    });
+    const client = await context.newPage();
+    const errors: string[] = [];
+    client.on('pageerror', (e) => errors.push(e.message));
+    await client.goto(pathToFileURL(path).href);
+    await client.getByRole('button', { name: 'Collapse all' }).click();
+    await expect(nodes(client)).toHaveCount(1);
+
+    const download = client.waitForEvent('download');
+    await client.getByRole('button', { name: 'Save picture' }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toBe('Northwind routing - Lead routing.png');
+    const small = pngSize(readFileSync(await file.path()));
+
+    await client.getByRole('button', { name: 'Expand all' }).click();
+    const again = client.waitForEvent('download');
+    await client.getByRole('button', { name: 'Save picture' }).click();
+    const big = pngSize(readFileSync(await (await again).path()));
+    // The whole tree is taller than the one closed step.
+    expect(big.height).toBeGreaterThan(small.height * 2);
+
+    expect(requests).toEqual([]);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+});
