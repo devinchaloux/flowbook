@@ -77,10 +77,15 @@ test.describe('The canvas stays calm', () => {
       // The step clicked from doesn't move at all, as the new label is typed or after.
       expect(Math.abs(after[id]!.x - before[id]!.x), `${from} across`).toBeLessThan(1);
       expect(Math.abs(after[id]!.y - before[id]!.y), `${from} down`).toBeLessThan(1);
-      // Nothing else jumps: Tidy may slide a branch over to make room, by one step at most.
+      // Nothing else jumps: Tidy may slide a branch over to make room, by one step (the
+      // widest, plus the 40px gap) at most. Widths depend on the fonts, so measure them.
+      const widths = await nodes(page).evaluateAll((els) =>
+        els.map((el) => el.getBoundingClientRect().width),
+      );
+      const room = Math.max(...widths) + 40;
       for (const [step, was] of Object.entries(before)) {
         const now = after[step]!;
-        expect(Math.hypot(now.x - was.x, now.y - was.y), step).toBeLessThan(200);
+        expect(Math.hypot(now.x - was.x, now.y - was.y), step).toBeLessThanOrEqual(room);
       }
       // The new step is in view, so the view itself stays put.
       expect(await viewport()).toBe(view);
