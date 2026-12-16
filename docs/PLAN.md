@@ -264,11 +264,11 @@ Size estimates assume one developer. **S** is about 1 to 2 days, **M** is about 
 - [x] Make the app installable (PWA) so it opens in its own window and works offline. Install from the start screen or the address bar. A service worker keeps the whole app, including layout and PDF export, for use with no internet. An update notice appears when a new version is out, and only changed files download. Once installed, double-clicking a `.flowbook` file opens it in Flowbook, ready to save in place.
 - [x] Write a short team guide: Box folder setup, working files vs. deliverables, what to send clients. See `docs/TEAM_GUIDE.md`.
 
-### Phase 6: Editor UX (planned)
+### Phase 6: Editor UX (in progress)
 
 A review after Phase 5 found the editor slow to use: it is built like a form with a diagram attached. The full review, with findings, proposals and the plan, is in `docs/UX_REVIEW.md`. In short:
 
-- [ ] 6.1 Quick wins: scrolling pans, drag selects, readable zoom on open, zoom control, context menus, "?" makes a decision, less clutter on the canvas.
+- [x] 6.1 Quick wins: scrolling pans, drag selects, readable zoom on open, zoom control, context menus, "?" makes a decision, less clutter on the canvas. Scrolling moves the canvas in the editor and the viewer; Ctrl/⌘+scroll and pinching zoom. Dragging on empty space draws a selection box; Space+drag or the middle button pans. A sheet opens whole if that is 75% or more, otherwise at 100% with the start of the flow at the top, clear of the toolbar. A zoom control (−, level, +, Fit) sits bottom-right, with Ctrl/⌘+= / − / 0, Shift+1 (fit) and Shift+2 (selection). Right-click menus on steps, connectors and the canvas. A step whose label ends in "?" becomes a decision with Yes and No (one Undo turns it back). The legend and minimap are off in the editor until turned on from the zoom bar (the minimap turns on by itself from 60 steps); Diagnostics moved to the Help menu; the workbook name renames in place. The Lead routing template now opens at 100% instead of about 55%.
 - [ ] 6.2 Build with the mouse: quick-add "+" handles, re-attach connectors, shape panel.
 - [ ] 6.3 Edit in place: selection toolbar, details panel only when needed, one Settings dialog, HubSpot action picker, find.
 - [ ] 6.4 App bar, menus and look: menus with shortcuts, icons, keyboard model, first-save prompt, visual pass.
@@ -308,6 +308,8 @@ A review after Phase 5 found the editor slow to use: it is built like a form wit
 | 2026-12-16 | **Installable app with a hand-written service worker**, generated at build time from the built files. No new dependency. Updates wait for the person to reload.                                                                                 |
 | 2026-12-16 | **Editor sheet tabs are navigation buttons**, not ARIA tabs, because each tab carries its own actions menu. The viewer's sheet tabs are ARIA tabs.                                                                                              |
 | 2026-12-16 | **HubSpot workflow JSON import dropped**: there is no practical way to get a workflow's JSON out of HubSpot.                                                                                                                                    |
+| 2026-12-16 | **Scrolling pans and dragging selects**, as in Lucidchart, Figma and Miro. Ctrl/⌘+scroll and pinch zoom. A setting for wheel-zooms can follow if mouse users ask for it.                                                                        |
+| 2026-12-16 | **View choices are per person**: minimap and legend preview are kept in the browser, not in the workbook file.                                                                                                                                  |
 | 2026-12-16 | **Phase 6 is editor UX**, from the review in `docs/UX_REVIEW.md`. Mermaid, Box API, AI drafting and client feedback stay in the backlog.                                                                                                        |
 
 ## 8. Open questions (none block Phase 0)

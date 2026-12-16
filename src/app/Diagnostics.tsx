@@ -1,5 +1,7 @@
+import { useEffect, useRef } from 'react';
 import { supportsSaveInPlace } from '../files/fileAccess';
 import { useEditor, type LogEntry } from '../store/editorStore';
+import { useUi } from '../store/uiStore';
 
 /** Plain-text report for pasting into a chat or ticket. Holds no workbook content. */
 function diagnosticsReport(log: LogEntry[]): string {
@@ -13,12 +15,35 @@ function diagnosticsReport(log: LogEntry[]): string {
   ].join('\n');
 }
 
+/** Help → Diagnostics: what the app did this session, to copy into a support request. */
 export function Diagnostics() {
   const log = useEditor((s) => s.log);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => dialog.current?.showModal(), []);
   return (
-    <details className="diagnostics">
-      <summary>Diagnostics ({log.length})</summary>
-      <div className="actions">
+    <dialog
+      ref={dialog}
+      className="diagnostics"
+      aria-label="Diagnostics"
+      onClose={() => useUi.getState().set({ diagnosticsOpen: false })}
+    >
+      <h2>Diagnostics</h2>
+      <p className="muted">
+        What Flowbook did in this tab. The report holds no workbook content, so it is safe to paste
+        into a support request.
+      </p>
+      {log.length ? (
+        <ol className="log">
+          {log.map((entry, i) => (
+            <li key={i} className={entry.level}>
+              <time>{entry.at.toLocaleTimeString()}</time> {entry.text}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p>Nothing logged yet.</p>
+      )}
+      <div className="actions end">
         <button
           onClick={() =>
             void navigator.clipboard
@@ -28,21 +53,10 @@ export function Diagnostics() {
         >
           Copy diagnostics
         </button>
-        <a
-          href={`${import.meta.env.BASE_URL}third-party-notices.txt`}
-          target="_blank"
-          rel="noreferrer"
-        >
-          Third-party notices
-        </a>
+        <button className="primary" onClick={() => dialog.current?.close()}>
+          Close
+        </button>
       </div>
-      <ol className="log">
-        {log.map((entry, i) => (
-          <li key={i} className={entry.level}>
-            <time>{entry.at.toLocaleTimeString()}</time> {entry.text}
-          </li>
-        ))}
-      </ol>
-    </details>
+    </dialog>
   );
 }

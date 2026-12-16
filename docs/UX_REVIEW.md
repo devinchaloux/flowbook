@@ -127,9 +127,9 @@ The viewer works well and passed the accessibility check. Small items:
 
 Six steps, ordered so each is usable on its own and the biggest time savings come first. Sizes: **S** is about a day, **M** a few days, **L** a week or more.
 
-### 6.1 Quick wins (S–M)
+### 6.1 Quick wins (S–M): done
 
-The canvas stops fighting people. Mostly settings and small components.
+The canvas stops fighting people. Mostly settings and small components. Shipped as planned; the "done when" checks are in `e2e/navigation.spec.ts`. Two details settled while building: Tab after typing a question goes straight to its Yes branch, and the legend and minimap toggles live on the zoom bar until the **View** menu arrives in 6.4.
 
 - Wheel and trackpad scroll pan, Ctrl/⌘ and pinch zoom; drag on empty space selects (B1, B2). Editor and viewer.
 - Readable zoom on open and after fit; room left for the toolbar (B3, B4, G1).

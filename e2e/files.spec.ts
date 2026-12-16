@@ -114,7 +114,7 @@ test.describe('opening and saving files', () => {
 
   test('a new workbook with a cleared title still saves', async ({ page, files }) => {
     await newWorkbook(page);
-    await page.getByRole('button', { name: 'Untitled workbook' }).click();
+    await page.getByRole('button', { name: 'Workbook settings' }).click();
     await page.getByRole('dialog').getByLabel('Title').fill('');
     await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
     await page.keyboard.press('Control+s');

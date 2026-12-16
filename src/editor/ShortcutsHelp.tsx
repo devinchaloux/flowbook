@@ -26,7 +26,14 @@ const shortcuts: [string, string][] = [
   ['Paste a list', 'Each line becomes a step; indentation makes branches'],
   [`${mod}+A`, 'Select everything'],
   [`${mod}+S`, 'Save'],
-  ['Shift+drag', 'Select an area'],
+  ['Drag on empty space', 'Select an area'],
+  ['Scroll, Space+drag or middle-drag', 'Move around'],
+  [`${mod}+scroll or pinch`, 'Zoom'],
+  [`${mod}+= / ${mod}+−`, 'Zoom in / out'],
+  [`${mod}+0`, 'Zoom to 100%'],
+  ['Shift+1 / Shift+2', 'Fit the whole sheet / the selection'],
+  ['Right-click', 'Actions for a step, connector or the canvas'],
+  ['A label ending in ?', 'Makes the step a decision with Yes and No'],
   ['?', 'Show or hide this list'],
 ];
 

@@ -65,6 +65,103 @@ label.check {
   width: 30px;
   justify-content: center;
 }
+.workbook-title {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.workbook-name-input {
+  font: inherit;
+  font-weight: 600;
+  width: 280px;
+}
+.icon-button {
+  border-color: transparent;
+  padding: 5px 6px;
+  color: var(--muted);
+}
+
+/* Menus: the right-click menu on the canvas and the Help menu */
+.menu-wrap {
+  position: relative;
+}
+.context-menu,
+.dropdown {
+  position: fixed;
+  z-index: 50;
+  min-width: 220px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 4px;
+  box-shadow: 0 8px 24px rgb(16 24 40 / 16%);
+  display: flex;
+  flex-direction: column;
+}
+.dropdown {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+}
+.context-menu [role^='menuitem'],
+.dropdown [role='menuitem'] {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  text-align: left;
+  border: none;
+  border-radius: 4px;
+  padding: 5px 10px;
+  background: none;
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 13px;
+}
+.context-menu [role^='menuitem']:hover,
+.context-menu [role^='menuitem']:focus-visible,
+.dropdown [role='menuitem']:hover,
+.dropdown [role='menuitem']:focus-visible {
+  background: var(--accent-soft);
+  outline: none;
+}
+.context-menu .danger {
+  color: #b42318;
+}
+.menu-key {
+  color: var(--muted);
+  font-size: 12px;
+  font-family: inherit;
+}
+.menu-check {
+  display: inline-block;
+  width: 18px;
+}
+.menu-separator {
+  height: 1px;
+  background: var(--line);
+  margin: 4px 2px;
+}
+.context-menu .menu-swatches {
+  display: flex;
+  gap: 6px;
+  padding: 6px 10px;
+}
+.context-menu .menu-swatches .swatch {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--fill-color);
+  border: 2px solid var(--line-color);
+}
+.context-menu .menu-swatches .swatch:hover,
+.context-menu .menu-swatches .swatch:focus-visible {
+  background: var(--fill-color);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 
 .banner {
   margin: 8px 12px 0;
@@ -408,24 +505,15 @@ dialog h2 {
   color: var(--muted);
 }
 
-/* Diagnostics */
+/* Diagnostics (Help → Diagnostics) */
 .diagnostics {
-  border-top: 1px solid var(--line);
-  background: var(--panel);
-  padding: 4px 12px;
-  font-size: 12px;
-}
-.diagnostics summary {
-  cursor: pointer;
-  color: var(--muted);
-}
-.diagnostics .actions {
-  margin: 8px 0;
+  width: min(720px, 92vw);
 }
 .log {
-  margin: 0;
+  margin: 0 0 12px;
   padding-left: 32px;
-  max-height: 200px;
+  font-size: 12px;
+  max-height: 50vh;
   overflow: auto;
   font-family: ui-monospace, Menlo, Consolas, monospace;
 }

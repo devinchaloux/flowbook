@@ -2,6 +2,39 @@ import { create } from 'zustand';
 import type { FileChangedError } from '../files/fileAccess';
 
 const AUTOSAVE_KEY = 'flowbook.autosave';
+const VIEW_KEY = 'flowbook.view';
+
+/** Canvas extras each person turns on or off for themselves. Not saved in the workbook. */
+export interface ViewPrefs {
+  /** The overview map: on, off, or only on large sheets. */
+  minimap: 'auto' | 'on' | 'off';
+  /** Preview the color legend in the editor (readers always see it). */
+  editorLegend: boolean;
+}
+const defaultView: ViewPrefs = { minimap: 'auto', editorLegend: false };
+
+function readView(): ViewPrefs {
+  try {
+    const saved = JSON.parse(localStorage.getItem(VIEW_KEY) ?? '{}') as Partial<ViewPrefs>;
+    return {
+      minimap: ['auto', 'on', 'off'].includes(saved.minimap ?? '')
+        ? saved.minimap!
+        : defaultView.minimap,
+      editorLegend: saved.editorLegend === true,
+    };
+  } catch {
+    return defaultView;
+  }
+}
+
+/** A right-click menu on the canvas: where it opened, on what, and the spot in the sheet. */
+export interface ContextMenuState {
+  x: number;
+  y: number;
+  kind: 'node' | 'edge' | 'pane';
+  /** Where a step added from the menu goes. */
+  at: { x: number; y: number };
+}
 
 function readAutosave(): boolean {
   try {
@@ -12,8 +45,10 @@ function readAutosave(): boolean {
 }
 
 /** Transient UI state that is not part of the workbook. */
-interface UiState {
+interface UiState extends ViewPrefs {
   typeMenuOpen: boolean;
+  contextMenu: ContextMenuState | null;
+  diagnosticsOpen: boolean;
   shortcutsOpen: boolean;
   settingsOpen: boolean;
   shareOpen: boolean;
@@ -28,12 +63,16 @@ interface UiState {
   updateReady: boolean;
   /** The browser offers to install Flowbook as an app. */
   installable: boolean;
-  set(patch: Partial<Omit<UiState, 'set' | 'setAutosave'>>): void;
+  set(patch: Partial<Omit<UiState, 'set' | 'setAutosave' | 'setView'>>): void;
   setAutosave(on: boolean): void;
+  setView(patch: Partial<ViewPrefs>): void;
 }
 
-export const useUi = create<UiState>()((set) => ({
+export const useUi = create<UiState>()((set, get) => ({
   typeMenuOpen: false,
+  contextMenu: null,
+  diagnosticsOpen: false,
+  ...readView(),
   shortcutsOpen: false,
   settingsOpen: false,
   shareOpen: false,
@@ -53,5 +92,14 @@ export const useUi = create<UiState>()((set) => ({
       // Private browsing: keep the setting for this tab only.
     }
     set({ autosave: on });
+  },
+  setView(patch) {
+    set(patch);
+    const { minimap, editorLegend } = get();
+    try {
+      localStorage.setItem(VIEW_KEY, JSON.stringify({ minimap, editorLegend }));
+    } catch {
+      // Private browsing: keep the setting for this tab only.
+    }
   },
 }));

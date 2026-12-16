@@ -107,6 +107,13 @@ interface EditorState {
 let editSession = 0;
 export const nextEditSession = () => ++editSession;
 
+/**
+ * Counts undos and redos. A layout that was running when one happened must not land: it
+ * was worked out for a version of the sheet that is no longer there.
+ */
+let historyMoves = 0;
+export const historyMoveCount = () => historyMoves;
+
 function activeSheetOf(file: FlowbookFile, id: string | null): SheetData | undefined {
   return file.sheets.find((s) => s.id === id) ?? file.sheets[0];
 }
@@ -216,6 +223,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const { doc, past, future, activeSheetId, selection } = get();
     const previous = past.at(-1);
     if (!doc || !previous) return;
+    historyMoves++;
     const sheet = activeSheetOf(previous, activeSheetId);
     set({
       doc: { ...doc, file: previous },
@@ -225,7 +233,9 @@ export const useEditor = create<EditorState>()((set, get) => ({
       editing: null,
       activeSheetId: sheet?.id ?? null,
       selection: pruneSelection(sheet, selection),
-      layoutPending: false,
+      // A snapshot can be older than the layout that followed it: Tidy sheets lay out again.
+      layoutPending: sheet?.layoutMode === 'tidy',
+      layoutAnchor: null,
     });
   },
 
@@ -233,6 +243,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const { doc, past, future, activeSheetId, selection } = get();
     const following = future[0];
     if (!doc || !following) return;
+    historyMoves++;
     const sheet = activeSheetOf(following, activeSheetId);
     set({
       doc: { ...doc, file: following },
@@ -242,7 +253,8 @@ export const useEditor = create<EditorState>()((set, get) => ({
       editing: null,
       activeSheetId: sheet?.id ?? null,
       selection: pruneSelection(sheet, selection),
-      layoutPending: false,
+      layoutPending: sheet?.layoutMode === 'tidy',
+      layoutAnchor: null,
     });
   },
 

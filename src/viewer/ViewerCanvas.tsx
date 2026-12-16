@@ -1,6 +1,5 @@
 import {
   BaseEdge,
-  Controls,
   EdgeLabelRenderer,
   Handle,
   MarkerType,
@@ -12,6 +11,7 @@ import {
   useReactFlow,
   type Edge,
   type EdgeProps,
+  type InternalNode,
   type Node,
   type NodeChangeset,
   type NodeProps,
@@ -34,6 +34,9 @@ import { dashFor, edgeGeometry } from '../shared/edgeGeometry';
 import { Legend } from '../shared/Legend';
 import { ShapeView } from '../shared/ShapeView';
 import { stepAriaLabel } from '../shared/stepLabel';
+import { ZoomControl } from '../shared/ZoomControl';
+import { runZoomKey, useCanvasZoom, zoomKeyOf, type CanvasZoom } from '../shared/useCanvasZoom';
+import type { Insets } from '../shared/viewport';
 import { nearestInDirection, type Direction } from './keyboardNav';
 import { useCollapsed, useViewer } from './viewerStore';
 
@@ -175,6 +178,13 @@ const ViewContainer = memo(function ViewContainer({
 
 const nodeTypes = { view: ViewNode, container: ViewContainer };
 
+const INSETS: Insets = { top: 32, right: 32, bottom: 48, left: 32 };
+/** Sheets with at least this many steps get an overview map. */
+const MINIMAP_AT = 60;
+/** Where a reader starts: a step, or a closed group standing in for its steps. */
+const isStep = (n: InternalNode) =>
+  n.type === 'view' || (n.data as Partial<ViewContainerData>).closed != null;
+
 const arrows: Record<string, Direction | undefined> = {
   ArrowUp: 'up',
   ArrowDown: 'down',
@@ -224,8 +234,10 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
   const [positions, settled] = useLayoutPositions(view, sizes, visible.size === sheet.nodes.length);
   // Fit once real sizes are known; before that, steps have a placeholder size.
   const ready = positions !== null && [...visible].every((id) => sizes[id] || openContainer(id));
-  useFitOnOpen(ready);
-  useFitWhenAsked(ready && settled);
+  const zoom = useCanvasZoom(INSETS, sheet.layoutDirection, isStep);
+  const onMoveStart = useFitOnOpen(ready, sizes, zoom);
+  useFitWhenAsked(ready && settled, zoom);
+  useZoomKeys(zoom);
   useFocusSelected(ready);
 
   const route = useMemo(
@@ -401,6 +413,7 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
         onNodesChange={onNodesChange}
         onNodeClick={(_, node) => select(node.id === selected ? null : node.id)}
         onPaneClick={() => select(null)}
+        onMoveStart={onMoveStart}
         nodesDraggable={false}
         nodesConnectable={false}
         elementsSelectable={false}
@@ -410,14 +423,20 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
         selectionKeyCode={null}
         multiSelectionKeyCode={null}
         zoomOnDoubleClick={false}
+        // Scrolling moves around; Ctrl/⌘+scroll and pinching zoom; dragging pans.
+        panOnScroll
+        zoomOnScroll={false}
+        zoomOnPinch
         minZoom={0.1}
         maxZoom={2}
         proOptions={{ hideAttribution: true }}
         aria-label={`Diagram: ${sheet.title}`}
         ariaLabelConfig={ariaLabels}
       >
-        <MiniMap pannable zoomable ariaLabel="Overview" />
-        <Controls showInteractive={false} />
+        {sheet.nodes.length >= MINIMAP_AT && (
+          <MiniMap pannable zoomable ariaLabel="Overview" position="bottom-left" />
+        )}
+        <ZoomControl zoom={zoom} />
         <Panel position="top-right">
           <Legend sheet={sheet} />
         </Panel>
@@ -493,27 +512,63 @@ function useLayoutPositions(
   return [null, false];
 }
 
-function useFitOnOpen(ready: boolean) {
-  const flow = useReactFlow();
-  const done = useRef(false);
+/** After opening, how long late size changes (web fonts arriving) may still reset the view. */
+const OPEN_SETTLE_MS = 3000;
+
+/**
+ * Open readably: the whole sheet if it fits at a readable size, else 100% at the start.
+ * Steps can still grow a little when web fonts arrive; until the reader moves the view, that
+ * shows the sheet again. Returns the handler for React Flow's onMoveStart.
+ */
+function useFitOnOpen(ready: boolean, sizes: Sizes, zoom: CanvasZoom) {
+  const openedAt = useRef<number | null>(null);
+  const moved = useRef(false);
   useEffect(() => {
-    if (!ready || done.current) return;
-    done.current = true;
-    requestAnimationFrame(() => void flow.fitView({ padding: 0.15, maxZoom: 1 }));
-  }, [ready, flow]);
+    if (!ready || moved.current) return;
+    if (openedAt.current === null) openedAt.current = performance.now();
+    else {
+      // Once the reader opens, closes or picks something, leave the view to them.
+      const { toggled, selected } = useViewer.getState();
+      if (toggled || selected || performance.now() - openedAt.current > OPEN_SETTLE_MS) {
+        moved.current = true;
+        return;
+      }
+    }
+    requestAnimationFrame(() => zoom.readable());
+  }, [ready, sizes, zoom]);
+  return (event: MouseEvent | TouchEvent | null) => {
+    if (event) moved.current = true;
+  };
 }
 
-/** Fit the sheet in view after Expand all or Collapse all, once the new layout has landed. */
-function useFitWhenAsked(settled: boolean) {
-  const flow = useReactFlow();
+/** Show the sheet again after Expand all or Collapse all, once the new layout has landed. */
+function useFitWhenAsked(settled: boolean, zoom: CanvasZoom) {
   const tick = useViewer((s) => s.fitTick);
   const last = useRef(tick);
   useEffect(() => {
     if (!settled || tick === last.current) return;
     last.current = tick;
     // A frame later, so React Flow has the new positions and sizes.
-    requestAnimationFrame(() => void flow.fitView({ padding: 0.15, maxZoom: 1, duration: 250 }));
-  }, [settled, tick, flow]);
+    requestAnimationFrame(() => zoom.readable(250));
+  }, [settled, tick, zoom]);
+}
+
+/** Ctrl/⌘+= and −, Ctrl/⌘+0, Shift+1 (fit) and Shift+2 (the selected step). */
+function useZoomKeys(zoom: CanvasZoom) {
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      const el = e.target as HTMLElement | null;
+      if (e.defaultPrevented || (el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)))
+        return;
+      const key = zoomKeyOf(e);
+      if (!key) return;
+      e.preventDefault();
+      const selected = useViewer.getState().selected;
+      runZoomKey(key, zoom, selected ? [selected] : []);
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [zoom]);
 }
 
 /** Center on the selected step when search or a link asks for it. */

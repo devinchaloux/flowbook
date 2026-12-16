@@ -15,7 +15,7 @@ test.describe('building with the keyboard', () => {
     await newWorkbook(page);
     await page.keyboard.press('Enter');
     await typeLabel(page, 'Contact created', 'Tab');
-    await typeLabel(page, 'Has an owner?');
+    await typeLabel(page, 'Owner check');
     await page.keyboard.press('/');
     await page.keyboard.type('decision');
     await page.keyboard.press('Enter');
@@ -28,22 +28,25 @@ test.describe('building with the keyboard', () => {
     await expect(nodes(page)).toHaveCount(5);
     expect(await nodeLabels(page)).toEqual([
       'Contact created',
-      'Has an owner?',
+      'Owner check',
       'Notify owner',
       'Rotate to SDR team',
       'Create follow-up task',
     ]);
     await expect(page.getByTestId('edge-label')).toHaveText(['Yes', 'No']);
-    await expect(node(page, 'Has an owner?')).toHaveAttribute('data-node-type', 'decision');
+    await expect(node(page, 'Owner check')).toHaveAttribute('data-node-type', 'decision');
     await expect(node(page, 'Contact created')).toHaveAttribute('data-node-type', 'terminal');
 
     // Tidy layout: children sit below their parent, branches side by side.
     const box = async (label: string) => (await node(page, label).boundingBox())!;
-    expect((await box('Has an owner?')).y).toBeGreaterThan((await box('Contact created')).y);
+    expect((await box('Owner check')).y).toBeGreaterThan((await box('Contact created')).y);
     expect((await box('Rotate to SDR team')).x).toBeGreaterThan((await box('Notify owner')).x);
-    expect(
-      Math.abs((await box('Rotate to SDR team')).y - (await box('Notify owner')).y),
-    ).toBeLessThan(2);
+    // Read both at once: the view may still be gliding to the new step.
+    await expect
+      .poll(async () =>
+        Math.abs((await box('Rotate to SDR team')).y - (await box('Notify owner')).y),
+      )
+      .toBeLessThan(2);
   });
 
   test('Escape on a new empty step removes it; on an existing step restores the label', async ({
@@ -232,7 +235,7 @@ test.describe('sheets and details', () => {
 
   test('workbook settings take a client logo', async ({ page }) => {
     await newWorkbook(page);
-    await page.getByRole('button', { name: 'Untitled workbook' }).click();
+    await page.getByRole('button', { name: 'Workbook settings' }).click();
     const dialog = page.getByRole('dialog', { name: 'Workbook settings' });
     await dialog.getByLabel('Title', { exact: true }).fill('Example Co. workflows');
     await dialog.getByLabel('Client', { exact: true }).fill('Example Co.');

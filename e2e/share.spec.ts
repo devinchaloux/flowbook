@@ -196,7 +196,7 @@ test.describe('sharing with clients', () => {
     browser,
   }) => {
     await openSample(page, files);
-    await page.getByRole('button', { name: /Example Co\. RevOps workflows/ }).click();
+    await page.getByRole('button', { name: 'Workbook settings' }).click();
     const settings = page.getByRole('dialog', { name: 'Workbook settings' });
     await settings.getByLabel('Name', { exact: true }).fill('Harbor Consulting');
     await settings.getByRole('combobox', { name: 'Header' }).selectOption('brand');
@@ -212,7 +212,7 @@ test.describe('sharing with clients', () => {
 
     page.once('dialog', (d) => d.accept()); // discard unsaved changes
     await page.getByRole('button', { name: 'New', exact: true }).click();
-    await page.getByRole('button', { name: 'Untitled workbook' }).click();
+    await page.getByRole('button', { name: 'Workbook settings' }).click();
     await expect(settings.getByLabel('Name', { exact: true })).toHaveValue('Harbor Consulting');
   });
 });
