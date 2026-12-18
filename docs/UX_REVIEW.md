@@ -157,7 +157,9 @@ Shipped as planned; the "done when" checks are in `e2e/inplace.spec.ts`. Settled
 - Find in the editor, **Ctrl/⌘+F** (B6).
 - **Done when:** changing type, color and text size never opens the right panel. With nothing selected, the canvas is full width.
 
-### 6.4 App bar, menus and look (M)
+### 6.4 App bar, menus and look (M): done, except the keyboard model and icon set (questions 1 and 4)
+
+The menus, first-save prompt and visual pass are in; the "done when" check is in `e2e/menus.spec.ts`. Settled while building: the canvas toolbar (+ Step, Type…, Group, Outline…, Tidy up) went away, since Insert and Arrange hold the same commands; the first-save prompt sits beside the saved status in the app bar instead of a banner, so the canvas never shifts; Undo and Redo use two hand-drawn arrows until question 4 is answered.
 
 - App bar with menus showing shortcuts, icon buttons, saved status, Share and Export (E1, E3).
 - Keyboard model: Enter continues the flow, Tab adds a branch, Ctrl/⌘+arrow adds a step in that direction. Shortcuts help is rewritten to match (A3). _(Needs your call: see the questions below.)_

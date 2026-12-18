@@ -11,26 +11,24 @@ import {
   type NodeChangeset,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FlowNodeData, SheetData } from '../format';
 import { applyPositions, computeLayout, preloadLayout, type Positions } from '../layout/elkLayout';
 import { containerRects, isContainer, updateMembership } from '../model/containers';
 import { DEFAULT_SIZE, findNode } from '../model/graph';
 import { getActiveSheet, historyMoveCount, useActiveSheet, useEditor } from '../store/editorStore';
-import { useUi } from '../store/uiStore';
+import { showsMinimap, useUi } from '../store/uiStore';
+import { setCanvasHandle } from './canvasHandle';
 import {
   NEW_NODE_OFFSET,
-  addChildOfSelection,
   addFreeNode,
   alignSelection,
   connectNodes,
   dropInTidy,
   reconnect,
   distributeSelection,
-  groupSelection,
   startEditingEdge,
   startEditingNode,
-  tidyUp,
 } from './commands';
 import { Legend } from '../shared/Legend';
 import { LabeledEdge, type LabeledFlowEdge } from './LabeledEdge';
@@ -58,8 +56,6 @@ const edgeTypes = { labeled: LabeledEdge };
 const GRID = 20;
 /** Keeps fitted diagrams clear of the toolbar along the top of the canvas. */
 const INSETS: Insets = { top: 72, right: 40, bottom: 40, left: 40 };
-/** Sheets with at least this many steps show the minimap unless it was turned off. */
-const MINIMAP_AUTO = 60;
 
 export function Canvas() {
   const sheet = useActiveSheet();
@@ -87,16 +83,14 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
   const down = sheet.layoutDirection === 'down';
 
   const zoom = useCanvasZoom(INSETS, sheet.layoutDirection);
-  useEditorKeyboard(zoom, () => {
-    // Center of the visible canvas, for adding a node with nothing selected.
-    const rect = wrapper.current?.getBoundingClientRect();
-    if (!rect) return { x: 0, y: 0 };
-    const p = flow.screenToFlowPosition({
-      x: rect.left + rect.width / 2,
-      y: rect.top + rect.height / 3,
-    });
-    return { x: p.x - NEW_NODE_OFFSET.x, y: p.y - NEW_NODE_OFFSET.y };
-  });
+  // Center of the visible canvas, for adding a node with nothing selected.
+  const center = useCallback(() => centerOf(wrapper.current, flow), [flow]);
+  useEditorKeyboard(zoom, center);
+  // The app bar's menus zoom and add steps through this.
+  useEffect(() => {
+    setCanvasHandle({ zoom, center });
+    return () => setCanvasHandle(null);
+  }, [zoom, center]);
   useEffect(preloadLayout, []);
   useAutoLayout(sheet);
   const onMoveStart = useOpenView(sheet, zoom);
@@ -244,8 +238,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
   const multi = selection.nodes.length >= 2;
   // Marked while a layout is waiting or running, so tests can wait for steps to settle.
   const laying = useEditor((s) => s.layoutPending || s.layoutRunning);
-  const minimapShown =
-    minimap === 'on' || (minimap === 'auto' && sheet.nodes.length >= MINIMAP_AUTO);
+  const minimapShown = showsMinimap(minimap, sheet.nodes.length);
 
   /** Right-click: select what was clicked (unless it is already selected) and show its menu. */
   function openMenu(e: React.MouseEvent | MouseEvent, target: { node?: string; edge?: string }) {
@@ -389,76 +382,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
       >
         <Background gap={GRID} size={1} />
         {minimapShown && <MiniMap pannable zoomable ariaLabel="Overview" position="bottom-left" />}
-        <ZoomControl zoom={zoom}>
-          <button
-            aria-pressed={minimapShown}
-            onClick={() => useUi.getState().setView({ minimap: minimapShown ? 'off' : 'on' })}
-            title="Show or hide the overview map"
-          >
-            Map
-          </button>
-          <button
-            aria-pressed={showLegend}
-            onClick={() => useUi.getState().setView({ editorLegend: !showLegend })}
-            title="Preview the color legend readers see"
-          >
-            Legend
-          </button>
-          <span className="divider" />
-        </ZoomControl>
-        <Panel position="top-left" className="canvas-toolbar">
-          <button
-            onClick={() =>
-              useEditor.getState().selection.nodes.length === 1
-                ? addChildOfSelection()
-                : addFreeNode(centerOf(wrapper.current, flow))
-            }
-            title="Add a step (Tab adds a child of the selected step)"
-          >
-            + Step
-          </button>
-          <button
-            onClick={() =>
-              useEditor.getState().selection.nodes.length === 1
-                ? addChildOfSelection('decision')
-                : addFreeNode(centerOf(wrapper.current, flow), 'decision')
-            }
-          >
-            + Decision
-          </button>
-          <span className="divider" />
-          <button
-            onClick={() => useUi.getState().set({ typeMenuOpen: true })}
-            disabled={selection.nodes.length === 0}
-            title="Change type (/)"
-          >
-            Type…
-          </button>
-          <button
-            onClick={() => groupSelection()}
-            disabled={selection.nodes.length === 0}
-            title="Put the selected steps in a group (Ctrl/⌘+G)"
-          >
-            Group
-          </button>
-          <button
-            onClick={() => groupSelection('lane')}
-            disabled={selection.nodes.length === 0}
-            title="Put the selected steps in a swimlane"
-          >
-            Lane
-          </button>
-          <span className="divider" />
-          <button
-            onClick={() => useUi.getState().set({ outlineOpen: true })}
-            title="Type or paste an indented list to add steps"
-          >
-            Outline…
-          </button>
-          <button onClick={tidyUp} title="Lay out the whole sheet now">
-            Tidy up
-          </button>
-        </Panel>
+        <ZoomControl zoom={zoom} />
         {freeform && multi && (
           <Panel position="top-center" className="canvas-toolbar align-toolbar" aria-label="Align">
             <button onClick={() => alignSelection('left')}>Align left</button>

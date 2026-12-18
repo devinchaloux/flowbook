@@ -15,6 +15,7 @@ import {
   openDetails,
   openSettings,
   useTool,
+  menu,
 } from './fixtures';
 
 const details = (page: Page) => page.getByRole('complementary', { name: 'Details' });
@@ -80,9 +81,10 @@ test.describe('RevOps kit and faster building', () => {
     await details(page).getByRole('combobox', { name: 'Action', exact: true }).fill('Webhook');
     await expect(node(page, 'Log the hand-off').locator('.shape-tag')).toContainText('Webhook');
 
-    // An outline under the selected step.
+    // An outline under the selected step (once the steps have settled after that change).
+    await expect(page.locator('.canvas')).toHaveAttribute('data-layout', 'idle');
     await node(page, 'Send internal notification to the SMB manager').click();
-    await page.getByRole('button', { name: 'Outline…' }).click();
+    await menu(page, 'Insert', 'Steps from a list…');
     const dialog = page.getByRole('dialog', { name: 'Add from an outline' });
     await dialog
       .getByLabel('Outline')
@@ -294,9 +296,9 @@ test.describe('RevOps kit and faster building', () => {
   }) => {
     await fromTemplate(page, /Decision tree/);
     const legend = page.getByRole('group', { name: 'Legend' });
-    // Off while editing, until previewed from the zoom bar.
+    // Off while editing, until previewed from View.
     await expect(legend).toHaveCount(0);
-    await page.getByRole('button', { name: 'Legend', exact: true }).click();
+    await menu(page, 'View', 'Legend');
     await expect(legend).toContainText('Decision');
     await expect(legend).toContainText('Process step');
 

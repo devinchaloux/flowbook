@@ -11,6 +11,7 @@ import {
   shareLink,
   test,
   openSettings,
+  menu,
 } from './fixtures';
 
 const viewerLabels = nodeLabels;
@@ -211,7 +212,7 @@ test.describe('sharing with clients', () => {
     await client.context().close();
 
     page.once('dialog', (d) => d.accept()); // discard unsaved changes
-    await page.getByRole('button', { name: 'New', exact: true }).click();
+    await menu(page, 'File', 'New workbook');
     await openSettings(page, 'Branding');
     await expect(settings.getByLabel('Name', { exact: true })).toHaveValue('Harbor Consulting');
   });

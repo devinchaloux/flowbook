@@ -11,6 +11,7 @@ import {
   shareLink,
   stepToolbar,
   test,
+  menu,
 } from './fixtures';
 
 /** Every rule axe checks (WCAG 2.2 A and AA, plus best practices), with no violations. */
@@ -53,20 +54,22 @@ test.describe('Accessibility', () => {
     await page.keyboard.type('queue');
     await expectAccessible(page, 'find');
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Help' }).click();
-    await expectAccessible(page, 'help menu');
-    await page.getByRole('menuitem', { name: 'Keyboard shortcuts' }).click();
+    for (const name of ['File', 'Edit', 'View', 'Insert', 'Arrange', 'Help']) {
+      await page.getByRole('menubar').getByRole('menuitem', { name, exact: true }).click();
+      await expectAccessible(page, `${name} menu`);
+      await page.keyboard.press('Escape');
+    }
+    await menu(page, 'Help', 'Keyboard shortcuts');
     await expectAccessible(page, 'keyboard shortcuts');
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Help' }).click();
-    await page.getByRole('menuitem', { name: 'Diagnostics…' }).click();
+    await menu(page, 'Help', 'Diagnostics…');
     await expectAccessible(page, 'diagnostics');
     await page.keyboard.press('Escape');
     await node(page, 'Which region?').click({ button: 'right' });
     await expectAccessible(page, 'step menu');
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Map' }).click();
-    await page.getByRole('button', { name: 'Legend', exact: true }).click();
+    await menu(page, 'View', 'Overview map');
+    await menu(page, 'View', 'Legend');
     await expectAccessible(page, 'editor with minimap and legend');
     await page.getByRole('button', { name: 'Share…' }).click();
     await expectAccessible(page, 'share dialog');

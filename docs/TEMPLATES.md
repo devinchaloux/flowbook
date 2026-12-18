@@ -14,7 +14,7 @@ Flowbook ships with five built-in templates. A team can add its own by keeping o
 2. Save it into the **Templates** folder with a clear name, such as `Lead routing - round robin.flowbook`.
 3. Fill in each sheet's summary, so people know what the template is for.
 
-To change a template later, open the file itself with **Open…** (not from a template) and save it.
+To change a template later, open the file itself with **File → Open…** (not from a template) and save it.
 
 ## Use a template
 

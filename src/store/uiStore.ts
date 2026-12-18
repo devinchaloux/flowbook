@@ -13,6 +13,14 @@ export interface ViewPrefs {
 }
 const defaultView: ViewPrefs = { minimap: 'auto', editorLegend: false };
 
+/** Sheets with at least this many steps show the minimap unless it was turned off. */
+const MINIMAP_AUTO = 60;
+
+/** Whether the overview map shows for a sheet with this many steps. */
+export function showsMinimap(pref: ViewPrefs['minimap'], steps: number): boolean {
+  return pref === 'on' || (pref === 'auto' && steps >= MINIMAP_AUTO);
+}
+
 function readView(): ViewPrefs {
   try {
     const saved = JSON.parse(localStorage.getItem(VIEW_KEY) ?? '{}') as Partial<ViewPrefs>;

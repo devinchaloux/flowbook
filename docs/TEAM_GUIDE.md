@@ -54,11 +54,11 @@ Clients don't need an account, Box access to the working file, or Flowbook insta
 
 ## Day to day
 
-- **Saving.** With autosave on, Flowbook saves a moment after each change. **Ctrl+S** (Windows) or **Cmd+S** (Mac) saves now.
+- **Saving.** A new workbook shows **Save to Box** once you've changed it: save it into your Box folder. After that, Flowbook saves a moment after each change (turn this off under **File → Autosave**). **Ctrl+S** (Windows) or **Cmd+S** (Mac) saves now.
 - **Two people, one file.** Box doesn't merge changes. If someone saved after you opened the file, Flowbook says **"This file changed after you opened it"** and lets you choose: save yours as a copy, load theirs, or overwrite. Agree who edits which workbook.
 - **A closed tab or a crash.** Unsaved work comes back under **Unsaved work** on the start screen.
 - **Big flows.** Flowbook handles sheets of several hundred steps. Past about 150 steps, a flow is easier for clients to read as several sheets joined by link steps (the **Link** button on a step's toolbar).
-- **Getting around.** Scroll (or two-finger swipe) to move around; hold **Ctrl** (Windows) or **Cmd** (Mac) while scrolling, or pinch, to zoom. Drag on empty space to select several steps; hold **Space** and drag to move the view. The zoom bar at the bottom right has **Fit** to see the whole sheet (**Shift+1**).
+- **Getting around.** Scroll (or two-finger swipe) to move around; hold **Ctrl** (Windows) or **Cmd** (Mac) while scrolling, or pinch, to zoom. Drag on empty space to select several steps; hold **Space** and drag to move the view. The zoom bar at the bottom right has **Fit** to see the whole sheet (**Shift+1**). The overview map and the color legend are under **View**.
 - **Building with the mouse.** Hover a step to see a **+** on each side. Click the one that points along the flow to add the next step, the one on the other side to put a step in before, or one at the side to add a step beside it. Drag a **+** onto another step to connect them, or onto empty space to choose what to add (a shape or a HubSpot action). To move a connector, click it, then drag either end onto another step.
 - **Moving steps.** On a Tidy sheet (the default), drag a step onto another step to move it there, along with everything after it. Drag it along its row to change the order. Anywhere else, it slides back. On a Freeform sheet, steps stay wherever you drop them.
 - **Changing a step.** Click a step and a toolbar appears above it: type, color, large text, link to another sheet, group and delete. Click a connector for its label, line (solid, dashed, dotted) and shape.
@@ -68,6 +68,7 @@ Clients don't need an account, Box access to the working file, or Flowbook insta
 - **Finding a step.** **Ctrl+F** (Windows) or **Cmd+F** (Mac) searches every sheet by label, notes and fields. **Enter** goes to the next match.
 - **Right-click** a step, a connector or the canvas for what you can do there.
 - **Questions become decisions.** End a step's label with **?** and it turns into a decision with **Yes** and **No**. **Ctrl+Z** turns it back.
+- **Menus.** Every command is in the menus along the top (**File, Edit, View, Insert, Arrange, Help**), with its shortcut beside it. **F10** moves to the menus from the keyboard.
 - **Keyboard.** Press **?** in the editor for the shortcuts.
 
 ## For clients who use the keyboard or a screen reader

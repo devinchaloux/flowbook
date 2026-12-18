@@ -9,6 +9,7 @@ import {
   shareLink,
   test,
   typeLabel,
+  menu,
 } from './fixtures';
 
 const zoomLevel = (page: Page) =>
@@ -67,11 +68,9 @@ test.describe('moving around the canvas', () => {
     const trigger = 'Contact submits a demo request form';
     await expect(zoomLevel(page)).toHaveText('100%');
     await expect.poll(() => inView(page, trigger)).toBe(true);
-    // Clear of the toolbar floating over the top of the canvas.
-    const toolbar = (await page.locator('.canvas-toolbar').boundingBox())!;
-    expect((await node(page, trigger).boundingBox())!.y).toBeGreaterThan(
-      toolbar.y + toolbar.height,
-    );
+    // With room above it for the toolbar that floats over a selected step.
+    const canvasTop = (await page.locator('.react-flow').boundingBox())!.y;
+    expect((await node(page, trigger).boundingBox())!.y).toBeGreaterThan(canvasTop + 60);
 
     // Scrolling moves the canvas and leaves the zoom alone.
     const canvas = (await page.locator('.react-flow__pane').boundingBox())!;
@@ -254,23 +253,25 @@ test.describe('less on screen', () => {
     await expect(page.getByRole('button', { name: 'Untitled workbook' })).toBeVisible();
 
     await expect(page.locator('.react-flow__minimap')).toHaveCount(0);
-    const bar = page.getByRole('toolbar', { name: 'Zoom' });
-    await bar.getByRole('button', { name: 'Map' }).click();
+    await menu(page, 'View', 'Overview map');
     await expect(page.locator('.react-flow__minimap')).toHaveCount(1);
-    await expect(bar.getByRole('button', { name: 'Map' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('menubar').getByRole('menuitem', { name: 'View' }).click();
+    await expect(page.getByRole('menuitemcheckbox', { name: 'Overview map' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await page.keyboard.press('Escape');
     // The choice is remembered.
     await page.reload();
     await page.getByRole('button', { name: 'New workbook' }).click();
     await expect(page.locator('.react-flow__minimap')).toHaveCount(1);
 
     await expect(page.getByText(/^Diagnostics/)).toHaveCount(0);
-    await page.getByRole('button', { name: 'Help' }).click();
-    await page.getByRole('menuitem', { name: 'Diagnostics…' }).click();
+    await menu(page, 'Help', 'Diagnostics…');
     const dialog = page.getByRole('dialog', { name: 'Diagnostics' });
     await expect(dialog.getByRole('button', { name: 'Copy diagnostics' })).toBeVisible();
     await dialog.getByRole('button', { name: 'Close' }).click();
-    await page.getByRole('button', { name: 'Help' }).click();
-    await page.getByRole('menuitem', { name: 'Keyboard shortcuts' }).click();
+    await menu(page, 'Help', 'Keyboard shortcuts');
     await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
   });
 });
