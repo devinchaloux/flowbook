@@ -203,7 +203,9 @@ test.describe('quick building', () => {
     await expect(menu).toHaveCount(0);
     await expect(node(page, 'Next step')).toHaveClass(/color-green/);
 
-    // A connector: dashed line, then delete it.
+    // A connector: dashed line, then delete it. (Let go of the step first: its toolbar floats
+    // over the connector.)
+    await page.keyboard.press('Escape');
     await page.locator('.react-flow__edge').first().click({ button: 'right', force: true });
     const edgeMenu = page.getByRole('menu', { name: 'Connector actions' });
     await edgeMenu.getByRole('menuitemradio', { name: 'Dashed line' }).click();

@@ -1,8 +1,9 @@
 import { SheetMeta } from '../shared/SheetMeta';
 import { useActiveSheet, useEditor } from '../store/editorStore';
+import { useUi } from '../store/uiStore';
 import { goBack } from './commands';
 
-/** The sheet's title and metadata, as readers will see it. Edited in the side panel. */
+/** The sheet's title and metadata, as readers will see it. Click the title for its settings. */
 export function SheetHeader() {
   const sheet = useActiveSheet();
   const backTitle = useEditor((s) =>
@@ -13,6 +14,7 @@ export function SheetHeader() {
     <SheetMeta
       sheet={sheet}
       back={backTitle !== undefined ? { title: backTitle, onClick: goBack } : undefined}
+      onEdit={() => useUi.getState().set({ settingsOpen: 'sheet' })}
     />
   );
 }

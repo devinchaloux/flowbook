@@ -57,10 +57,15 @@ Clients don't need an account, Box access to the working file, or Flowbook insta
 - **Saving.** With autosave on, Flowbook saves a moment after each change. **Ctrl+S** (Windows) or **Cmd+S** (Mac) saves now.
 - **Two people, one file.** Box doesn't merge changes. If someone saved after you opened the file, Flowbook says **"This file changed after you opened it"** and lets you choose: save yours as a copy, load theirs, or overwrite. Agree who edits which workbook.
 - **A closed tab or a crash.** Unsaved work comes back under **Unsaved work** on the start screen.
-- **Big flows.** Flowbook handles sheets of several hundred steps. Past about 150 steps, a flow is easier for clients to read as several sheets joined by link steps (a step's **Links to sheet** field).
+- **Big flows.** Flowbook handles sheets of several hundred steps. Past about 150 steps, a flow is easier for clients to read as several sheets joined by link steps (the **Link** button on a step's toolbar).
 - **Getting around.** Scroll (or two-finger swipe) to move around; hold **Ctrl** (Windows) or **Cmd** (Mac) while scrolling, or pinch, to zoom. Drag on empty space to select several steps; hold **Space** and drag to move the view. The zoom bar at the bottom right has **Fit** to see the whole sheet (**Shift+1**).
 - **Building with the mouse.** Hover a step to see a **+** on each side. Click the one that points along the flow to add the next step, the one on the other side to put a step in before, or one at the side to add a step beside it. Drag a **+** onto another step to connect them, or onto empty space to choose what to add (a shape or a HubSpot action). To move a connector, click it, then drag either end onto another step.
 - **Moving steps.** On a Tidy sheet (the default), drag a step onto another step to move it there, along with everything after it. Drag it along its row to change the order. Anywhere else, it slides back. On a Freeform sheet, steps stay wherever you drop them.
+- **Changing a step.** Click a step and a toolbar appears above it: type, color, large text, link to another sheet, group and delete. Click a connector for its label, line (solid, dashed, dotted) and shape.
+- **Notes and HubSpot fields.** Click **Details** on the toolbar, or press **Alt+Enter**. **Esc** closes the panel.
+- **HubSpot actions.** On an Action step, click **Choose action** and pick one, such as Set property. Its pattern goes in the label ("Set property: ___ = ___"): type over each blank, press **Tab** for the next one, and the fields fill in from the label.
+- **Settings.** The **Settings** button in the top bar has tabs for the workbook, the current sheet and branding. Click the sheet's title to go straight to its settings.
+- **Finding a step.** **Ctrl+F** (Windows) or **Cmd+F** (Mac) searches every sheet by label, notes and fields. **Enter** goes to the next match.
 - **Right-click** a step, a connector or the canvas for what you can do there.
 - **Questions become decisions.** End a step's label with **?** and it turns into a decision with **Yes** and **No**. **Ctrl+Z** turns it back.
 - **Keyboard.** Press **?** in the editor for the shortcuts.

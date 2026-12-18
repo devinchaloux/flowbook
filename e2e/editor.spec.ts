@@ -4,10 +4,13 @@ import {
   node,
   nodeLabels,
   nodes,
+  openDetails,
+  openSettings,
   sheetTab,
   sheetTabs,
   test,
   typeLabel,
+  useTool,
 } from './fixtures';
 
 test.describe('building with the keyboard', () => {
@@ -185,34 +188,48 @@ test.describe('sheets and details', () => {
     await expect(sheetTabs(page)).toHaveText(['Sheet 1', 'Lead routing']);
   });
 
-  test('the details panel edits steps and the sheet header', async ({ page }) => {
+  test('the toolbar styles steps, the details panel holds notes, Settings the sheet', async ({
+    page,
+  }) => {
     await newWorkbook(page);
     await page.keyboard.press('Enter');
     await typeLabel(page, 'Set lifecycle stage');
-    await page.getByLabel('Type').selectOption('hubspot.action');
-    await page.getByLabel('Notes').fill('Only for contacts from paid ads.');
-    await page.getByLabel('Property').fill('lifecyclestage');
-    await page.getByRole('button', { name: 'Green' }).click();
+    await useTool(page, /^Type/, 'Action');
+    await useTool(page, /^Color/, 'Green');
     const step = node(page, 'Set lifecycle stage');
     await expect(step).toHaveAttribute('data-node-type', 'hubspot.action');
     await expect(step).toHaveClass(/color-green/);
-    await expect(step.getByText('Notes')).toBeVisible();
+    // None of that opened the side panel.
+    await expect(page.getByRole('complementary', { name: 'Details' })).toHaveCount(0);
 
-    await page.keyboard.press('Escape'); // nothing selected: sheet details
-    await page.getByLabel('Title').fill('Paid ads intake');
-    await page.getByLabel('Status').selectOption('live');
-    await page.getByLabel('Summary').fill('What happens to paid-ad leads.');
+    const details = await openDetails(page);
+    await expect(details.getByLabel('Notes')).toBeFocused();
+    await details.getByLabel('Notes').fill('Only for contacts from paid ads.');
+    await details.getByLabel('Property').fill('lifecyclestage');
+    await expect(step.getByText('Notes')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(details).toHaveCount(0);
+
+    await page.keyboard.press('Escape'); // nothing selected
+    const settings = await openSettings(page, 'Sheet');
+    await settings.getByLabel('Title').fill('Paid ads intake');
+    await settings.getByLabel('Status').selectOption('live');
+    await settings.getByLabel('Summary').fill('What happens to paid-ad leads.');
+    await settings.getByLabel('Source link').fill('not a link');
+    await expect(settings.getByText('Enter a full link')).toBeVisible();
+    await settings.getByRole('button', { name: 'Done' }).click();
     const header = page.locator('.sheet-header');
     await expect(header.getByRole('heading')).toHaveText('Paid ads intake');
     await expect(header.getByText('Live')).toBeVisible();
     await expect(header.getByText('What happens to paid-ad leads.')).toBeVisible();
-    await page.getByLabel('Source link').fill('not a link');
-    await expect(page.getByText('Enter a full link')).toBeVisible();
   });
 
   test('freeform sheets can be dragged and aligned', async ({ page }) => {
     await newWorkbook(page);
-    await page.getByLabel('Layout').selectOption('freeform');
+    const settings = await openSettings(page, 'Sheet');
+    await settings.getByLabel('Layout').selectOption('freeform');
+    await settings.getByRole('button', { name: 'Done' }).click();
+    await page.locator('.react-flow__pane').click();
     await page.keyboard.press('Enter');
     await typeLabel(page, 'One', 'Tab');
     await typeLabel(page, 'Two');
@@ -235,8 +252,7 @@ test.describe('sheets and details', () => {
 
   test('workbook settings take a client logo', async ({ page }) => {
     await newWorkbook(page);
-    await page.getByRole('button', { name: 'Workbook settings' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Workbook settings' });
+    const dialog = await openSettings(page, 'Workbook');
     await dialog.getByLabel('Title', { exact: true }).fill('Example Co. workflows');
     await dialog.getByLabel('Client', { exact: true }).fill('Example Co.');
     const png = Buffer.from(

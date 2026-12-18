@@ -149,9 +149,9 @@ function WorkbookName() {
       )}
       <button
         className="icon-button"
-        onClick={() => useUi.getState().set({ settingsOpen: true })}
-        title="Workbook settings"
-        aria-label="Workbook settings"
+        onClick={() => useUi.getState().set({ settingsOpen: 'workbook' })}
+        title="Settings"
+        aria-label="Settings"
       >
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
           <path

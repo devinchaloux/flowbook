@@ -1,6 +1,17 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
-import { expect, node, nodes, openSample, routingWorkbook, shareLink, test } from './fixtures';
+import {
+  expect,
+  node,
+  nodes,
+  openDetails,
+  openSample,
+  openSettings,
+  routingWorkbook,
+  shareLink,
+  stepToolbar,
+  test,
+} from './fixtures';
 
 /** Every rule axe checks (WCAG 2.2 A and AA, plus best practices), with no violations. */
 async function expectAccessible(page: Page, where: string) {
@@ -25,10 +36,22 @@ test.describe('Accessibility', () => {
     await openSample(page, files, 'Routing.flowbook', routingWorkbook(), 'Lead routing');
     await expectAccessible(page, 'editor');
     await node(page, 'Which region?').click();
+    await expectAccessible(page, 'selection toolbar');
+    await stepToolbar(page).getByRole('button', { name: /^Type/ }).click();
+    await expectAccessible(page, 'type menu');
+    await page.keyboard.press('Escape');
+    await openDetails(page);
     await expectAccessible(page, 'details panel');
+    await page.keyboard.press('Escape');
 
-    await page.getByTitle('Workbook settings').click();
-    await expectAccessible(page, 'workbook settings');
+    for (const tab of ['Workbook', 'Sheet', 'Branding'] as const) {
+      await openSettings(page, tab);
+      await expectAccessible(page, `${tab} settings`);
+      await page.keyboard.press('Escape');
+    }
+    await page.keyboard.press('Control+f');
+    await page.keyboard.type('queue');
+    await expectAccessible(page, 'find');
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Help' }).click();
     await expectAccessible(page, 'help menu');

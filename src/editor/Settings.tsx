@@ -3,8 +3,9 @@ import type { BrandThemeData, WorkbookData } from '../format';
 import { BrandFont, HeaderStyle } from '../format';
 import { brandStyle, fontNames } from '../shared/brand';
 import { emptyBrand, readDefaultBrand, saveDefaultBrand } from './brandDefault';
-import { useEditor } from '../store/editorStore';
-import { useUi } from '../store/uiStore';
+import { useActiveSheet, useEditor } from '../store/editorStore';
+import { useUi, type SettingsTab } from '../store/uiStore';
+import { SheetSettings } from './SheetSettings';
 
 const MAX_LOGO_SIDE = 400;
 
@@ -23,10 +24,21 @@ async function logoToDataUri(file: File): Promise<string> {
   return canvas.toDataURL('image/png');
 }
 
-export function WorkbookSettings() {
+const tabs: { id: SettingsTab; label: string }[] = [
+  { id: 'workbook', label: 'Workbook' },
+  { id: 'sheet', label: 'Sheet' },
+  { id: 'branding', label: 'Branding' },
+];
+
+/** All the settings in one place: the workbook, the sheet on screen, and your branding. */
+export function Settings() {
+  const tab = useUi((s) => s.settingsOpen) || 'workbook';
   const workbook = useEditor((s) => s.doc?.file.workbook);
+  const sheet = useActiveSheet();
   const dialog = useRef<HTMLDialogElement>(null);
+  const tabRefs = useRef<Partial<Record<SettingsTab, HTMLButtonElement | null>>>({});
   const close = () => useUi.getState().set({ settingsOpen: false });
+  const show = (id: SettingsTab) => useUi.getState().set({ settingsOpen: id });
 
   useEffect(() => {
     dialog.current?.showModal();
@@ -37,8 +49,59 @@ export function WorkbookSettings() {
     useEditor.getState().edit((f) => change(f.workbook), { merge: `workbook:${field}` });
 
   return (
-    <dialog ref={dialog} className="settings" onClose={close} aria-label="Workbook settings">
-      <h2>Workbook settings</h2>
+    <dialog ref={dialog} className="settings" onClose={close} aria-label="Settings">
+      <h2>Settings</h2>
+      <div
+        className="tabs"
+        role="tablist"
+        aria-label="Settings"
+        onKeyDown={(e) => {
+          const at = tabs.findIndex((t) => t.id === tab);
+          const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+          if (!step) return;
+          e.preventDefault();
+          const next = tabs[(at + step + tabs.length) % tabs.length]!.id;
+          show(next);
+          tabRefs.current[next]?.focus();
+        }}
+      >
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            ref={(el) => void (tabRefs.current[t.id] = el)}
+            role="tab"
+            id={`settings-tab-${t.id}`}
+            aria-selected={tab === t.id}
+            aria-controls={`settings-panel-${t.id}`}
+            tabIndex={tab === t.id ? 0 : -1}
+            onClick={() => show(t.id)}
+          >
+            {t.id === 'sheet' && sheet ? `Sheet: ${sheet.title || 'Untitled'}` : t.label}
+          </button>
+        ))}
+      </div>
+      <div
+        className="tab-panel"
+        role="tabpanel"
+        id={`settings-panel-${tab}`}
+        aria-labelledby={`settings-tab-${tab}`}
+      >
+        {tab === 'workbook' && <WorkbookTab workbook={workbook} edit={edit} />}
+        {tab === 'sheet' && sheet && <SheetSettings key={sheet.id} sheet={sheet} />}
+        {tab === 'branding' && <BrandSection theme={workbook.theme} edit={edit} />}
+      </div>
+      <div className="actions end">
+        <button className="primary" onClick={() => dialog.current?.close()}>
+          Done
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
+function WorkbookTab({ workbook, edit }: { workbook: WorkbookData; edit: Edit }) {
+  return (
+    <div className="settings-body">
       <label>
         Title
         <input
@@ -73,13 +136,7 @@ export function WorkbookSettings() {
           })
         }
       />
-      <BrandSection theme={workbook.theme} edit={edit} />
-      <div className="actions end">
-        <button className="primary" onClick={() => dialog.current?.close()}>
-          Done
-        </button>
-      </div>
-    </dialog>
+    </div>
   );
 }
 
@@ -150,8 +207,8 @@ function BrandSection({ theme, edit }: { theme: BrandThemeData | undefined; edit
   const saved = readDefaultBrand();
 
   return (
-    <fieldset className="brand">
-      <legend>Your branding on client deliverables</legend>
+    <div className="settings-body brand">
+      <p className="hint">Your branding on client deliverables: the HTML file, links and PDFs.</p>
       <label>
         Name
         <input
@@ -236,6 +293,6 @@ function BrandSection({ theme, edit }: { theme: BrandThemeData | undefined; edit
         )}
       </div>
       {note && <p className="hint">{note}</p>}
-    </fieldset>
+    </div>
   );
 }

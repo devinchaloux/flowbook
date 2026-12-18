@@ -17,6 +17,7 @@
   --error-bg: #fdecec;
   --error-line: #e59a9a;
   --radius: 8px;
+  --find-match: #f5b83d;
 
   /* Node palette: fill, border, text. Files store the key, never the color. */
   --neutral-fill: #f2f4f7;

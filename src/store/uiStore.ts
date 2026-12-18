@@ -47,13 +47,21 @@ function readAutosave(): boolean {
   }
 }
 
+/** The tabs of the Settings dialog. */
+export type SettingsTab = 'workbook' | 'sheet' | 'branding';
+
 /** Transient UI state that is not part of the workbook. */
 interface UiState extends ViewPrefs {
   typeMenuOpen: boolean;
+  /** The details panel (notes, HubSpot fields, links) for the selected step. */
+  detailsOpen: boolean;
+  /** The find bar (Ctrl/⌘+F). */
+  findOpen: boolean;
   contextMenu: ContextMenuState | null;
   diagnosticsOpen: boolean;
   shortcutsOpen: boolean;
-  settingsOpen: boolean;
+  /** The Settings dialog, open on this tab. */
+  settingsOpen: false | SettingsTab;
   shareOpen: boolean;
   outlineOpen: boolean;
   /** Choosing a template: for a new workbook, or for a new sheet in this one. */
@@ -73,6 +81,8 @@ interface UiState extends ViewPrefs {
 
 export const useUi = create<UiState>()((set, get) => ({
   typeMenuOpen: false,
+  detailsOpen: false,
+  findOpen: false,
   contextMenu: null,
   diagnosticsOpen: false,
   ...readView(),

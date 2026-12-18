@@ -11,6 +11,7 @@ import {
   sheetTabs,
   test,
   type Files,
+  openDetails,
 } from './fixtures';
 
 const share = (page: Page) => page.getByRole('dialog', { name: 'Share with a client' });
@@ -63,8 +64,9 @@ test.describe('PDF and pictures', () => {
     // A note to find in the appendix.
     await sheetTab(page, 'Decision tree').click();
     await page.getByTestId('node').filter({ hasText: 'Outcome A' }).click();
-    await page
-      .getByRole('complementary', { name: 'Details' })
+    await (
+      await openDetails(page)
+    )
       .getByLabel('Notes')
       .fill('Hand these to the client success team.');
 

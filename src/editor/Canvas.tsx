@@ -38,6 +38,8 @@ import { ShapeNode, type ShapeFlowNode } from './ShapeNode';
 import { ContainerNode, type ContainerFlowNode } from './ContainerNode';
 import { resizing } from './resizeState';
 import { OutlineDialog } from './OutlineDialog';
+import { FindBar } from './FindBar';
+import { StepToolbar } from './SelectionToolbar';
 import { TypeMenu } from './TypeMenu';
 import { useEditorKeyboard } from './useEditorKeyboard';
 import { stepAriaLabel } from '../shared/stepLabel';
@@ -75,6 +77,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
   const sheets = useEditor((s) => s.doc?.file.sheets);
   const typeMenuOpen = useUi((s) => s.typeMenuOpen);
   const outlineOpen = useUi((s) => s.outlineOpen);
+  const findOpen = useUi((s) => s.findOpen);
   const minimap = useUi((s) => s.minimap);
   const showLegend = useUi((s) => s.editorLegend);
   const contextMenu = useUi((s) => s.contextMenu);
@@ -480,6 +483,12 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         {sheet.nodes.length === 0 && (
           <Panel position="top-center" className="empty-hint">
             Press <kbd>Enter</kbd> or double-click to add the first step.
+          </Panel>
+        )}
+        <StepToolbar />
+        {findOpen && (
+          <Panel position="top-center" className="find-panel">
+            <FindBar />
           </Panel>
         )}
         {typeMenuOpen && (

@@ -1,28 +1,17 @@
-import { useState } from 'react';
-import {
-  BranchKind,
-  DelayKind,
-  NodeType,
-  SheetKind,
-  SheetStatus,
-  type FlowEdgeData,
-  type FlowNodeData,
-  type SheetData,
-} from '../format';
+import { useEffect, useRef } from 'react';
+import { BranchKind, DelayKind, type FlowNodeData, type SheetData } from '../format';
 import { findNode } from '../model/graph';
 import { useActiveSheet, useEditor } from '../store/editorStore';
+import { useUi } from '../store/uiStore';
 import {
+  closeDetails,
   linkTitleFor,
   linkToNewSheet,
   moveToContainer,
   openLinkedSheet,
-  tidyUp,
   ungroupSelection,
 } from './commands';
 import { containerIdOf, isContainer } from '../model/containers';
-
-const NEW_SHEET = '__new__';
-import { legendEntries } from '../shared/legendEntries';
 import {
   actionTypes,
   branchKindLabels,
@@ -31,39 +20,82 @@ import {
   hubspotFieldsFor,
   type HubspotKey,
 } from '../shared/hubspot';
-import { defaultColor, nodeTypeInfo, paletteColors, paletteNames } from '../shared/theme';
+import { nodeTypeInfo } from '../shared/theme';
 
-/** Right-hand panel: details of the selected step or connector, or of the sheet. */
+const NEW_SHEET = '__new__';
+
+/**
+ * The details of one step: notes, HubSpot fields, links and what clients see. Opens only when
+ * asked for (the selection toolbar, the right-click menu or Alt+Enter); type, color and text
+ * size are in the selection toolbar, and labels are edited on the canvas.
+ */
 export function DetailsPanel() {
   const sheet = useActiveSheet();
-  const selection = useEditor((s) => s.selection);
-  if (!sheet) return null;
+  const open = useUi((s) => s.detailsOpen);
+  const ids = useEditor((s) => s.selection);
+  const node =
+    sheet && ids.nodes.length === 1 && ids.edges.length === 0
+      ? findNode(sheet, ids.nodes[0]!)
+      : undefined;
+  const panel = useRef<HTMLElement>(null);
 
-  const nodes = selection.nodes
-    .map((id) => findNode(sheet, id))
-    .filter((n): n is FlowNodeData => !!n);
-  const edges = selection.edges
-    .map((id) => sheet.edges.find((e) => e.id === id))
-    .filter((e): e is FlowEdgeData => !!e);
+  // Nothing (or several things) selected: the canvas gets the whole width back.
+  useEffect(() => {
+    if (open && !node) useUi.getState().set({ detailsOpen: false });
+  }, [open, node]);
+  // Opening it moves the keyboard to its first field.
+  useEffect(() => {
+    if (open) panel.current?.querySelector<HTMLElement>('textarea, input, select')?.focus();
+  }, [open]);
 
+  if (!open || !sheet || !node) return null;
   return (
-    <aside className="details" aria-label="Details">
-      {nodes.length === 1 && edges.length === 0 ? (
-        <NodeDetails key={nodes[0]!.id} node={nodes[0]!} sheet={sheet} />
-      ) : nodes.length === 0 && edges.length === 1 ? (
-        <EdgeDetails key={edges[0]!.id} edge={edges[0]!} />
-      ) : nodes.length > 1 ? (
-        <MultiDetails nodes={nodes} />
+    <aside
+      ref={panel}
+      className="details"
+      aria-label="Details"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          closeDetails();
+        }
+      }}
+    >
+      <header className="details-head">
+        <div>
+          <h2>
+            {isContainer(node)
+              ? node.containerStyle === 'lane'
+                ? 'Swimlane'
+                : 'Group'
+              : nodeTypeInfo[node.type].label}
+          </h2>
+          <p className="details-label">{node.label || 'Untitled'}</p>
+        </div>
+        <button
+          className="icon-button"
+          onClick={closeDetails}
+          title="Close (Esc)"
+          aria-label="Close details"
+        >
+          <span aria-hidden>×</span>
+        </button>
+      </header>
+      {isContainer(node) ? (
+        <ContainerDetails key={node.id} node={node} sheet={sheet} edit={nodeEditor(node.id)} />
       ) : (
-        <SheetDetails key={sheet.id} sheet={sheet} />
+        <NodeDetails key={node.id} node={node} sheet={sheet} />
       )}
     </aside>
   );
 }
 
+type NodeEdit = (field: string, change: (node: FlowNodeData) => void, layout?: boolean) => void;
+
 /** Edit a field of one node. Typing in one field is a single undo step. */
-function useNodeEdit(id: string) {
-  return (field: string, change: (node: FlowNodeData) => void, layout = false) =>
+function nodeEditor(id: string): NodeEdit {
+  return (field, change, layout = false) =>
     useEditor.getState().editSheet(
       (s) => {
         const node = findNode(s, id);
@@ -74,89 +106,21 @@ function useNodeEdit(id: string) {
 }
 
 function NodeDetails({ node, sheet }: { node: FlowNodeData; sheet: SheetData }) {
-  const edit = useNodeEdit(node.id);
+  const edit = nodeEditor(node.id);
   const sheets = useEditor((s) => s.doc?.file.sheets ?? []);
   const isHubspot = node.type.startsWith('hubspot.');
-  const color = node.style?.color ?? defaultColor(node.type);
   const containers = sheet.nodes.filter(isContainer);
-  if (isContainer(node)) return <ContainerDetails node={node} sheet={sheet} edit={edit} />;
 
   return (
     <div className="details-body">
-      <h2>Step</h2>
-      <label>
-        Type
-        <select
-          value={node.type}
-          onChange={(e) => edit('type', (n) => (n.type = e.target.value as NodeType), true)}
-        >
-          {(['Shapes', 'HubSpot'] as const).map((group) => (
-            <optgroup key={group} label={group}>
-              {NodeType.options
-                .filter((t) => nodeTypeInfo[t].group === group)
-                .map((t) => (
-                  <option key={t} value={t}>
-                    {nodeTypeInfo[t].label}
-                  </option>
-                ))}
-            </optgroup>
-          ))}
-        </select>
-      </label>
-      <label>
-        Label
-        <textarea
-          rows={2}
-          value={node.label}
-          onChange={(e) => edit('label', (n) => (n.label = e.target.value), true)}
-        />
-      </label>
       <label>
         Notes
         <textarea
-          rows={5}
+          rows={6}
           value={node.details}
           placeholder="Details shown when someone clicks this step"
           onChange={(e) => edit('details', (n) => (n.details = e.target.value), true)}
         />
-      </label>
-      <fieldset className="swatches">
-        <legend>Color</legend>
-        {paletteColors.map((c) => (
-          <button
-            key={c}
-            className={`swatch color-${c}${c === color ? ' active' : ''}`}
-            aria-label={paletteNames[c]}
-            aria-pressed={c === color}
-            title={paletteNames[c]}
-            onClick={() =>
-              edit('color', (n) => {
-                n.style = { ...n.style, color: c };
-              })
-            }
-          />
-        ))}
-      </fieldset>
-      <label>
-        Text size
-        <select
-          value={node.style?.textSize ?? 'normal'}
-          onChange={(e) =>
-            edit(
-              'textSize',
-              (n) => {
-                const style = { ...n.style };
-                if (e.target.value === 'large') style.textSize = 'large';
-                else delete style.textSize;
-                n.style = style;
-              },
-              true,
-            )
-          }
-        >
-          <option value="normal">Normal</option>
-          <option value="large">Large</option>
-        </select>
       </label>
       {isHubspot && <HubspotFields node={node} edit={edit} />}
       <div className="link-field">
@@ -235,24 +199,24 @@ function ContainerDetails({
 }: {
   node: FlowNodeData;
   sheet: SheetData;
-  edit: (field: string, change: (node: FlowNodeData) => void, layout?: boolean) => void;
+  edit: NodeEdit;
 }) {
   const count = sheet.nodes.filter((n) => n.parentId === node.id).length;
-  const color = node.style?.color ?? defaultColor(node.type);
   const lane = node.containerStyle === 'lane';
   return (
     <div className="details-body">
-      <h2>{lane ? 'Swimlane' : 'Group'}</h2>
       <p className="hint">
         {count === 0
           ? 'Empty. Drag steps in, or press Tab to add one.'
           : `${count} step${count === 1 ? '' : 's'} inside. Press Tab to add another.`}
       </p>
       <label>
-        Title
-        <input
-          value={node.label}
-          onChange={(e) => edit('label', (n) => (n.label = e.target.value))}
+        Notes
+        <textarea
+          rows={4}
+          value={node.details}
+          placeholder={`Details shown when someone clicks this ${lane ? 'lane' : 'group'}`}
+          onChange={(e) => edit('details', (n) => (n.details = e.target.value))}
         />
       </label>
       <label>
@@ -274,32 +238,6 @@ function ContainerDetails({
           <option value="lane">Swimlane (full-width band)</option>
         </select>
       </label>
-      <label>
-        Notes
-        <textarea
-          rows={4}
-          value={node.details}
-          placeholder="Details shown when someone clicks this group"
-          onChange={(e) => edit('details', (n) => (n.details = e.target.value))}
-        />
-      </label>
-      <fieldset className="swatches">
-        <legend>Color</legend>
-        {paletteColors.map((c) => (
-          <button
-            key={c}
-            className={`swatch color-${c}${c === color ? ' active' : ''}`}
-            aria-label={paletteNames[c]}
-            aria-pressed={c === color}
-            title={paletteNames[c]}
-            onClick={() =>
-              edit('color', (n) => {
-                n.style = { ...n.style, color: c };
-              })
-            }
-          />
-        ))}
-      </fieldset>
       <label className="check">
         <input
           type="checkbox"
@@ -323,13 +261,7 @@ function ContainerDetails({
   );
 }
 
-function HubspotFields({
-  node,
-  edit,
-}: {
-  node: FlowNodeData;
-  edit: (field: string, change: (node: FlowNodeData) => void) => void;
-}) {
+function HubspotFields({ node, edit }: { node: FlowNodeData; edit: NodeEdit }) {
   const h = node.hubspot ?? {};
   // The fields this type uses, plus any others that already hold something.
   const offered = hubspotFieldsFor[node.type];
@@ -454,346 +386,3 @@ const placeholders: Partial<Record<HubspotKey, string>> = {
   value: 'e.g. Marketing qualified lead',
   delay: 'e.g. 2 days, Close date, Weekdays at 9am',
 };
-
-function EdgeDetails({ edge }: { edge: FlowEdgeData }) {
-  const edit = (field: string, change: (e: FlowEdgeData) => void, layout = false) =>
-    useEditor.getState().editSheet(
-      (s) => {
-        const target = s.edges.find((x) => x.id === edge.id);
-        if (target) change(target);
-      },
-      { merge: `edge:${edge.id}:${field}`, layout },
-    );
-  return (
-    <div className="details-body">
-      <h2>Connector</h2>
-      <label>
-        Label
-        <input
-          value={edge.label ?? ''}
-          placeholder="e.g. Yes, No, Lifecycle = MQL"
-          onChange={(e) =>
-            edit(
-              'label',
-              (x) => {
-                if (e.target.value) x.label = e.target.value;
-                else delete x.label;
-              },
-              true,
-            )
-          }
-        />
-      </label>
-      <label>
-        Line
-        <select
-          value={edge.style?.line ?? 'solid'}
-          onChange={(e) =>
-            edit('line', (x) => (x.style = { ...x.style, line: e.target.value as 'solid' }))
-          }
-        >
-          <option value="solid">Solid</option>
-          <option value="dashed">Dashed</option>
-          <option value="dotted">Dotted</option>
-        </select>
-      </label>
-      <label>
-        Shape
-        <select
-          value={edge.style?.shape ?? 'orthogonal'}
-          onChange={(e) =>
-            edit('shape', (x) => (x.style = { ...x.style, shape: e.target.value as 'orthogonal' }))
-          }
-        >
-          <option value="orthogonal">Right angles</option>
-          <option value="straight">Straight</option>
-          <option value="curved">Curved</option>
-        </select>
-      </label>
-    </div>
-  );
-}
-
-function MultiDetails({ nodes }: { nodes: FlowNodeData[] }) {
-  const ids = new Set(nodes.map((n) => n.id));
-  const editAll = (change: (n: FlowNodeData) => void, layout = false) =>
-    useEditor.getState().editSheet(
-      (s) => {
-        for (const n of s.nodes) if (ids.has(n.id)) change(n);
-      },
-      { layout },
-    );
-  return (
-    <div className="details-body">
-      <h2>{nodes.length} steps selected</h2>
-      <label>
-        Type
-        <select
-          value=""
-          onChange={(e) =>
-            e.target.value && editAll((n) => (n.type = e.target.value as NodeType), true)
-          }
-        >
-          <option value="">Change all to…</option>
-          {NodeType.options.map((t) => (
-            <option key={t} value={t}>
-              {nodeTypeInfo[t].group === 'HubSpot' ? 'HubSpot: ' : ''}
-              {nodeTypeInfo[t].label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <fieldset className="swatches">
-        <legend>Color</legend>
-        {paletteColors.map((c) => (
-          <button
-            key={c}
-            className={`swatch color-${c}`}
-            aria-label={paletteNames[c]}
-            title={paletteNames[c]}
-            onClick={() => editAll((n) => (n.style = { ...n.style, color: c }))}
-          />
-        ))}
-      </fieldset>
-    </div>
-  );
-}
-
-function SheetDetails({ sheet }: { sheet: SheetData }) {
-  const [urlError, setUrlError] = useState(false);
-  const [urlText, setUrlText] = useState(sheet.metadata.sourceUrl ?? '');
-  const edit = (field: string, change: (s: SheetData) => void) =>
-    useEditor.getState().editSheet(change, { merge: `sheet:${sheet.id}:${field}` });
-  const kindLabels: Record<SheetKind, string> = {
-    flowchart: 'Flowchart',
-    decisionTree: 'Decision tree',
-    hubspotWorkflow: 'HubSpot workflow',
-  };
-  const statusLabels: Record<SheetStatus, string> = {
-    live: 'Live',
-    draft: 'Draft',
-    proposed: 'Proposed',
-    deprecated: 'Deprecated',
-  };
-
-  return (
-    <div className="details-body">
-      <h2>Sheet</h2>
-      <label>
-        Title
-        <input
-          value={sheet.title}
-          onChange={(e) => edit('title', (s) => (s.title = e.target.value))}
-        />
-      </label>
-      <label>
-        Kind
-        <select
-          value={sheet.kind}
-          onChange={(e) => edit('kind', (s) => (s.kind = e.target.value as SheetKind))}
-        >
-          {SheetKind.options.map((k) => (
-            <option key={k} value={k}>
-              {kindLabels[k]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="row">
-        <label>
-          Layout
-          <select
-            value={sheet.layoutMode}
-            onChange={(e) => {
-              const mode = e.target.value as SheetData['layoutMode'];
-              edit('layoutMode', (s) => (s.layoutMode = mode));
-              if (mode === 'tidy') tidyUp();
-            }}
-          >
-            <option value="tidy">Tidy (automatic)</option>
-            <option value="freeform">Freeform</option>
-          </select>
-        </label>
-        <label>
-          Direction
-          <select
-            value={sheet.layoutDirection}
-            onChange={(e) => {
-              edit(
-                'direction',
-                (s) => (s.layoutDirection = e.target.value as SheetData['layoutDirection']),
-              );
-              tidyUp();
-            }}
-          >
-            <option value="down">Top to bottom</option>
-            <option value="right">Left to right</option>
-          </select>
-        </label>
-      </div>
-      <p className="hint">
-        {sheet.layoutMode === 'tidy'
-          ? 'Steps arrange themselves as you build. Drag a step onto another to move it there, or along its row to reorder.'
-          : 'Drag steps anywhere. Tidy up arranges them once.'}
-      </p>
-      <h3>Client view</h3>
-      <label>
-        Start with branches
-        <select
-          value={sheet.collapseBelowLevel ?? ''}
-          onChange={(e) =>
-            edit('collapse', (s) => {
-              const level = Number(e.target.value);
-              if (level) s.collapseBelowLevel = level;
-              else delete s.collapseBelowLevel;
-            })
-          }
-        >
-          <option value="">All open</option>
-          {[1, 2, 3, 4, 5].map((level) => (
-            <option key={level} value={level}>
-              Closed after level {level}
-            </option>
-          ))}
-        </select>
-      </label>
-      <p className="hint">
-        Clients start with an overview and open branches themselves. To close a single step’s
-        branch, select it and tick “Start collapsed for clients”.
-      </p>
-      <LegendSettings sheet={sheet} edit={edit} />
-      <h3>Header shown to readers</h3>
-      <label>
-        Status
-        <select
-          value={sheet.metadata.status ?? ''}
-          onChange={(e) =>
-            edit('status', (s) => {
-              const v = e.target.value as SheetStatus | '';
-              if (v) s.metadata.status = v;
-              else delete s.metadata.status;
-            })
-          }
-        >
-          <option value="">Not set</option>
-          {SheetStatus.options.map((k) => (
-            <option key={k} value={k}>
-              {statusLabels[k]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Owner
-        <input
-          value={sheet.metadata.owner ?? ''}
-          onChange={(e) =>
-            edit('owner', (s) => {
-              if (e.target.value) s.metadata.owner = e.target.value;
-              else delete s.metadata.owner;
-            })
-          }
-        />
-      </label>
-      <label>
-        Last reviewed
-        <input
-          type="date"
-          value={sheet.metadata.lastReviewed ?? ''}
-          onChange={(e) =>
-            edit('reviewed', (s) => {
-              if (e.target.value) s.metadata.lastReviewed = e.target.value;
-              else delete s.metadata.lastReviewed;
-            })
-          }
-        />
-      </label>
-      <label>
-        Source link
-        <input
-          value={urlText}
-          placeholder="https://app.hubspot.com/workflows/…"
-          aria-invalid={urlError}
-          onChange={(e) => {
-            const text = e.target.value.trim();
-            setUrlText(e.target.value);
-            const valid = !text || (/^https?:\/\//i.test(text) && URL.canParse(text));
-            setUrlError(!valid);
-            if (valid)
-              edit('url', (s) => {
-                if (text) s.metadata.sourceUrl = text;
-                else delete s.metadata.sourceUrl;
-              });
-          }}
-        />
-        {urlError && <span className="field-error">Enter a full link starting with https://</span>}
-      </label>
-      <label>
-        Summary
-        <textarea
-          rows={4}
-          value={sheet.metadata.summary ?? ''}
-          onChange={(e) =>
-            edit('summary', (s) => {
-              if (e.target.value) s.metadata.summary = e.target.value;
-              else delete s.metadata.summary;
-            })
-          }
-        />
-      </label>
-    </div>
-  );
-}
-
-function LegendSettings({
-  sheet,
-  edit,
-}: {
-  sheet: SheetData;
-  edit: (field: string, change: (s: SheetData) => void) => void;
-}) {
-  const entries = legendEntries(sheet);
-  if (entries.length < 2) return null;
-  return (
-    <>
-      <h3>Legend</h3>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={!sheet.legend?.hidden}
-          onChange={(e) =>
-            edit('legendHidden', (s) => {
-              const legend = { ...s.legend };
-              if (e.target.checked) delete legend.hidden;
-              else legend.hidden = true;
-              s.legend = legend;
-            })
-          }
-        />
-        Show the color legend
-      </label>
-      {!sheet.legend?.hidden && (
-        <div className="legend-names">
-          {entries.map((entry) => (
-            <label key={entry.color} className="legend-name">
-              <span className={`legend-swatch color-${entry.color}`} aria-hidden />
-              <span className="sr-only">Legend name for {paletteNames[entry.color]}</span>
-              <input
-                value={sheet.legend?.labels?.[entry.color] ?? ''}
-                placeholder={entry.defaultLabel}
-                onChange={(e) =>
-                  edit(`legend:${entry.color}`, (s) => {
-                    const labels = { ...s.legend?.labels };
-                    if (e.target.value) labels[entry.color] = e.target.value;
-                    else delete labels[entry.color];
-                    s.legend = { ...s.legend, labels };
-                  })
-                }
-              />
-            </label>
-          ))}
-        </div>
-      )}
-    </>
-  );
-}

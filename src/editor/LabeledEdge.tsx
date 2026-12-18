@@ -5,6 +5,7 @@ import { useEditor } from '../store/editorStore';
 import { startEditingEdge } from './commands';
 import { dashFor, edgeGeometry } from '../shared/edgeGeometry';
 import { LabelEditor } from './LabelEditor';
+import { ConnectorToolbar } from './SelectionToolbar';
 
 export type LabeledEdgeData = { edge: FlowEdgeData };
 export type LabeledFlowEdge = Edge<LabeledEdgeData, 'labeled'>;
@@ -25,6 +26,7 @@ export const LabeledEdge = memo(function LabeledEdge(props: EdgeProps<LabeledFlo
         style={{ strokeDasharray: dashFor[edge?.style?.line ?? 'solid'] }}
         interactionWidth={16}
       />
+      {selected && edge && <ConnectorToolbar edge={edge} x={labelX} y={labelY} />}
       {(edge?.label || editing) && (
         <EdgeLabelRenderer>
           <div

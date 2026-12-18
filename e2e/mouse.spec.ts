@@ -207,7 +207,10 @@ test.describe('Building with the mouse', () => {
     await typeLabel(page, 'Start', 'Tab');
     await typeLabel(page, 'Left');
     await settled(page);
+    // Left's toolbar floats over Start's lower "+": pointing at the part that shows moves the
+    // toolbar out of the way.
     await node(page, 'Start').hover();
+    await plus(page, 'Start', 'next').hover({ position: { x: 14, y: 2 } });
     await plus(page, 'Start', 'next').click();
     await typeLabel(page, 'Right');
     await settled(page);
@@ -227,7 +230,9 @@ test.describe('Building with the mouse', () => {
     const before = await saved();
     const startToRight = before.find((e) => e.link === 'Start > Right')!.id;
 
-    // Select Start > Right, then drag its tail from Start onto Left.
+    // Select Start > Right, then drag its tail from Start onto Left. (Let go of Right first:
+    // its toolbar floats over the connector.)
+    await page.keyboard.press('Escape');
     const edge = page.getByTestId(`rf__edge-${startToRight}`);
     await edge.locator('.react-flow__edge-interaction').click({ force: true });
     const tail = edge.locator('.react-flow__edgeupdater-source');

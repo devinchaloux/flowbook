@@ -11,8 +11,11 @@ const statusLabels = {
 export function SheetMeta({
   sheet,
   back,
+  onEdit,
 }: {
   sheet: SheetData;
+  /** In the editor: clicking the title opens the sheet's settings. */
+  onEdit?: () => void;
   /** After following a link: return to the sheet it came from. */
   back?: { title: string; onClick: () => void };
 }) {
@@ -25,7 +28,15 @@ export function SheetMeta({
             ← Back to {back.title}
           </button>
         )}
-        <h1>{sheet.title || 'Untitled sheet'}</h1>
+        <h1>
+          {onEdit ? (
+            <button className="sheet-title-button" onClick={onEdit} title="Sheet settings">
+              {sheet.title || 'Untitled sheet'}
+            </button>
+          ) : (
+            sheet.title || 'Untitled sheet'
+          )}
+        </h1>
         {status && <span className={`status status-${status}`}>{statusLabels[status]}</span>}
         {owner && <span className="meta">Owner: {owner}</span>}
         {lastReviewed && <span className="meta">Reviewed {lastReviewed}</span>}
