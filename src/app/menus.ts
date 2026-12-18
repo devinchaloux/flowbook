@@ -1,0 +1,263 @@
+import type { NodeType } from '../format';
+import { supportsSaveInPlace } from '../files/fileAccess';
+import { newWorkbook, openFile, save, saveAs } from '../files/fileActions';
+import { canvasHandle } from '../editor/canvasHandle';
+import {
+  addChildOfSelection,
+  addFreeNode,
+  alignSelection,
+  copySelectionText,
+  deleteSelection,
+  distributeSelection,
+  duplicateSelection,
+  groupSelection,
+  openDetails,
+  pasteFromClipboard,
+  selectAll,
+  startEditingEdge,
+  startEditingNode,
+  tidyUp,
+  ungroupSelection,
+} from '../editor/commands';
+import { getActiveSheet, useEditor } from '../store/editorStore';
+import { showsMinimap, useUi } from '../store/uiStore';
+import { modKey } from '../shared/useCanvasZoom';
+import { nodeTypeInfo } from '../shared/theme';
+
+const TEAM_GUIDE = 'https://github.com/devinchaloux/flowbook/blob/main/docs/TEAM_GUIDE.md';
+
+export interface MenuCommand {
+  kind: 'command';
+  label: string;
+  /** The shortcut, as shown in the menu and the shortcuts list. */
+  keys?: string;
+  run: () => unknown;
+  disabled?: boolean;
+  /** For on/off settings: shown with a check mark. */
+  checked?: boolean;
+}
+export interface MenuLink {
+  kind: 'link';
+  label: string;
+  href: string;
+}
+export type MenuEntry =
+  MenuCommand | MenuLink | { kind: 'separator' } | { kind: 'heading'; label: string };
+
+export interface MenuDef {
+  name: string;
+  /** Built when the menu opens, so it reflects the selection and settings right then. */
+  items: () => MenuEntry[];
+}
+
+const sep = { kind: 'separator' } as const;
+const cmd = (
+  label: string,
+  run: () => unknown,
+  options: { keys?: string; disabled?: boolean; checked?: boolean } = {},
+): MenuCommand => ({ kind: 'command', label, run, ...options });
+
+const editor = () => useEditor.getState();
+const ui = () => useUi.getState();
+
+/** Add a step of this type: after the selected step, or in the middle of the view. */
+function insert(type: NodeType) {
+  const { nodes } = editor().selection;
+  if (nodes.length === 1) addChildOfSelection(type);
+  else {
+    const at = canvasHandle()?.center() ?? { x: 0, y: 0 };
+    addFreeNode(at, type);
+  }
+}
+
+async function copyToClipboard(cut: boolean) {
+  const text = copySelectionText();
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    if (cut) deleteSelection();
+  } catch {
+    ui().set({
+      error: `The browser didn’t allow copying from the menu. Press ${modKey}+${cut ? 'X' : 'C'} instead.`,
+    });
+  }
+}
+
+/** The app bar's menus. Every command the editor has is here, with its shortcut. */
+export function appMenus(openFallback: () => void): MenuDef[] {
+  return [
+    {
+      name: 'File',
+      items: () => {
+        const { doc } = editor();
+        const { busy, autosave } = ui();
+        return [
+          cmd('New workbook', newWorkbook, { disabled: busy }),
+          cmd('New from a template…', () => ui().set({ templatesOpen: 'workbook' }), {
+            disabled: busy,
+          }),
+          cmd('Open…', () => openFile().then((ok) => ok || openFallback()), {
+            keys: `${modKey}+O`,
+            disabled: busy,
+          }),
+          sep,
+          cmd('Save', save, { keys: `${modKey}+S`, disabled: busy || !doc }),
+          cmd('Save as…', saveAs, { keys: `${modKey}+Shift+S`, disabled: busy || !doc }),
+          ...(supportsSaveInPlace
+            ? [
+                cmd('Autosave', () => ui().setAutosave(!autosave), {
+                  checked: autosave,
+                  disabled: !doc,
+                }),
+              ]
+            : []),
+          sep,
+          cmd('Share and export…', () => ui().set({ shareOpen: true }), { disabled: !doc }),
+          cmd('Settings…', () => ui().set({ settingsOpen: 'workbook' }), { disabled: !doc }),
+        ];
+      },
+    },
+    {
+      name: 'Edit',
+      items: () => {
+        const { doc, past, future, selection } = editor();
+        const none = selection.nodes.length === 0 && selection.edges.length === 0;
+        const nodes = selection.nodes.length;
+        const one = nodes === 1 && selection.edges.length === 0;
+        const oneEdge = selection.edges.length === 1 && nodes === 0;
+        return [
+          cmd('Undo', () => editor().undo(), { keys: `${modKey}+Z`, disabled: !past.length }),
+          cmd('Redo', () => editor().redo(), {
+            keys: `${modKey}+Shift+Z`,
+            disabled: !future.length,
+          }),
+          sep,
+          cmd('Cut', () => copyToClipboard(true), { keys: `${modKey}+X`, disabled: !nodes }),
+          cmd('Copy', () => copyToClipboard(false), { keys: `${modKey}+C`, disabled: !nodes }),
+          cmd('Paste', () => pasteFromClipboard(canvasHandle()?.center() ?? { x: 0, y: 0 }), {
+            keys: `${modKey}+V`,
+            disabled: !doc,
+          }),
+          cmd('Duplicate', duplicateSelection, { keys: `${modKey}+D`, disabled: !nodes }),
+          cmd('Delete', deleteSelection, { keys: 'Delete', disabled: none }),
+          sep,
+          cmd('Select all', selectAll, { keys: `${modKey}+A`, disabled: !doc }),
+          cmd('Find…', () => ui().set({ findOpen: true }), { keys: `${modKey}+F`, disabled: !doc }),
+          sep,
+          cmd(
+            'Edit label',
+            () =>
+              one ? startEditingNode(selection.nodes[0]!) : startEditingEdge(selection.edges[0]!),
+            { keys: 'F2', disabled: !one && !oneEdge },
+          ),
+          cmd('Change type…', () => ui().set({ typeMenuOpen: true }), {
+            keys: '/',
+            disabled: !nodes,
+          }),
+          cmd('Notes and details', openDetails, { keys: 'Alt+Enter', disabled: !one }),
+        ];
+      },
+    },
+    {
+      name: 'View',
+      items: () => {
+        const zoom = canvasHandle()?.zoom;
+        const { minimap, editorLegend } = ui();
+        const steps = getActiveSheet()?.nodes.length ?? 0;
+        const mapShown = showsMinimap(minimap, steps);
+        const selected = editor().selection.nodes;
+        return [
+          cmd('Zoom in', () => zoom?.zoomBy(1), { keys: `${modKey}+=`, disabled: !zoom }),
+          cmd('Zoom out', () => zoom?.zoomBy(-1), { keys: `${modKey}+−`, disabled: !zoom }),
+          cmd('Zoom to 100%', () => zoom?.zoomTo(1), { keys: `${modKey}+0`, disabled: !zoom }),
+          cmd('Fit the whole sheet', () => zoom?.fitAll(), { keys: 'Shift+1', disabled: !zoom }),
+          cmd('Fit the selection', () => zoom?.fitSteps(selected), {
+            keys: 'Shift+2',
+            disabled: !zoom || !selected.length,
+          }),
+          sep,
+          cmd('Overview map', () => ui().setView({ minimap: mapShown ? 'off' : 'on' }), {
+            checked: mapShown,
+            disabled: !zoom,
+          }),
+          cmd('Legend', () => ui().setView({ editorLegend: !editorLegend }), {
+            checked: editorLegend,
+            disabled: !zoom,
+          }),
+        ];
+      },
+    },
+    {
+      name: 'Insert',
+      items: () => {
+        const noDoc = !editor().doc;
+        const one = editor().selection.nodes.length === 1;
+        const type = (t: NodeType, keys?: string) =>
+          cmd(nodeTypeInfo[t].label, () => insert(t), { keys, disabled: noDoc });
+        return [
+          { kind: 'heading', label: one ? 'After the selected step' : 'In the middle of the view' },
+          type('process', one ? 'Tab' : undefined),
+          type('decision'),
+          type('terminal'),
+          type('note'),
+          { kind: 'heading', label: 'HubSpot' },
+          type('hubspot.trigger'),
+          type('hubspot.action'),
+          type('hubspot.delay'),
+          type('hubspot.branch'),
+          type('hubspot.goal'),
+          type('hubspot.end'),
+          sep,
+          cmd('Steps from a list…', () => ui().set({ outlineOpen: true }), { disabled: noDoc }),
+          cmd('Sheet from a template…', () => ui().set({ templatesOpen: 'sheet' }), {
+            disabled: noDoc,
+          }),
+        ];
+      },
+    },
+    {
+      name: 'Arrange',
+      items: () => {
+        const sheet = getActiveSheet();
+        const n = editor().selection.nodes.length;
+        const freeform = sheet?.layoutMode === 'freeform';
+        const align = (label: string, mode: Parameters<typeof alignSelection>[0]) =>
+          cmd(label, () => alignSelection(mode), { disabled: !freeform || n < 2 });
+        return [
+          cmd('Group', () => groupSelection(), { keys: `${modKey}+G`, disabled: !n }),
+          cmd('Swimlane', () => groupSelection('lane'), { disabled: !n }),
+          cmd('Ungroup', ungroupSelection, { keys: `${modKey}+Shift+G`, disabled: !n }),
+          sep,
+          cmd('Tidy up', tidyUp, { disabled: !sheet }),
+          { kind: 'heading', label: freeform ? 'Align' : 'Align (Freeform sheets)' },
+          align('Align left', 'left'),
+          align('Align centers', 'center'),
+          align('Align right', 'right'),
+          align('Align tops', 'top'),
+          align('Align middles', 'middle'),
+          align('Align bottoms', 'bottom'),
+          cmd('Space evenly across', () => distributeSelection('horizontal'), {
+            disabled: !freeform || n < 3,
+          }),
+          cmd('Space evenly down', () => distributeSelection('vertical'), {
+            disabled: !freeform || n < 3,
+          }),
+        ];
+      },
+    },
+    {
+      name: 'Help',
+      items: () => [
+        cmd('Keyboard shortcuts', () => ui().set({ shortcutsOpen: true }), { keys: '?' }),
+        { kind: 'link', label: 'Team guide', href: TEAM_GUIDE },
+        sep,
+        cmd('Diagnostics…', () => ui().set({ diagnosticsOpen: true })),
+        {
+          kind: 'link',
+          label: 'Third-party notices',
+          href: `${import.meta.env.BASE_URL}third-party-notices.txt`,
+        },
+      ],
+    },
+  ];
+}

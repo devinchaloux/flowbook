@@ -61,9 +61,69 @@ label.check {
   color: var(--ink);
   font-size: 13px;
 }
-.help {
-  width: 30px;
-  justify-content: center;
+/* The menu bar: File, Edit, View, Insert, Arrange, Help */
+.menubar {
+  display: flex;
+  align-items: center;
+  gap: 0;
+}
+.menubar-item {
+  position: relative;
+}
+.menubar-item > button {
+  border-color: transparent;
+  background: none;
+  padding: 4px 9px;
+  font-size: 13px;
+}
+.menubar-item > button:hover,
+.menubar-item > button.open {
+  background: var(--accent-soft);
+}
+.menubar-item .dropdown {
+  left: 0;
+  right: auto;
+  min-width: 260px;
+}
+.dropdown [role^='menuitem'] {
+  justify-content: flex-start;
+}
+.dropdown [role^='menuitem'] {
+  white-space: nowrap;
+}
+.dropdown [role^='menuitem'] .menu-key {
+  margin-left: auto;
+  padding: 0 0 0 24px;
+  border: none;
+  background: none;
+}
+.dropdown [role^='menuitem']:disabled {
+  color: var(--muted);
+  opacity: 0.6;
+  cursor: default;
+}
+.dropdown [role^='menuitem']:disabled:hover {
+  background: none;
+}
+.history {
+  display: flex;
+  gap: 2px;
+}
+.icon-button:disabled {
+  opacity: 0.35;
+}
+.save-status {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.first-save {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+  padding: 3px 10px;
 }
 .workbook-title {
   display: flex;
@@ -82,7 +142,7 @@ label.check {
   color: var(--muted);
 }
 
-/* Menus: the right-click menu on the canvas and the Help menu */
+/* Menus: the right-click menu on the canvas and the app bar's menus */
 .menu-wrap {
   position: relative;
 }
@@ -105,7 +165,7 @@ label.check {
   top: calc(100% + 4px);
 }
 .context-menu [role^='menuitem'],
-.dropdown [role='menuitem'] {
+.dropdown [role^='menuitem'] {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -121,8 +181,8 @@ label.check {
 }
 .context-menu [role^='menuitem']:hover,
 .context-menu [role^='menuitem']:focus-visible,
-.dropdown [role='menuitem']:hover,
-.dropdown [role='menuitem']:focus-visible {
+.dropdown [role^='menuitem']:hover,
+.dropdown [role^='menuitem']:focus-visible {
   background: var(--accent-soft);
   outline: none;
 }
