@@ -273,7 +273,12 @@ A review after Phase 5 found the editor slow to use: it is built like a form wit
 - [ ] 6.3 Edit in place: selection toolbar, details panel only when needed, one Settings dialog, HubSpot action picker, find.
 - [ ] 6.4 App bar, menus and look: menus with shortcuts, icons, keyboard model, first-save prompt, visual pass.
 - [ ] 6.5 Starting, sharing and exporting: template thumbnails, Share and Export split with preview.
-- [ ] 6.6 Layout you can steer: drag to move or reorder in Tidy, smart guides in Freeform.
+- [x] Fixes after trying 6.2:
+  - Adding a step no longer moves the step you clicked from, and the view only pans if the new step would be off screen (it used to re-center on it).
+  - Steps that shift to make room glide there instead of jumping.
+  - Steps drag in Tidy layout (pulled forward from 6.6).
+  - The canvas stays light when the computer uses dark mode.
+- [ ] 6.6 Layout you can steer: smart guides in Freeform. (Dragging to move or reorder in Tidy is done.)
 - **Done when:** the five benchmark tasks in the review take fewer clicks after each step, and three new teammates can build and export a flow without help.
 
 ### Backlog

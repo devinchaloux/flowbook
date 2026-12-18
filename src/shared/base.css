@@ -1,6 +1,8 @@
 /* Shared by the editor and the client viewer. */
 
 :root {
+  /* Always light: no dark canvas, whatever the system setting. */
+  color-scheme: light;
   --ink: #1d2330;
   --muted: #5a6475;
   --line: #d9dee7;
@@ -617,4 +619,15 @@ kbd {
   border-style: dashed;
   border-width: 2px;
   padding-bottom: 18px;
+}
+
+/* React Flow follows the system's dark mode by default; the canvas stays light. */
+.react-flow {
+  color-scheme: light;
+}
+
+/* The step a dragged step would land on (Tidy layout). */
+.react-flow__node.drop-target .shape {
+  outline: 2px dashed var(--accent);
+  outline-offset: 4px;
 }

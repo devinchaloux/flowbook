@@ -223,6 +223,72 @@ export function reconnectEdge(
   return true;
 }
 
+/** Every step reachable from `id` along connectors, not counting `id` itself. */
+export function descendantsOf(sheet: SheetData, id: string): Set<string> {
+  const seen = new Set<string>();
+  const queue = [id];
+  while (queue.length) {
+    for (const child of childrenOf(sheet, queue.shift()!)) {
+      if (child === id || seen.has(child)) continue;
+      seen.add(child);
+      queue.push(child);
+    }
+  }
+  return seen;
+}
+
+/** Move `id` in the file to just before `beforeId`, or to the end when that is null. */
+function moveInList<T extends { id: string }>(list: T[], item: T, before: T | null) {
+  list.splice(list.indexOf(item), 1);
+  const at = before ? list.indexOf(before) : -1;
+  if (at >= 0) list.splice(at, 0, item);
+  else list.push(item);
+}
+
+/**
+ * Dragging a step onto another in Tidy layout: it now follows `targetId`, after the target's
+ * other steps, and whatever follows it comes along. The connectors that led to it go.
+ * Refused (false) for the step itself, a step that follows it (a loop), or no change.
+ */
+export function moveUnder(sheet: SheetData, nodeId: string, targetId: string): boolean {
+  const node = findNode(sheet, nodeId);
+  const target = findNode(sheet, targetId);
+  if (!node || !target || nodeId === targetId) return false;
+  if (descendantsOf(sheet, nodeId).has(targetId)) return false;
+  const parents = parentsOf(sheet, nodeId);
+  if (parents.length === 1 && parents[0] === targetId) return false;
+  sheet.edges = sheet.edges.filter((e) => e.target !== nodeId);
+  // In the file, just after the target's last step, so Tidy puts it last among them.
+  const last = childrenOf(sheet, targetId).at(-1);
+  const after = findNode(sheet, last ?? targetId)!;
+  const next = sheet.nodes[sheet.nodes.indexOf(after) + 1] ?? null;
+  if (next !== node) moveInList(sheet.nodes, node, next);
+  connect(sheet, targetId, nodeId);
+  return true;
+}
+
+/**
+ * Dragging a step along its row in Tidy layout: put it just before `beforeId` among the
+ * steps that follow the same step, or last when that is null. False when nothing changes.
+ */
+export function reorderSibling(sheet: SheetData, nodeId: string, beforeId: string | null) {
+  const [parentId] = parentsOf(sheet, nodeId);
+  if (!parentId || beforeId === nodeId) return false;
+  const siblings = childrenOf(sheet, parentId);
+  if (beforeId && !siblings.includes(beforeId)) return false;
+  const order = siblings.filter((id) => id !== nodeId);
+  const at = beforeId ? order.indexOf(beforeId) : order.length;
+  order.splice(at, 0, nodeId);
+  if (order.every((id, i) => id === siblings[i])) return false;
+  const edgeTo = (id: string) => sheet.edges.find((e) => e.source === parentId && e.target === id)!;
+  const node = findNode(sheet, nodeId)!;
+  const before = beforeId ? findNode(sheet, beforeId)! : null;
+  // Tidy keeps file order, of steps and of connectors, so move both.
+  moveInList(sheet.nodes, node, before);
+  moveInList(sheet.edges, edgeTo(nodeId), before ? edgeTo(beforeId!) : null);
+  return true;
+}
+
 /** Give a decision its first two branches, labelled Yes and No. Returns [yesId, noId]. */
 export function addDecisionBranches(
   sheet: SheetData,

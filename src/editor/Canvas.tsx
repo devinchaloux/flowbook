@@ -13,7 +13,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FlowNodeData, SheetData } from '../format';
-import { applyPositions, computeLayout, preloadLayout } from '../layout/elkLayout';
+import { applyPositions, computeLayout, preloadLayout, type Positions } from '../layout/elkLayout';
 import { containerRects, isContainer, updateMembership } from '../model/containers';
 import { DEFAULT_SIZE, findNode } from '../model/graph';
 import { getActiveSheet, historyMoveCount, useActiveSheet, useEditor } from '../store/editorStore';
@@ -24,6 +24,7 @@ import {
   addFreeNode,
   alignSelection,
   connectNodes,
+  dropInTidy,
   reconnect,
   distributeSelection,
   groupSelection,
@@ -131,7 +132,6 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         last &&
         last.data.linkTitle === linkTitle &&
         last.selected === isSelected &&
-        last.draggable === freeform &&
         last.measured === measured
       )
         return last;
@@ -142,7 +142,8 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         data: { node, linkTitle },
         ariaLabel: stepAriaLabel(node, { linkTitle }),
         selected: isSelected,
-        draggable: freeform,
+        // Steps drag in both layouts: in Tidy, a drop moves or reorders them (dropInTidy).
+        draggable: true,
         // Without its measured size, React Flow hides a node until it re-measures it,
         // which happens on every edit and swallows keystrokes in the label editor.
         measured,
@@ -281,9 +282,15 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         edgeTypes={edgeTypes}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
+        nodeDragThreshold={4}
         onNodeDragStart={() => void dragSession.current++}
-        onNodeDragStop={(_, __, dragged) => {
+        onNodeDrag={(event, node, dragged) => {
+          if (freeform) return;
+          showDropTarget(dragged.length === 1 ? dropTargetOf(event, node.id) : null);
+        }}
+        onNodeDragStop={(event, node, dragged) => {
           const store = useEditor.getState();
+          const merge = `drag:${dragSession.current}`;
           // Dropped inside a container: join it. Dropped outside its own: leave it.
           store.editSheet(
             (s) =>
@@ -292,8 +299,16 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
                 dragged.map((n) => n.id),
                 store.sizes,
               ),
-            { merge: `drag:${dragSession.current}` },
+            { merge },
           );
+          if (freeform) return;
+          showDropTarget(null);
+          if (dragged.length === 1 && node.type === 'shape') {
+            dropInTidy(node.id, dropTargetOf(event, node.id), merge);
+          } else {
+            // Several steps or a group: Tidy puts them back where they belong.
+            store.requestLayout(node.id);
+          }
         }}
         onConnect={(c) => connectNodes(c.source, c.target)}
         onConnectEnd={(event, state) => {
@@ -479,6 +494,26 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
   );
 }
 
+/** The step under the pointer during a drag, other than the one being dragged. */
+function dropTargetOf(event: MouseEvent | TouchEvent, dragged: string): string | null {
+  const point = 'changedTouches' in event ? event.changedTouches[0]! : event;
+  for (const el of document.elementsFromPoint(point.clientX, point.clientY)) {
+    const step = el.closest<HTMLElement>('.react-flow__node-shape');
+    if (step && step.dataset.id !== dragged) return step.dataset.id ?? null;
+  }
+  return null;
+}
+
+/** Outline the step a dragged step would be dropped onto. */
+function showDropTarget(id: string | null) {
+  for (const el of document.querySelectorAll('.react-flow__node.drop-target'))
+    if (el instanceof HTMLElement && el.dataset.id !== id) el.classList.remove('drop-target');
+  if (id)
+    document
+      .querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"]`)
+      ?.classList.add('drop-target');
+}
+
 /** Where a dragged "+" or connector end was let go, and the step there, if any. */
 function dropTarget(event: MouseEvent | TouchEvent) {
   const point = 'changedTouches' in event ? event.changedTouches[0]! : event;
@@ -531,9 +566,7 @@ function useAutoLayout(sheet: SheetData) {
         .then((positions) => {
           // Undo or redo while ELK worked: the sheet it laid out is gone.
           if (historyMoveCount() !== moves) return;
-          useEditor
-            .getState()
-            .editSheet((s) => void applyPositions(s, positions), { history: false });
+          return glideTo(positions, moves);
         })
         .catch((e: unknown) => useEditor.getState().note(`Layout failed: ${String(e)}`, 'error'))
         .finally(() => {
@@ -547,6 +580,60 @@ function useAutoLayout(sheet: SheetData) {
     const timer = setTimeout(run, TYPING_PAUSE_MS);
     return () => clearTimeout(timer);
   }, [pending, sizes, sheet, tick, typing]);
+}
+
+/** How long steps take to glide to their new places after a layout. */
+const GLIDE_MS = 180;
+
+const applyLayout = (positions: Positions) =>
+  useEditor.getState().editSheet((s) => void applyPositions(s, positions), { history: false });
+
+/**
+ * Move the steps to their laid-out places. Steps that shift to make room glide there
+ * instead of snapping, so you can follow where they went; connectors follow along. Not
+ * while typing a label (layout runs on every keystroke then), on big sheets, or when the
+ * computer asks for less motion.
+ */
+function glideTo(positions: Positions, moves: number): Promise<void> {
+  const sheet = getActiveSheet();
+  const still =
+    !sheet ||
+    sheet.nodes.length >= LARGE_SHEET ||
+    useEditor.getState().editing !== null ||
+    matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const from = new Map(sheet?.nodes.map((n) => [n.id, n.position]));
+  const far = Object.entries(positions).some(([id, p]) => {
+    const was = from.get(id);
+    return was && Math.hypot(p.x - was.x, p.y - was.y) > 2;
+  });
+  if (still || !far) {
+    applyLayout(positions);
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    const start = performance.now();
+    const frame = (now: number) => {
+      // Undo or redo mid-glide: that sheet is gone.
+      if (historyMoveCount() !== moves) return resolve();
+      const t = Math.min(1, (now - start) / GLIDE_MS);
+      if (t >= 1) {
+        applyLayout(positions);
+        return resolve();
+      }
+      const ease = 1 - (1 - t) ** 3;
+      const step: Positions = {};
+      for (const [id, p] of Object.entries(positions)) {
+        const was = from.get(id);
+        // New steps appear in place; containers take their final size at the end.
+        step[id] = was
+          ? { x: was.x + (p.x - was.x) * ease, y: was.y + (p.y - was.y) * ease }
+          : { x: p.x, y: p.y };
+      }
+      applyLayout(step);
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
 }
 
 /** After opening, how long a late layout (e.g. once web fonts load) may still reset the view. */
@@ -596,30 +683,44 @@ function useFitWhenAsked(zoom: CanvasZoom) {
   }, [ready, zoom]);
 }
 
-/** Pan so the selected or edited node is on screen, e.g. after Tab adds one below the fold. */
+/**
+ * Pan just enough to bring the selected or edited step on screen, e.g. after Tab adds one
+ * below the fold. Waits for layout to land, so it never chases a step's first, rough
+ * position, and leaves the view alone while the step is already in sight.
+ */
 function useKeepSelectionVisible(wrapper: React.RefObject<HTMLDivElement | null>) {
   const flow = useReactFlow();
   const focusId = useEditor((s) => (s.selection.nodes.length === 1 ? s.selection.nodes[0] : null));
   const sizes = useEditor((s) => s.sizes);
+  const settled = useEditor((s) => !s.layoutPending && !s.layoutRunning);
+  const position = useEditor((s) => {
+    if (!focusId) return null;
+    const sheet = s.doc?.file.sheets.find((x) => x.id === s.activeSheetId) ?? s.doc?.file.sheets[0];
+    const node = sheet?.nodes.find((n) => n.id === focusId);
+    return node ? `${node.position.x},${node.position.y}` : null;
+  });
 
   useEffect(() => {
-    if (!focusId || !wrapper.current) return;
+    if (!settled || !focusId || !position || !wrapper.current) return;
     const node = flow.getInternalNode(focusId);
     const size = sizes[focusId];
     if (!node || !size) return;
     const { x, y, zoom } = flow.getViewport();
     const rect = wrapper.current.getBoundingClientRect();
     const p = node.internals.positionAbsolute;
-    const left = p.x * zoom + x;
-    const top = p.y * zoom + y;
-    const margin = 64; // leaves room for the toolbar in the top-left corner
-    const visible =
-      left >= margin &&
-      top >= margin &&
-      left + size.width * zoom <= rect.width - margin &&
-      top + size.height * zoom <= rect.height - margin;
-    if (!visible) {
-      void flow.setCenter(p.x + size.width / 2, p.y + size.height / 2, { zoom, duration: 200 });
-    }
-  }, [focusId, sizes, flow, wrapper]);
+    const box = {
+      left: p.x * zoom + x,
+      top: p.y * zoom + y,
+      right: (p.x + size.width) * zoom + x,
+      bottom: (p.y + size.height) * zoom + y,
+    };
+    const shift = (low: number, high: number, start: number, end: number) =>
+      start < low ? low - start : end > high ? Math.max(high - end, low - start) : 0;
+    // Clear of the toolbar at the top and the zoom bar at the bottom.
+    const dx = shift(MARGIN.left, rect.width - MARGIN.right, box.left, box.right);
+    const dy = shift(MARGIN.top, rect.height - MARGIN.bottom, box.top, box.bottom);
+    if (dx || dy) void flow.setViewport({ x: x + dx, y: y + dy, zoom }, { duration: 200 });
+  }, [settled, focusId, position, sizes, flow, wrapper]);
 }
+
+const MARGIN = { top: 72, right: 40, bottom: 64, left: 40 };

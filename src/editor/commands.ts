@@ -18,8 +18,11 @@ import {
   insertBefore,
   isDecision,
   makeNode,
+  moveUnder,
   parentsOf,
   reconnectEdge,
+  reorderSibling,
+  sizeOf,
   DEFAULT_SIZE,
 } from '../model/graph';
 import { nearestInDirection, type Direction } from '../model/navigation';
@@ -71,6 +74,8 @@ export function startEditingNode(id: string, options: { seed?: string; isNew?: b
   if (!node) return;
   const session = nextEditSession();
   typeAhead = '';
+  // A new step was just added from another: keep that one still while the label is typed.
+  const from = options.isNew ? store().layoutAnchor : null;
   store().select({ nodes: [id], edges: [] });
   store().setEditing({
     kind: 'node',
@@ -79,6 +84,7 @@ export function startEditingNode(id: string, options: { seed?: string; isNew?: b
     isNew: !!options.isNew,
     session,
     seed: options.seed,
+    anchor: from && from !== id && findNode(sheet, from) ? from : id,
   });
   if (options.seed !== undefined) setEditingText(options.seed);
 }
@@ -112,7 +118,7 @@ export function setEditingText(text: string) {
         const node = findNode(sheet, editing.id);
         if (node) node.label = text;
       },
-      { merge, layout: true, anchor: editing.id },
+      { merge, layout: true, anchor: editing.anchor ?? editing.id },
     );
   } else {
     store().editSheet(
@@ -162,7 +168,7 @@ export function commitEditing(): string | null {
       n.type = type;
       if (branch) yes = addDecisionBranches(s, n.id, { sizes })[0];
     },
-    { layout: true, anchor: editing.id },
+    { layout: true, anchor: editing.anchor ?? editing.id },
   );
   return yes;
 }
@@ -605,3 +611,39 @@ export function tidyUp() {
 }
 
 export const NEW_NODE_OFFSET = { x: DEFAULT_SIZE.width / 2, y: DEFAULT_SIZE.height / 2 };
+
+/**
+ * A step let go after a drag on a Tidy sheet. Dropped on another step, it follows that step
+ * (bringing what follows it); dropped elsewhere, it takes its new place among the steps
+ * beside it. Either way, layout then puts every step back in tidy rows.
+ */
+export function dropInTidy(nodeId: string, onto: string | null, merge: string) {
+  const sheet = getActiveSheet();
+  if (!sheet || !findNode(sheet, nodeId)) return;
+  const [parent] = parentsOf(sheet, nodeId);
+  const sizes = store().sizes;
+  store().editSheet(
+    (s) => {
+      if (onto) {
+        moveUnder(s, nodeId, onto);
+        return;
+      }
+      if (!parent) return;
+      const down = s.layoutDirection !== 'right';
+      const middle = (id: string) => {
+        const n = findNode(s, id)!;
+        const size = sizeOf(sizes, id);
+        return down ? n.position.x + size.width / 2 : n.position.y + size.height / 2;
+      };
+      const before = childrenOf(s, parent)
+        .filter((id) => id !== nodeId)
+        .find((id) => middle(id) > middle(nodeId));
+      reorderSibling(s, nodeId, before ?? null);
+    },
+    { merge },
+  );
+  // Always lay out, so a drop that changes nothing still snaps back into place. The step it
+  // now follows stays still, so the rest of the diagram doesn't move.
+  const still = onto ?? parent ?? sheet.nodes.find((n) => n.id !== nodeId)?.id ?? null;
+  store().requestLayout(still);
+}

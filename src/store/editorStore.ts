@@ -37,6 +37,11 @@ export interface Editing {
   /** True when the node was created for this edit, so Escape removes it. */
   isNew: boolean;
   session: number;
+  /**
+   * The step that stays put while this label changes size: for a new step, the one it was
+   * added from, so the step you clicked doesn't slide around as you type.
+   */
+  anchor?: string;
 }
 
 export interface LogEntry {
