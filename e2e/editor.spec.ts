@@ -22,7 +22,7 @@ test.describe('building with the keyboard', () => {
     await page.keyboard.press('/');
     await page.keyboard.type('decision');
     await page.keyboard.press('Enter');
-    await page.keyboard.press('Tab'); // a decision with no branches gets Yes and No
+    await page.keyboard.press('Enter'); // a decision with no branches gets Yes and No
     await typeLabel(page, 'Notify owner');
     await page.keyboard.press('ArrowRight');
     await typeLabel(page, 'Rotate to SDR team', 'Tab');
@@ -50,6 +50,44 @@ test.describe('building with the keyboard', () => {
         Math.abs((await box('Rotate to SDR team')).y - (await box('Notify owner')).y),
       )
       .toBeLessThan(2);
+  });
+
+  test('Enter continues the flow, Tab adds a branch, Ctrl/⌘+arrow adds a step that way', async ({
+    page,
+  }) => {
+    await newWorkbook(page);
+    await page.keyboard.press('Enter');
+    await typeLabel(page, 'Form submitted');
+    // Enter on a selected step: the next step, below it.
+    await page.keyboard.press('Enter');
+    await typeLabel(page, 'Enrich the contact');
+    // Tab: a branch beside it, from the same step.
+    await page.keyboard.press('Tab');
+    await typeLabel(page, 'Send to partner');
+    // Ctrl/⌘+↓: the next step below this one.
+    await page.keyboard.press('ControlOrMeta+ArrowDown');
+    await typeLabel(page, 'Notify the partner manager');
+    await expect(nodes(page)).toHaveCount(4);
+    await expect(page.locator('.canvas')).toHaveAttribute('data-layout', 'idle');
+
+    const box = async (label: string) => (await node(page, label).boundingBox())!;
+    const form = await box('Form submitted');
+    const enrich = await box('Enrich the contact');
+    const partner = await box('Send to partner');
+    const notify = await box('Notify the partner manager');
+    expect(enrich.y).toBeGreaterThan(form.y + form.height);
+    expect(Math.abs(partner.y - enrich.y)).toBeLessThan(2);
+    expect(partner.x).toBeGreaterThan(enrich.x + enrich.width);
+    expect(notify.y).toBeGreaterThan(partner.y + partner.height);
+
+    // The "+" buttons say which key does the same.
+    await node(page, 'Form submitted').hover();
+    const plus = node(page, 'Form submitted').locator('xpath=..');
+    await expect(plus.locator('[data-quick-add="next"]')).toHaveAttribute('title', /\(Enter\)/);
+    await expect(plus.locator('[data-quick-add="beside-after"]')).toHaveAttribute(
+      'title',
+      /\(Tab\)/,
+    );
   });
 
   test('Escape on a new empty step removes it; on an existing step restores the label', async ({
@@ -118,7 +156,7 @@ test.describe('building with the keyboard', () => {
     await page.keyboard.press('/');
     await page.keyboard.type('decision');
     await page.keyboard.press('Enter');
-    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
     await typeLabel(page, 'Book a call');
     await page.getByTestId('edge-label').filter({ hasText: 'Yes' }).dblclick();
     await page.keyboard.press('Control+a');

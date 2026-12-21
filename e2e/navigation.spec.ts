@@ -192,7 +192,7 @@ test.describe('quick building', () => {
     await node(page, 'Start here').click({ button: 'right' });
     const menu = page.getByRole('menu', { name: 'Step actions' });
     await expect(menu.getByRole('menuitem', { name: 'Edit label' })).toBeFocused();
-    await menu.getByRole('menuitem', { name: 'Add step after' }).click();
+    await menu.getByRole('menuitem', { name: 'Add next step' }).click();
     await typeLabel(page, 'Next step');
     await expect(nodes(page)).toHaveCount(2);
 

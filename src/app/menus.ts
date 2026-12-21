@@ -5,6 +5,7 @@ import { canvasHandle } from '../editor/canvasHandle';
 import {
   addChildOfSelection,
   addFreeNode,
+  addSiblingOfSelection,
   alignSelection,
   copySelectionText,
   deleteSelection,
@@ -195,8 +196,15 @@ export function appMenus(openFallback: () => void): MenuDef[] {
         const type = (t: NodeType, keys?: string) =>
           cmd(nodeTypeInfo[t].label, () => insert(t), { keys, disabled: noDoc });
         return [
+          ...(one
+            ? [
+                cmd('Next step', () => addChildOfSelection(), { keys: 'Enter' }),
+                cmd('Branch beside', addSiblingOfSelection, { keys: 'Tab' }),
+                sep,
+              ]
+            : []),
           { kind: 'heading', label: one ? 'After the selected step' : 'In the middle of the view' },
-          type('process', one ? 'Tab' : undefined),
+          type('process'),
           type('decision'),
           type('terminal'),
           type('note'),

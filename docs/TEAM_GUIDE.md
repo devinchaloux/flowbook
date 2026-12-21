@@ -68,6 +68,7 @@ Clients don't need an account, Box access to the working file, or Flowbook insta
 - **Finding a step.** **Ctrl+F** (Windows) or **Cmd+F** (Mac) searches every sheet by label, notes and fields. **Enter** goes to the next match.
 - **Right-click** a step, a connector or the canvas for what you can do there.
 - **Questions become decisions.** End a step's label with **?** and it turns into a decision with **Yes** and **No**. **Ctrl+Z** turns it back.
+- **Building with the keyboard.** With a step selected, **Enter** adds the next step and **Tab** adds a branch beside it. **Ctrl** (Windows) or **Cmd** (Mac) with an arrow key adds a connected step in that direction. While you type a label, **Enter** finishes it and **Tab** finishes it and adds the next step, so you can type a whole chain without the mouse.
 - **Menus.** Every command is in the menus along the top (**File, Edit, View, Insert, Arrange, Help**), with its shortcut beside it. **F10** moves to the menus from the keyboard.
 - **Keyboard.** Press **?** in the editor for the shortcuts.
 

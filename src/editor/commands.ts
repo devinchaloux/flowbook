@@ -220,7 +220,7 @@ export function addFreeNode(position: { x: number; y: number }, type?: NodeType)
   startEditingNode(node.id, { isNew: true });
 }
 
-/** Tab: add a child of the selected node. A decision with no branches gets Yes and No. */
+/** Enter: add the next step after the selected one. A decision with no branches gets Yes and No. */
 export function addChildOfSelection(type?: NodeType) {
   const id = singleSelectedNode();
   const sheet = getActiveSheet();
@@ -244,7 +244,7 @@ export function addChildOfSelection(type?: NodeType) {
   startEditingNode(created, { isNew: true });
 }
 
-/** A new, unconnected step inside a container (Tab on a selected container). */
+/** A new, unconnected step inside a container (Enter on a selected container). */
 function addInsideContainer(containerId: string, type?: NodeType) {
   const sheet = getActiveSheet();
   if (!sheet) return;
@@ -307,7 +307,7 @@ export function moveToContainer(nodeId: string, containerId: string | null) {
   });
 }
 
-/** Enter: add a node beside the selected one, under the same parent. */
+/** Tab: add a branch beside the selected step, under the same parent. */
 export function addSiblingOfSelection() {
   const id = singleSelectedNode();
   if (!id) return;
@@ -341,9 +341,9 @@ export function quickAddAction(
 }
 
 export const quickAddTitles = {
-  next: 'Add the next step (Tab)',
+  next: 'Add the next step (Enter)',
   before: 'Add a step before this one',
-  'beside-after': 'Add a step beside this one (Enter)',
+  'beside-after': 'Add a branch beside this one (Tab)',
   'beside-before': 'Add a step beside this one',
 } as const;
 

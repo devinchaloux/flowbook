@@ -153,7 +153,26 @@ test.describe('autosave and recovery', () => {
     await page.keyboard.press('Enter');
     await typeLabel(page, 'Never saved', 'Tab');
     await typeLabel(page, 'Me neither');
-    await page.waitForTimeout(1200); // the recovery copy is kept a moment after each edit
+    // The recovery copy is written a moment after each edit: wait until it has the last one.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            new Promise<string>((resolve) => {
+              const open = indexedDB.open('flowbook-recovery');
+              open.onsuccess = () => {
+                const db = open.result;
+                if (!db.objectStoreNames.contains('drafts')) return resolve('');
+                const all = db.transaction('drafts').objectStore('drafts').getAll();
+                all.onsuccess = () =>
+                  resolve(all.result.map((d: { text?: string }) => d.text ?? '').join('\n'));
+                all.onerror = () => resolve('');
+              };
+              open.onerror = () => resolve('');
+            }),
+        ),
+      )
+      .toContain('Me neither');
     page.on('dialog', (d) => d.accept());
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Unsaved work' })).toBeVisible();

@@ -29,7 +29,7 @@ async function threeBranches(page: Page) {
   await typeLabel(page, 'Start', 'Tab');
   for (const label of ['A', 'B', 'C']) {
     await typeLabel(page, label);
-    if (label !== 'C') await page.keyboard.press('Enter');
+    if (label !== 'C') await page.keyboard.press('Tab'); // a branch beside
   }
   await page.keyboard.press('Escape');
   await settled(page);

@@ -937,13 +937,6 @@ dialog.settings[aria-label='Settings'] {
   background: var(--fill-color);
   display: inline-block;
 }
-.text-size-icon {
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-.text-size-icon small {
-  font-size: 9px;
-}
 .tool-menu {
   position: absolute;
   top: calc(100% + 6px);

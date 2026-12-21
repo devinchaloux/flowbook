@@ -157,12 +157,12 @@ Shipped as planned; the "done when" checks are in `e2e/inplace.spec.ts`. Settled
 - Find in the editor, **Ctrl/⌘+F** (B6).
 - **Done when:** changing type, color and text size never opens the right panel. With nothing selected, the canvas is full width.
 
-### 6.4 App bar, menus and look (M): done, except the keyboard model and icon set (questions 1 and 4)
+### 6.4 App bar, menus and look (M): done
 
-The menus, first-save prompt and visual pass are in; the "done when" check is in `e2e/menus.spec.ts`. Settled while building: the canvas toolbar (+ Step, Type…, Group, Outline…, Tidy up) went away, since Insert and Arrange hold the same commands; the first-save prompt sits beside the saved status in the app bar instead of a banner, so the canvas never shifts; Undo and Redo use two hand-drawn arrows until question 4 is answered.
+The menus, first-save prompt and visual pass are in; the "done when" check is in `e2e/menus.spec.ts`. Settled while building: the canvas toolbar (+ Step, Type…, Group, Outline…, Tidy up) went away, since Insert and Arrange hold the same commands; the first-save prompt sits beside the saved status in the app bar instead of a banner, so the canvas never shifts; with the answers to questions 1 and 4, Enter continues the flow, Tab adds a branch and Ctrl/⌘+arrow adds a step that way, and the toolbars use Lucide icons. While typing a label, Tab still finishes and adds the next step: it is the quickest way to type a chain of steps.
 
 - App bar with menus showing shortcuts, icon buttons, saved status, Share and Export (E1, E3).
-- Keyboard model: Enter continues the flow, Tab adds a branch, Ctrl/⌘+arrow adds a step in that direction. Shortcuts help is rewritten to match (A3). _(Needs your call: see the questions below.)_
+- Keyboard model: Enter continues the flow, Tab adds a branch, Ctrl/⌘+arrow adds a step in that direction. Shortcuts help is rewritten to match (A3).
 - First-save prompt instead of the autosave checkbox (E7).
 - Visual pass: icon-led type tags, spacing, button hierarchy, readability at 75% (E6).
 - **Done when:** every command is in a menu with its shortcut, and the accessibility check still passes.
@@ -187,7 +187,7 @@ The menus, first-save prompt and visual pass are in; the "done when" check is in
 
 ## Questions for you
 
-1. **Keyboard model.** Should **Enter** continue the flow and **Tab** add a branch (flowchart habit), or keep today's mind-map keys? Changing them matters most for anyone who has already learned them.
+1. **Keyboard model.** Should **Enter** continue the flow and **Tab** add a branch (flowchart habit), or keep today's mind-map keys? Changing them matters most for anyone who has already learned them. _Answered: yes, the flowchart way (6.4)._
 2. **Mouse or trackpad.** "Scroll moves the canvas" suits trackpads and is the Lucidchart default. Some mouse users prefer the wheel to zoom. Should it be a setting, defaulting to scroll?
 3. **Shape panel.** A left shape panel is the most familiar layout, but costs about 56 pixels of width. Is it wanted, or are quick-add handles and the **/** menu enough?
-4. **Icons.** Use a small open-source icon set (for example Lucide, ISC license, about 1 KB per icon) or draw our own? A set looks more polished and is quicker.
+4. **Icons.** Use a small open-source icon set (for example Lucide, ISC license, about 1 KB per icon) or draw our own? A set looks more polished and is quicker. _Answered: Lucide (6.4)._
