@@ -1,9 +1,11 @@
 import { EdgeToolbar, NodeToolbar, Position } from '@xyflow/react';
+import { ALargeSmall, Group, Link2, NotebookPen, Tag, Trash2, Ungroup } from 'lucide-react';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { FlowEdgeData, FlowNodeData, NodeType, PaletteColor } from '../format';
 import { isContainer } from '../model/containers';
 import { findNode } from '../model/graph';
 import { defaultColor, nodeTypeInfo, paletteColors, paletteNames } from '../shared/theme';
+import { modKey } from '../shared/useCanvasZoom';
 import { useActiveSheet, useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
 import { ActionPicker } from './ActionPicker';
@@ -34,6 +36,9 @@ const hubspot: NodeType[] = [
   'hubspot.goal',
   'hubspot.end',
 ];
+
+/** Toolbar icon size, in pixels. */
+const ICON = 16;
 
 const TOOLS = ':scope > [data-tool] > button, :scope > button';
 
@@ -183,9 +188,7 @@ export function StepToolbar() {
             tabIndex={-1}
             onClick={() => setTextSizeOfSelection(!large)}
           >
-            <span aria-hidden className="text-size-icon">
-              A<small>A</small>
-            </span>
+            <ALargeSmall size={ICON} aria-hidden />
             <span className="sr-only">Large text</span>
           </button>
         )}
@@ -197,7 +200,7 @@ export function StepToolbar() {
                 ? `Links to ${sheets.find((s) => s.id === one.linkToSheetId)?.title ?? 'a sheet'}`
                 : 'Link to a sheet'
             }
-            label="Link"
+            label={<Link2 size={ICON} aria-hidden />}
             className={one.linkToSheetId ? 'on' : undefined}
           >
             {(close) => (
@@ -252,24 +255,41 @@ export function StepToolbar() {
         {one && (
           <button
             title="Notes and details (Alt+Enter)"
+            aria-label="Details"
             tabIndex={-1}
             className={one.details || one.hubspot ? 'on' : undefined}
             onClick={openDetails}
           >
-            Details
+            <NotebookPen size={ICON} aria-hidden />
           </button>
         )}
         {hasContainer ? (
-          <button title="Ungroup (Ctrl/⌘+Shift+G)" tabIndex={-1} onClick={ungroupSelection}>
-            Ungroup
+          <button
+            title={`Ungroup (${modKey}+Shift+G)`}
+            aria-label="Ungroup"
+            tabIndex={-1}
+            onClick={ungroupSelection}
+          >
+            <Ungroup size={ICON} aria-hidden />
           </button>
         ) : (
-          <button title="Group (Ctrl/⌘+G)" tabIndex={-1} onClick={() => groupSelection()}>
-            Group
+          <button
+            title={`Group (${modKey}+G)`}
+            aria-label="Group"
+            tabIndex={-1}
+            onClick={() => groupSelection()}
+          >
+            <Group size={ICON} aria-hidden />
           </button>
         )}
-        <button title="Delete (Delete)" tabIndex={-1} className="danger" onClick={deleteSelection}>
-          Delete
+        <button
+          title="Delete (Delete)"
+          aria-label="Delete"
+          tabIndex={-1}
+          className="danger"
+          onClick={deleteSelection}
+        >
+          <Trash2 size={ICON} aria-hidden />
         </button>
       </Toolbar>
     </NodeToolbar>
@@ -299,6 +319,7 @@ export function ConnectorToolbar({ edge, x, y }: { edge: FlowEdgeData; x: number
     <EdgeToolbar edgeId={edge.id} x={x} y={y - 26} isVisible alignY="bottom">
       <Toolbar label="Connector">
         <button title="Edit label (F2)" tabIndex={-1} onClick={() => startEditingEdge(edge.id)}>
+          <Tag size={ICON} aria-hidden />
           {edge.label ? 'Edit label' : 'Add label'}
         </button>
         <ToolMenu name="Line" title={`Line: ${lines[line]}`} label={lines[line]}>
@@ -331,8 +352,14 @@ export function ConnectorToolbar({ edge, x, y }: { edge: FlowEdgeData; x: number
             ))
           }
         </ToolMenu>
-        <button title="Delete (Delete)" tabIndex={-1} className="danger" onClick={deleteSelection}>
-          Delete
+        <button
+          title="Delete (Delete)"
+          aria-label="Delete"
+          tabIndex={-1}
+          className="danger"
+          onClick={deleteSelection}
+        >
+          <Trash2 size={ICON} aria-hidden />
         </button>
       </Toolbar>
     </EdgeToolbar>

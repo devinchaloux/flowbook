@@ -1,3 +1,4 @@
+import { Redo2, Share2, SlidersHorizontal, Undo2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { isDirty, useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
@@ -31,7 +32,7 @@ export function TopBar({ onNeedFileInput }: { onNeedFileInput: () => void }) {
               title={`Undo (${modKey}+Z)`}
               aria-label="Undo"
             >
-              <HistoryIcon />
+              <Undo2 size={18} aria-hidden />
             </button>
             <button
               className="icon-button"
@@ -40,7 +41,7 @@ export function TopBar({ onNeedFileInput }: { onNeedFileInput: () => void }) {
               title={`Redo (${modKey}+Shift+Z)`}
               aria-label="Redo"
             >
-              <HistoryIcon redo />
+              <Redo2 size={18} aria-hidden />
             </button>
           </div>
           <SaveStatus />
@@ -49,33 +50,12 @@ export function TopBar({ onNeedFileInput }: { onNeedFileInput: () => void }) {
             onClick={() => useUi.getState().set({ shareOpen: true })}
             title="Share a read-only copy with a client, or export a PDF or picture"
           >
+            <Share2 size={15} aria-hidden />
             Share…
           </button>
         </>
       )}
     </header>
-  );
-}
-
-/** A curved arrow: back for undo, mirrored for redo. */
-function HistoryIcon({ redo = false }: { redo?: boolean }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="18"
-      height="18"
-      aria-hidden
-      style={redo ? { transform: 'scaleX(-1)' } : undefined}
-    >
-      <path
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"
-      />
-    </svg>
   );
 }
 
@@ -169,15 +149,7 @@ function WorkbookName() {
         title="Settings"
         aria-label="Settings"
       >
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
-          <path
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4"
-          />
-        </svg>
+        <SlidersHorizontal size={16} aria-hidden />
       </button>
     </div>
   );

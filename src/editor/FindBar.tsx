@@ -1,3 +1,4 @@
+import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { searchSheet } from '../model/visibility';
 import { useEditor } from '../store/editorStore';
@@ -96,7 +97,7 @@ export function FindBar() {
         title="Previous (Shift+Enter)"
         aria-label="Previous match"
       >
-        ↑
+        <ChevronUp size={16} aria-hidden />
       </button>
       <button
         onClick={() => go(1)}
@@ -104,10 +105,10 @@ export function FindBar() {
         title="Next (Enter)"
         aria-label="Next match"
       >
-        ↓
+        <ChevronDown size={16} aria-hidden />
       </button>
       <button onClick={close} title="Close (Esc)" aria-label="Close find">
-        ×
+        <X size={16} aria-hidden />
       </button>
       {/* Outline every match on this sheet. */}
       {onSheet.length > 0 && (

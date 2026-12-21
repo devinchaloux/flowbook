@@ -218,9 +218,9 @@ export function CanvasContextMenu({ menu, zoom }: { menu: ContextMenuState; zoom
         {one && <Item label="Details…" keys="Alt+Enter" onSelect={openDetails} />}
         {one && !isContainer(one) && (
           <>
-            <Item label="Add step after" keys="Tab" onSelect={() => addChildOfSelection()} />
+            <Item label="Add next step" keys="Enter" onSelect={() => addChildOfSelection()} />
             <Item label="Add decision after" onSelect={() => addChildOfSelection('decision')} />
-            <Item label="Add step beside" keys="Enter" onSelect={addSiblingOfSelection} />
+            <Item label="Add a branch beside" keys="Tab" onSelect={addSiblingOfSelection} />
           </>
         )}
         <Separator />

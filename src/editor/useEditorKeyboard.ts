@@ -17,10 +17,12 @@ import {
   navigate,
   openDetails,
   pasteText,
+  quickAdd,
   selectAll,
   selectParentOf,
   startEditingEdge,
   startEditingNode,
+  type Side,
 } from './commands';
 
 function isTyping(target: EventTarget | null): boolean {
@@ -35,6 +37,14 @@ const arrows = {
   ArrowLeft: 'left',
   ArrowRight: 'right',
 } as const;
+
+/** The step side each arrow key adds on, with Ctrl/⌘. */
+const arrowSides: Record<keyof typeof arrows, Side> = {
+  ArrowUp: 't',
+  ArrowDown: 'b',
+  ArrowLeft: 'l',
+  ArrowRight: 'r',
+};
 
 /** Keyboard building and editing shortcuts for the canvas. See ShortcutsHelp for the list. */
 export function useEditorKeyboard(
@@ -61,6 +71,8 @@ export function useEditorKeyboard(
         return;
       }
       const { nodes, edges } = store.selection;
+      const single = nodes.length === 1 && edges.length === 0 ? nodes[0]! : null;
+      const singleEdge = edges.length === 1 && nodes.length === 0 ? edges[0]! : null;
       const zoomKey = zoomKeyOf(e);
       if (zoomKey) {
         e.preventDefault();
@@ -71,6 +83,12 @@ export function useEditorKeyboard(
       const key = e.key;
 
       if (mod) {
+        // Ctrl/⌘+arrow: a connected step that way.
+        if (key in arrows && !e.shiftKey && !e.altKey) {
+          e.preventDefault();
+          if (single) quickAdd(single, arrowSides[key as keyof typeof arrowSides]);
+          return;
+        }
         const k = key.toLowerCase();
         if (k === 'z' && !e.shiftKey) store.undo();
         else if ((k === 'z' && e.shiftKey) || k === 'y') store.redo();
@@ -97,16 +115,15 @@ export function useEditorKeyboard(
       )
         return;
 
-      const single = nodes.length === 1 && edges.length === 0 ? nodes[0]! : null;
-      const singleEdge = edges.length === 1 && nodes.length === 0 ? edges[0]! : null;
-
       if (key === 'Tab') {
+        // Tab adds a branch beside the selected step; Shift+Tab goes back up the flow.
         e.preventDefault();
         if (single && e.shiftKey) selectParentOf(single);
-        else if (single) addChildOfSelection();
+        else if (single) addSiblingOfSelection();
       } else if (key === 'Enter') {
+        // Enter continues the flow: the next step (Yes and No after a bare decision).
         e.preventDefault();
-        if (single) addSiblingOfSelection();
+        if (single) addChildOfSelection();
         else if (singleEdge) startEditingEdge(singleEdge);
         else if (nodes.length === 0) addFreeNode(newNodePosition());
       } else if (key === 'F2') {

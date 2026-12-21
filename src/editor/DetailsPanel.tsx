@@ -1,3 +1,4 @@
+import { X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { BranchKind, DelayKind, type FlowNodeData, type SheetData } from '../format';
 import { findNode } from '../model/graph';
@@ -79,7 +80,7 @@ export function DetailsPanel() {
           title="Close (Esc)"
           aria-label="Close details"
         >
-          <span aria-hidden>×</span>
+          <X size={16} aria-hidden />
         </button>
       </header>
       {isContainer(node) ? (
@@ -207,8 +208,8 @@ function ContainerDetails({
     <div className="details-body">
       <p className="hint">
         {count === 0
-          ? 'Empty. Drag steps in, or press Tab to add one.'
-          : `${count} step${count === 1 ? '' : 's'} inside. Press Tab to add another.`}
+          ? 'Empty. Drag steps in, or press Enter to add one.'
+          : `${count} step${count === 1 ? '' : 's'} inside. Press Enter to add another.`}
       </p>
       <label>
         Notes

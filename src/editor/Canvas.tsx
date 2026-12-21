@@ -617,7 +617,7 @@ function useFitWhenAsked(zoom: CanvasZoom) {
 }
 
 /**
- * Pan just enough to bring the selected or edited step on screen, e.g. after Tab adds one
+ * Pan just enough to bring the selected or edited step on screen, e.g. after Enter adds one
  * below the fold. Waits for layout to land, so it never chases a step's first, rough
  * position, and leaves the view alone while the step is already in sight.
  */

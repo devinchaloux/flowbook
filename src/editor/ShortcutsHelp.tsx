@@ -5,8 +5,9 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
 const mod = isMac ? '⌘' : 'Ctrl';
 
 const shortcuts: [string, string][] = [
-  ['Enter', 'Add a step beside the selected one (or the first step)'],
-  ['Tab', 'Add a step after the selected one. On a decision: Yes and No branches'],
+  ['Enter', 'Add the next step (or the first one). After a decision: Yes and No'],
+  ['Tab', 'Add a branch beside the selected step'],
+  [`${mod}+arrow`, 'Add a connected step in that direction'],
   ['Shift+Tab', 'Select the step before'],
   ['Type any letter', 'Replace the selected step’s label'],
   ['F2 or double-click', 'Edit the label'],
@@ -25,7 +26,7 @@ const shortcuts: [string, string][] = [
   [`${mod}+D`, 'Duplicate'],
   [`${mod}+G`, 'Put the selected steps in a group'],
   [`${mod}+Shift+G`, 'Ungroup'],
-  ['Tab (on a group)', 'Add a step inside it'],
+  ['Enter (on a group)', 'Add a step inside it'],
   ['Paste a list', 'Each line becomes a step; indentation makes branches'],
   [`${mod}+A`, 'Select everything'],
   [`${mod}+S / ${mod}+Shift+S`, 'Save / save as'],

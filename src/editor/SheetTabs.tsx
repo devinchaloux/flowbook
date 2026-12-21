@@ -1,3 +1,4 @@
+import { Ellipsis, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { createSheet, newId, type SheetData } from '../format';
 import { useEditor } from '../store/editorStore';
@@ -115,7 +116,7 @@ export function SheetTabs() {
                 aria-label={`More actions for ${sheet.title}`}
                 onClick={() => setMenuFor(menuFor ? null : sheet.id)}
               >
-                ⋯
+                <Ellipsis size={14} aria-hidden />
               </button>
             )}
             {menuFor === sheet.id && (
@@ -152,7 +153,7 @@ export function SheetTabs() {
         title="Add a blank sheet"
         onClick={addSheet}
       >
-        +
+        <Plus size={15} aria-hidden />
       </button>
       <button
         className="tab from-template"

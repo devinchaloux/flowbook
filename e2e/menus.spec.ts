@@ -70,7 +70,7 @@ test.describe('App bar menus', () => {
     await expect(menuButton(page, 'Insert')).toBeFocused();
     await page.keyboard.press('ArrowDown');
     const insert = page.getByRole('menu', { name: 'Insert' });
-    await expect(insert.getByRole('menuitem', { name: 'Process step' })).toBeFocused();
+    await expect(insert.getByRole('menuitem', { name: 'Next step' })).toBeFocused();
     // Left and right move to the next menu while one is open; Esc closes it.
     await page.keyboard.press('ArrowRight');
     await expect(page.getByRole('menu', { name: 'Arrange' })).toBeVisible();
@@ -80,9 +80,9 @@ test.describe('App bar menus', () => {
     await expect(insert).toHaveCount(0);
     await expect(menuButton(page, 'Insert')).toBeFocused();
 
-    // Enter runs a command: a Decision after the selected step, ready to name.
+    // Typing a letter jumps to an item; Enter runs it: a Decision after the selected step.
     await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('d');
     await expect(insert.getByRole('menuitem', { name: 'Decision' })).toBeFocused();
     await page.keyboard.press('Enter');
     await typeLabel(page, 'Has an owner?');

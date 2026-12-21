@@ -1,3 +1,4 @@
+import { X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { FlowbookFile } from '../format';
 import { downloadBlob, exportFileName, sheetImage } from '../export/imageExport';
@@ -213,7 +214,7 @@ function Details({ id }: { id: string }) {
       <div className="details-head">
         <span className="type">{nodeTypeInfo[node.type].label}</span>
         <button className="close" onClick={() => select(null)} aria-label="Close details">
-          ×
+          <X size={16} aria-hidden />
         </button>
       </div>
       <h2>{node.label || 'Untitled'}</h2>

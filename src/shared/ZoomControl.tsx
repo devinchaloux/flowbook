@@ -1,3 +1,4 @@
+import { Minus, Plus, Scan } from 'lucide-react';
 import { Panel, useViewportStore } from '@xyflow/react';
 import type { ReactNode } from 'react';
 import { modKey, type CanvasZoom } from './useCanvasZoom';
@@ -13,7 +14,7 @@ export function ZoomControl({ zoom, children }: { zoom: CanvasZoom; children?: R
         aria-label="Zoom out"
         title={`Zoom out (${modKey}+−)`}
       >
-        −
+        <Minus size={15} aria-hidden />
       </button>
       <button
         className="zoom-level"
@@ -24,9 +25,10 @@ export function ZoomControl({ zoom, children }: { zoom: CanvasZoom; children?: R
         {level}%
       </button>
       <button onClick={() => zoom.zoomBy(1)} aria-label="Zoom in" title={`Zoom in (${modKey}+=)`}>
-        +
+        <Plus size={15} aria-hidden />
       </button>
       <button onClick={() => zoom.fitAll()} title="Fit the whole sheet in view (Shift+1)">
+        <Scan size={15} aria-hidden />
         Fit
       </button>
     </Panel>
