@@ -34,6 +34,10 @@ test.describe('Accessibility', () => {
     await page.goto('./');
     await expectAccessible(page, 'start screen');
 
+    // HubSpot steps, whose colored type tags must still read clearly.
+    await openSample(page, files);
+    await expectAccessible(page, 'HubSpot steps');
+
     await openSample(page, files, 'Routing.flowbook', routingWorkbook(), 'Lead routing');
     await expectAccessible(page, 'editor');
     await node(page, 'Which region?').click();

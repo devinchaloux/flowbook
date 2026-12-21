@@ -57,6 +57,9 @@ const GRID = 20;
 /** Keeps fitted diagrams clear of the toolbar along the top of the canvas. */
 const INSETS: Insets = { top: 72, right: 40, bottom: 40, left: 40 };
 
+/** Keys that add a clicked step to the selection. */
+const MULTI_SELECT_KEYS = ['Shift', 'Meta', 'Control'];
+
 export function Canvas() {
   const sheet = useActiveSheet();
   if (!sheet) return null;
@@ -264,6 +267,10 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
     <div
       className="canvas"
       ref={wrapper}
+      // One Tab stop for the canvas: the building keys work while it (or a step) has focus.
+      tabIndex={0}
+      role="region"
+      aria-label="Canvas"
       data-layout={laying ? 'busy' : 'idle'}
       onDoubleClick={(e) => {
         if (!(e.target as HTMLElement).classList.contains('react-flow__pane')) return;
@@ -368,6 +375,10 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         zoomOnPinch
         selectionOnDrag
         panOnDrag={[1]}
+        // A plain drag already draws a selection box, so Shift is free to add to the
+        // selection, like Ctrl/⌘.
+        selectionKeyCode={null}
+        multiSelectionKeyCode={MULTI_SELECT_KEYS}
         connectionMode={ConnectionMode.Loose}
         // Selected groups would otherwise jump in front of their steps.
         elevateNodesOnSelect={false}
@@ -489,7 +500,12 @@ function useAutoLayout(sheet: SheetData) {
     const run = () => {
       running.current = true;
       const store = useEditor.getState();
-      const anchor = store.layoutAnchor;
+      // Keep the step being worked on still: the one asked for, else the one being edited or
+      // selected, so a rename or a type change doesn't slide the tree sideways.
+      const anchor =
+        store.layoutAnchor ??
+        (store.editing?.kind === 'node' ? store.editing.id : null) ??
+        (store.selection.nodes.length === 1 ? store.selection.nodes[0]! : null);
       store.setLayoutRunning(true);
       store.layoutDone();
       // Lay out the sheet as it is now: the timer may have waited out a few keystrokes.

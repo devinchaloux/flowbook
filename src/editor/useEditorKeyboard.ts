@@ -31,6 +31,24 @@ function isTyping(target: EventTarget | null): boolean {
   return el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName);
 }
 
+/**
+ * Whether focus is on a control outside the canvas (a menu, toolbar button, tab or link).
+ * There the keys do their usual job: Tab moves on, Enter presses, letters do nothing.
+ */
+function onControl(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el || el === document.body || !el.closest) return false;
+  return !!el.closest(
+    'button, a[href], summary, [role^="menuitem"], [role="tab"], [role="menubar"], [role="toolbar"], [role="dialog"]',
+  );
+}
+
+/** The selection toolbar: Delete still deletes after a click on one of its buttons. */
+function inSelectionToolbar(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  return !!el?.closest?.('.selection-toolbar') && !el.closest('[role="menu"]');
+}
+
 const arrows = {
   ArrowUp: 'up',
   ArrowDown: 'down',
@@ -108,18 +126,23 @@ export function useEditorKeyboard(
         }
         return;
       }
-      // Let Enter and Space activate a focused button as usual.
-      if (
-        (key === 'Enter' || key === ' ') &&
-        (e.target as HTMLElement | null)?.tagName === 'BUTTON'
-      )
+      // On a button, menu, tab or link the keys keep their usual job. "?" (the shortcuts)
+      // works from anywhere.
+      if (onControl(e.target) && key !== '?') {
+        if ((key === 'Delete' || key === 'Backspace') && inSelectionToolbar(e.target)) {
+          e.preventDefault();
+          deleteSelection();
+        }
         return;
+      }
 
       if (key === 'Tab') {
         // Tab adds a branch beside the selected step; Shift+Tab goes back up the flow.
+        // With no step selected, Tab moves focus on as usual.
+        if (!single) return;
         e.preventDefault();
-        if (single && e.shiftKey) selectParentOf(single);
-        else if (single) addSiblingOfSelection();
+        if (e.shiftKey) selectParentOf(single);
+        else addSiblingOfSelection();
       } else if (key === 'Enter') {
         // Enter continues the flow: the next step (Yes and No after a bare decision).
         e.preventDefault();

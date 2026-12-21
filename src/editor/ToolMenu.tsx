@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { focusCanvas } from './canvasHandle';
 
 /** A toolbar button that opens a menu below it. */
 export function ToolMenu({
@@ -84,7 +85,11 @@ export function ToolMenu({
             e.preventDefault();
           }}
         >
-          {children(() => close())}
+          {children(() => {
+            // Done with the menu: back to the canvas, so Enter and Tab keep building.
+            close(false);
+            focusCanvas();
+          })}
         </div>
       )}
     </div>

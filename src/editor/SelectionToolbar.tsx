@@ -9,6 +9,7 @@ import { modKey } from '../shared/useCanvasZoom';
 import { useActiveSheet, useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
 import { ActionPicker } from './ActionPicker';
+import { focusCanvas } from './canvasHandle';
 import { Choice, ToolMenu } from './ToolMenu';
 import {
   deleteSelection,
@@ -41,11 +42,6 @@ const hubspot: NodeType[] = [
 const ICON = 16;
 
 const TOOLS = ':scope > [data-tool] > button, :scope > button';
-
-/** Back to the canvas, e.g. after Escape in the toolbar. */
-function focusCanvas() {
-  document.querySelector<HTMLElement>('.react-flow')?.focus();
-}
 
 /**
  * A toolbar: Left and Right move between its buttons (one Tab stop), Escape goes back to the

@@ -22,20 +22,28 @@
   /* Node palette: fill, border, text. Files store the key, never the color. */
   --neutral-fill: #f2f4f7;
   --neutral-line: #98a2b3;
+  --neutral-text: #475467;
   --blue-fill: #eaf1ff;
   --blue-line: #5b8def;
+  --blue-text: #2f5bd3;
   --green-fill: #e7f6ec;
   --green-line: #3fa66a;
+  --green-text: #1e7a45;
   --yellow-fill: #fff7d6;
   --yellow-line: #d4a72c;
+  --yellow-text: #855c00;
   --orange-fill: #fff0e3;
   --orange-line: #e57c2d;
+  --orange-text: #b0500a;
   --red-fill: #fdecec;
   --red-line: #d9534f;
+  --red-text: #b42318;
   --purple-fill: #f2ecfd;
   --purple-line: #8a63d2;
+  --purple-text: #6941c6;
   --teal-fill: #e3f6f5;
   --teal-line: #2a9d99;
+  --teal-text: #0f6e6a;
 
   font-family:
     system-ui,
@@ -278,7 +286,8 @@ kbd {
   gap: 5px;
   max-width: 100%;
   font-size: 12px;
-  color: var(--line-color);
+  /* Darker than the border, so the tag reads at 4.5:1 on its fill. */
+  color: var(--text-color, var(--line-color));
   font-weight: 700;
   margin-bottom: 3px;
 }
@@ -399,34 +408,42 @@ kbd {
 .color-neutral {
   --fill-color: var(--neutral-fill);
   --line-color: var(--neutral-line);
+  --text-color: var(--neutral-text);
 }
 .color-blue {
   --fill-color: var(--blue-fill);
   --line-color: var(--blue-line);
+  --text-color: var(--blue-text);
 }
 .color-green {
   --fill-color: var(--green-fill);
   --line-color: var(--green-line);
+  --text-color: var(--green-text);
 }
 .color-yellow {
   --fill-color: var(--yellow-fill);
   --line-color: var(--yellow-line);
+  --text-color: var(--yellow-text);
 }
 .color-orange {
   --fill-color: var(--orange-fill);
   --line-color: var(--orange-line);
+  --text-color: var(--orange-text);
 }
 .color-red {
   --fill-color: var(--red-fill);
   --line-color: var(--red-line);
+  --text-color: var(--red-text);
 }
 .color-purple {
   --fill-color: var(--purple-fill);
   --line-color: var(--purple-line);
+  --text-color: var(--purple-text);
 }
 .color-teal {
   --fill-color: var(--teal-fill);
   --line-color: var(--teal-line);
+  --text-color: var(--teal-text);
 }
 
 /* Zoom control: bottom-right of the editor and viewer canvas */
