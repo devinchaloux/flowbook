@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { focusCanvas } from '../editor/canvasHandle';
 import { appMenus, type MenuDef, type MenuEntry } from './menus';
 
 /** Enabled items in an open menu, in order. */
@@ -78,9 +79,8 @@ export function MenuBar({ onNeedFileInput }: { onNeedFileInput: () => void }) {
     else if (e.key === 'End') move(menus.length - 1);
     else if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') show(index);
     else if (e.key === 'ArrowUp') show(index, true);
-    else if (e.key === 'Escape') {
-      document.querySelector<HTMLElement>('.react-flow__node.selected')?.focus();
-    } else return;
+    else if (e.key === 'Escape') focusCanvas();
+    else return;
     e.preventDefault();
     e.stopPropagation();
   }
@@ -110,11 +110,10 @@ export function MenuBar({ onNeedFileInput }: { onNeedFileInput: () => void }) {
     e.stopPropagation();
   }
 
-  /** Close the menu and put focus back where the work is (the selected step), then act. */
+  /** Close the menu and put focus back where the work is (the canvas), then act. */
   function run(action: () => unknown) {
     setOpen(null);
-    const step = document.querySelector<HTMLElement>('.react-flow__node.selected');
-    if (step) step.focus();
+    if (document.querySelector('.canvas')) focusCanvas();
     else buttons()[current]?.focus();
     void action();
   }

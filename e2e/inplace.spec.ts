@@ -71,7 +71,7 @@ test.describe('Edit in place', () => {
     await page.keyboard.press('Enter');
     await page.keyboard.press('Enter'); // a step with no label yet
     await useTool(page, /^Type/, 'Action');
-    await stepToolbar(page).getByRole('button', { name: 'Choose the HubSpot action' }).click();
+    await stepToolbar(page).getByRole('button', { name: 'Choose action (HubSpot)' }).click();
     const search = page.getByRole('combobox', { name: 'Search actions' });
     await expect(search).toBeFocused();
     await search.fill('set prop');

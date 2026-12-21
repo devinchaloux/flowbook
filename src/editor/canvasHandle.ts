@@ -17,3 +17,14 @@ export function setCanvasHandle(handle: CanvasHandle | null) {
 export function canvasHandle(): CanvasHandle | null {
   return current;
 }
+
+/**
+ * Put the keyboard back on the canvas: the selected step if there is one, else the canvas
+ * itself. Used when a menu, toolbar or panel is done with the keyboard.
+ */
+export function focusCanvas() {
+  const target =
+    document.querySelector<HTMLElement>('.react-flow__node.selected') ??
+    document.querySelector<HTMLElement>('.canvas');
+  target?.focus({ preventScroll: true });
+}

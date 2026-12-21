@@ -69,6 +69,8 @@ Clients don't need an account, Box access to the working file, or Flowbook insta
 - **Right-click** a step, a connector or the canvas for what you can do there.
 - **Questions become decisions.** End a step's label with **?** and it turns into a decision with **Yes** and **No**. **Ctrl+Z** turns it back.
 - **Building with the keyboard.** With a step selected, **Enter** adds the next step and **Tab** adds a branch beside it. **Ctrl** (Windows) or **Cmd** (Mac) with an arrow key adds a connected step in that direction. While you type a label, **Enter** finishes it and **Tab** finishes it and adds the next step, so you can type a whole chain without the mouse.
+- **Selecting several steps.** Drag on empty canvas to draw a box, or **Shift+click** (or **Ctrl/Cmd+click**) to add steps one at a time.
+- **Where the keys go.** The building keys work while the canvas or a step has focus. In a menu or the toolbar, **Esc** takes you back to the canvas; with nothing selected, **Tab** moves on to the rest of the page.
 - **Menus.** Every command is in the menus along the top (**File, Edit, View, Insert, Arrange, Help**), with its shortcut beside it. **F10** moves to the menus from the keyboard.
 - **Keyboard.** Press **?** in the editor for the shortcuts.
 

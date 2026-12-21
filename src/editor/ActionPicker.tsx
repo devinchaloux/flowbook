@@ -13,7 +13,7 @@ export function ActionPicker({ node }: { node: FlowNodeData }) {
   return (
     <ToolMenu
       name="HubSpot action"
-      title={current ? `Action: ${current}` : 'Choose the HubSpot action'}
+      title={current ? `Action: ${current}` : 'Choose action (HubSpot)'}
       label={current ?? 'Choose action'}
       className={current ? undefined : 'prompt'}
     >

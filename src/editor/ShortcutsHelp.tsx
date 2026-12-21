@@ -33,6 +33,8 @@ const shortcuts: [string, string][] = [
   [`${mod}+O`, 'Open a workbook'],
   ['F10', 'Go to the menu bar (File, Edit, View…)'],
   ['Drag on empty space', 'Select an area'],
+  [`Shift+click or ${mod}+click`, 'Add a step to the selection'],
+  ['Esc (in a menu or toolbar)', 'Back to the canvas'],
   ['Scroll, Space+drag or middle-drag', 'Move around'],
   [`${mod}+scroll or pinch`, 'Zoom'],
   [`${mod}+= / ${mod}+−`, 'Zoom in / out'],

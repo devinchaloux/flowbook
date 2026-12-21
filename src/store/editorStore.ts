@@ -55,7 +55,11 @@ export type SaveState = 'idle' | 'saving' | 'conflict' | 'error';
 export interface EditOptions {
   /** Edits sharing a merge key with the previous edit join its undo step. */
   merge?: string;
-  /** Record nothing in history (automatic layout). */
+  /**
+   * Record nothing in history (automatic layout). On its own this isn't an unsaved change:
+   * a file that only moved into its Tidy places stays saved, and the positions go to disk
+   * with the next real edit.
+   */
   history?: false;
   /** Ask for an automatic layout afterwards (Tidy sheets only). */
   layout?: boolean;
@@ -198,11 +202,17 @@ export const useEditor = create<EditorState>()((set, get) => ({
       }
     });
     if (after === before) return;
-    const stamped = produce(after, (draft) => {
-      draft.workbook.updatedAt = new Date().toISOString();
-    });
+    // Layout alone on an unchanged file: keep it saved, so opening a file never rewrites it.
+    const layoutOnly = options.history === false && doc.file === doc.savedFile;
+    const stamped = layoutOnly
+      ? after
+      : produce(after, (draft) => {
+          draft.workbook.updatedAt = new Date().toISOString();
+        });
 
-    const next: Partial<EditorState> = { doc: { ...doc, file: stamped } };
+    const next: Partial<EditorState> = {
+      doc: { ...doc, file: stamped, ...(layoutOnly ? { savedFile: stamped } : {}) },
+    };
     if (options.history !== false) {
       const merging = options.merge !== undefined && options.merge === lastMerge;
       if (!merging) next.past = [...past, before].slice(-HISTORY_LIMIT);
