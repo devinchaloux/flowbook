@@ -69,18 +69,23 @@ function labelSize(text: string) {
   return { width: Math.min(220, text.length * 7 + 16), height: 20 };
 }
 
+/** Space between steps side by side. */
+const NODE_GAP = 40;
+
 function layeredOptions(sheet: SheetData): Record<string, string> {
   return {
     'elk.algorithm': 'layered',
     'elk.direction': sheet.layoutDirection === 'right' ? 'RIGHT' : 'DOWN',
     'elk.layered.spacing.nodeNodeBetweenLayers': '64',
-    'elk.spacing.nodeNode': '40',
+    'elk.spacing.nodeNode': String(NODE_GAP),
     'elk.spacing.edgeLabel': '6',
     'elk.layered.spacing.edgeNodeBetweenLayers': '24',
     'elk.spacing.componentComponent': '80',
     'elk.edgeRouting': 'ORTHOGONAL',
     'elk.edgeLabels.placement': 'CENTER',
     'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
+    // Without this, steps line up with one side of their branches instead of the middle.
+    'elk.layered.nodePlacement.bk.fixedAlignment': 'BALANCED',
     'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
     'elk.layered.crossingMinimization.forceNodeModelOrder': 'true',
   };
@@ -125,6 +130,64 @@ export async function computeLayout(
   return positions;
 }
 
+/**
+ * ELK centers most steps over their branches, but not where one branch is much wider than
+ * another. Finish the job from the last row up, so a chain above a branching step moves with
+ * it. A step never gets closer to its neighbors than the usual gap, and steps in groups stay
+ * where ELK put them. Changes `result` in place.
+ */
+function centerOverBranches(result: ElkNode, sheet: SheetData) {
+  const right = sheet.layoutDirection === 'right';
+  const box = (n: ElkNode, offset = 0) => {
+    const [x, y, w, h] = [n.x ?? 0, n.y ?? 0, n.width ?? 0, n.height ?? 0];
+    return right
+      ? { start: y + offset, size: h, from: x, to: x + w }
+      : { start: x + offset, size: w, from: y, to: y + h };
+  };
+  const placed = result.children ?? [];
+  const centers = new Map<string, number>();
+  for (const n of placed) {
+    const { start, size } = box(n);
+    centers.set(n.id, start + size / 2);
+    for (const inner of n.children ?? []) {
+      const b = box(inner, start);
+      centers.set(inner.id, b.start + b.size / 2);
+    }
+  }
+
+  const parents = new Map<string, Set<string>>();
+  const children = new Map<string, Set<string>>();
+  const add = (map: Map<string, Set<string>>, key: string, value: string) =>
+    map.set(key, (map.get(key) ?? new Set()).add(value));
+  for (const e of sheet.edges) {
+    add(parents, e.target, e.source);
+    add(children, e.source, e.target);
+  }
+
+  const steps = placed.filter((n) => !n.children?.length);
+  for (const node of steps.sort((a, b) => box(b).from - box(a).from)) {
+    const me = box(node);
+    const next = [...(children.get(node.id) ?? [])];
+    // Where branches merge, or lead back up, no single step has the say.
+    if (!next.length || next.some((id) => parents.get(id)!.size > 1 || !centers.has(id))) continue;
+    const at = next.map((id) => centers.get(id)!);
+    let start = (Math.min(...at) + Math.max(...at)) / 2 - me.size / 2;
+    let min = -Infinity;
+    let max = Infinity;
+    for (const other of placed) {
+      const b = box(other);
+      if (other === node || b.to <= me.from || b.from >= me.to) continue;
+      if (b.start < me.start) min = Math.max(min, b.start + b.size + NODE_GAP);
+      else max = Math.min(max, b.start - NODE_GAP - me.size);
+    }
+    if (min > max) continue;
+    start = Math.min(max, Math.max(min, start));
+    if (right) node.y = start;
+    else node.x = start;
+    centers.set(node.id, start + me.size / 2);
+  }
+}
+
 /** Steps, with each group's steps laid out inside it. */
 async function groupLayout(sheet: SheetData, sizes: Sizes): Promise<Positions> {
   const members = membersByContainer(sheet);
@@ -165,6 +228,7 @@ async function groupLayout(sheet: SheetData, sizes: Sizes): Promise<Positions> {
   };
 
   const result = await (await getElk()).layout(graph);
+  centerOverBranches(result, sheet);
   const positions: Positions = {};
   for (const child of result.children ?? []) {
     const x = round(child.x);

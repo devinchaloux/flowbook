@@ -54,6 +54,8 @@ test.describe('Accessibility', () => {
       await expectAccessible(page, `${tab} settings`);
       await page.keyboard.press('Escape');
     }
+    // Off the canvas: pointing at a step fades the toolbar on purpose.
+    await page.mouse.move(700, 5);
     await page.keyboard.press('Control+f');
     await page.keyboard.type('queue');
     await expectAccessible(page, 'find');

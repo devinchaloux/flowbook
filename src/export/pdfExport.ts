@@ -9,7 +9,7 @@ import { describeStep, stepsWithDetails } from './appendix';
 import { toSvg } from './drawing';
 import { exportStyle, sheetTitles } from './imageExport';
 import { drawSheet, type ExportState, type SheetDrawing } from './sheetDrawing';
-import { packStrips, tiles, type Tile } from './tiles';
+import { splitPlan, type Tile } from './tiles';
 
 /**
  * The client PDF: an optional cover and contents page, each sheet on its own page (fitted, or
@@ -39,10 +39,12 @@ const PAPER = { letter: [612, 792], a4: [595.28, 841.89] } as const;
 const MARGIN = 40;
 const FOOTER = 22;
 const ACTUAL_SIZE = 0.75;
-/** Below this, fitted text gets too small to read (14px text would print under 6pt). */
-const MIN_FIT = 0.42;
-/** Split pages draw at this scale: 14px text prints at about 8pt. */
-const SPLIT_SCALE = 0.55;
+/** Step text in the drawing, in pixels. */
+const STEP_TEXT = 15;
+/** Step text prints at 8pt or more: a sheet that would need less to fit a page is split. */
+const READABLE = 8 / STEP_TEXT;
+/** Split sheets may go down to 7pt text, if that saves cutting them both across and down. */
+const MIN_SPLIT = 7 / STEP_TEXT;
 /** Room for a sheet's title, details and the rule under them, before the header is drawn. */
 const HEADER_ESTIMATE = 80;
 /** Space between the strips of a wrapped left-to-right flow. */
@@ -451,16 +453,16 @@ class Pdf {
       Math.min(a.width / drawing.width, a.height / drawing.height, ACTUAL_SIZE);
     const split =
       this.options.layout === 'split' &&
-      Math.max(fitIn(estimate(true)), fitIn(estimate(false))) < MIN_FIT;
-    const pagesIn = (a: { width: number; height: number }) =>
-      tiles(
-        drawing.width,
-        drawing.height,
-        { width: a.width / SPLIT_SCALE, height: a.height / SPLIT_SCALE },
-        drawing.boxes,
-      ).length;
+      Math.max(fitIn(estimate(true)), fitIn(estimate(false))) < READABLE;
+    const planIn = (a: { width: number; height: number }) =>
+      splitPlan(drawing, a, READABLE, MIN_SPLIT);
+    // A sheet cut both across and down is worth an extra page to avoid.
+    const cost = (a: { width: number; height: number }) => {
+      const plan = planIn(a);
+      return plan.pages.length + (plan.grid ? 1.5 : 0);
+    };
     const landscape = split
-      ? pagesIn(estimate(true)) < pagesIn(estimate(false))
+      ? cost(estimate(true)) < cost(estimate(false))
       : fitIn(estimate(true)) > fitIn(estimate(false));
     this.newPage(landscape);
     const first = this.pageNumber;
@@ -474,7 +476,7 @@ class Pdf {
     const fit = Math.min(area.width / drawing.width, area.height / drawing.height, ACTUAL_SIZE);
     const element = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
 
-    if (!split || fit >= MIN_FIT) {
+    if (!split || fit >= READABLE) {
       const width = drawing.width * fit;
       await this.drawSvg(
         element,
@@ -488,13 +490,7 @@ class Pdf {
 
     // Split: the drawing at a readable size, cut into page-sized pieces, row by row. A piece
     // grown to hold its steps whole is drawn a little smaller to fit.
-    const pieces = tiles(
-      drawing.width,
-      drawing.height,
-      { width: area.width / SPLIT_SCALE, height: area.height / SPLIT_SCALE },
-      drawing.boxes,
-    );
-    const pages = packStrips(pieces, area.height, SPLIT_SCALE);
+    const { pages, scale: planned } = planIn(area);
     for (const [i, page] of pages.entries()) {
       if (i > 0) {
         this.newPage(landscape);
@@ -519,7 +515,7 @@ class Pdf {
         }
         const { extent } = piece;
         const scale = Math.min(
-          SPLIT_SCALE,
+          planned,
           area.width / extent.width,
           (area.y + area.height - y) / extent.height,
         );

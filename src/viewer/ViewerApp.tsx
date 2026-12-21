@@ -8,12 +8,12 @@ import { SheetMeta } from '../shared/SheetMeta';
 import { hubspotEntries, hubspotFieldLabels } from '../shared/hubspot';
 import { nodeTypeInfo } from '../shared/theme';
 import { ViewerCanvas } from './ViewerCanvas';
+import { goBack, openWithHistory } from './sheetHistory';
 import { activeSheet, useViewer } from './viewerStore';
 
 export function ViewerApp({ file }: { file: FlowbookFile }) {
-  const load = useViewer((s) => s.load);
   const loaded = useViewer((s) => s.file);
-  useEffect(() => load(file), [file, load]);
+  useEffect(() => openWithHistory(file), [file]);
   useEffect(() => {
     document.title = file.workbook.title;
   }, [file]);
@@ -100,11 +100,7 @@ function Workspace() {
       >
         <SheetMeta
           sheet={sheet}
-          back={
-            backTitle !== undefined
-              ? { title: backTitle, onClick: () => useViewer.getState().goBack() }
-              : undefined
-          }
+          back={backTitle !== undefined ? { title: backTitle, onClick: goBack } : undefined}
         />
         <Toolbar />
         <ViewerCanvas sheet={sheet} sheetTitles={titles} />
