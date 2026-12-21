@@ -4,11 +4,14 @@ import type { BranchKind, DelayKind, FlowNodeData, HubspotFieldsData, NodeType }
 
 export type HubspotKey = keyof HubspotFieldsData;
 
-export const hubspotFieldLabels: Record<HubspotKey, string> = {
+/** What each field is called, unless the step's action has its own name for it. */
+const hubspotFieldLabels: Record<HubspotKey, string> = {
   objectType: 'Object',
   actionType: 'Action',
   property: 'Property',
   value: 'Value',
+  assignee: 'Assigned to',
+  due: 'Due',
   criteria: 'Criteria',
   reenrollment: 'Re-enrollment',
   branchKind: 'Branch type',
@@ -95,8 +98,86 @@ export function fieldsFromLabel(
   return fields;
 }
 
-/** The fields offered for each type, in order. Other fields still show once they have a value. */
-export const hubspotFieldsFor: Record<NodeType, HubspotKey[]> = {
+interface ActionField {
+  key: HubspotKey;
+  label: string;
+  placeholder: string;
+}
+
+/**
+ * The fields each action asks for, under names that fit it. Most name the one thing the action
+ * needs, which is kept in `value` whatever it is called: that is where labels put it too, so
+ * workbooks saved before these names existed read correctly.
+ */
+export const actionFields: Record<ActionType, ActionField[]> = {
+  'Set property': [
+    { key: 'property', label: 'Property', placeholder: 'e.g. Lifecycle stage' },
+    { key: 'value', label: 'Value', placeholder: 'e.g. Marketing qualified lead' },
+  ],
+  'Copy property value': [
+    { key: 'property', label: 'Copy from', placeholder: 'e.g. Company owner' },
+    { key: 'value', label: 'Copy to', placeholder: 'e.g. Contact owner' },
+  ],
+  'Create record': [
+    { key: 'objectType', label: 'Record type', placeholder: 'Contact, Company, Deal…' },
+  ],
+  'Create task': [
+    { key: 'value', label: 'Title', placeholder: 'e.g. Call the new lead' },
+    { key: 'assignee', label: 'Assigned to', placeholder: 'e.g. Contact owner' },
+    { key: 'due', label: 'Due', placeholder: 'e.g. 1 business day after' },
+  ],
+  'Send email': [{ key: 'value', label: 'Email name', placeholder: 'e.g. Welcome series 1' }],
+  'Send internal notification': [
+    { key: 'value', label: 'Send to', placeholder: 'e.g. The sales manager' },
+  ],
+  'Rotate owner': [{ key: 'value', label: 'Team or users', placeholder: 'e.g. SMB reps' }],
+  'Add to list': [{ key: 'value', label: 'List', placeholder: 'e.g. Newsletter subscribers' }],
+  'Remove from list': [{ key: 'value', label: 'List', placeholder: 'e.g. Open leads' }],
+  Webhook: [{ key: 'value', label: 'URL', placeholder: 'https://…' }],
+  'Custom code': [
+    { key: 'value', label: 'What it does', placeholder: 'e.g. Looks up the territory' },
+  ],
+  'Enroll in another workflow': [
+    { key: 'value', label: 'Workflow', placeholder: 'e.g. SMB nurture' },
+  ],
+};
+
+/** The step's action's own fields. None for other steps, or an action someone made up. */
+function ownFields(node: FlowNodeData): ActionField[] | undefined {
+  if (node.type !== 'hubspot.action') return undefined;
+  const name = node.hubspot?.actionType?.trim().toLowerCase();
+  const known = actionTypes.find((a) => a.toLowerCase() === name);
+  return known && actionFields[known];
+}
+
+/** What a field is called on this step: a Webhook's value is its "URL". */
+export function hubspotFieldLabel(node: FlowNodeData, key: HubspotKey): string {
+  return ownFields(node)?.find((f) => f.key === key)?.label ?? hubspotFieldLabels[key];
+}
+
+export function hubspotPlaceholder(node: FlowNodeData, key: HubspotKey): string | undefined {
+  return ownFields(node)?.find((f) => f.key === key)?.placeholder ?? placeholders[key];
+}
+
+const placeholders: Partial<Record<HubspotKey, string>> = {
+  objectType: 'Contact, Company, Deal…',
+  property: 'Internal name, e.g. lifecyclestage',
+  value: 'e.g. Marketing qualified lead',
+  delay: 'e.g. 2 days, Close date, Weekdays at 9am',
+};
+
+/** The fields to show for a step: those that fit it, plus any others that hold something. */
+export function hubspotFieldsOf(node: FlowNodeData): HubspotKey[] {
+  const own = ownFields(node);
+  const offered = own ? ['actionType', ...own.map((f) => f.key)] : hubspotFieldsFor[node.type];
+  return (Object.keys(hubspotFieldLabels) as HubspotKey[]).filter((key) => {
+    const value = node.hubspot?.[key];
+    return offered.includes(key) || (value !== undefined && value !== '');
+  });
+}
+
+/** The fields offered for each type. An action HubSpot's list doesn't have gets general ones. */
+const hubspotFieldsFor: Record<NodeType, HubspotKey[]> = {
   process: [],
   decision: [],
   terminal: [],

@@ -36,6 +36,7 @@ import { ShapeNode, type ShapeFlowNode } from './ShapeNode';
 import { ContainerNode, type ContainerFlowNode } from './ContainerNode';
 import { resizing } from './resizeState';
 import { OutlineDialog } from './OutlineDialog';
+import { DeletionNotice } from './DeletionNotice';
 import { FindBar } from './FindBar';
 import { StepToolbar } from './SelectionToolbar';
 import { TypeMenu } from './TypeMenu';
@@ -394,6 +395,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         <Background gap={GRID} size={1} />
         {minimapShown && <MiniMap pannable zoomable ariaLabel="Overview" position="bottom-left" />}
         <ZoomControl zoom={zoom} />
+        <DeletionNotice />
         {freeform && multi && (
           <Panel position="top-center" className="canvas-toolbar align-toolbar" aria-label="Align">
             <button onClick={() => alignSelection('left')}>Align left</button>

@@ -1,5 +1,55 @@
 import { describe, expect, it } from 'vitest';
-import { actionPatterns, actionTypes, fieldsFromLabel, inferActionType } from './hubspot';
+import type { HubspotFieldsData } from '../format';
+import { makeNode } from '../model/graph';
+import {
+  actionFields,
+  actionPatterns,
+  actionTypes,
+  fieldsFromLabel,
+  hubspotFieldLabel,
+  hubspotFieldsOf,
+  inferActionType,
+} from './hubspot';
+
+const action = (hubspot: HubspotFieldsData) => ({
+  ...makeNode('hubspot.action', 'Step', { x: 0, y: 0 }),
+  hubspot,
+});
+/** The fields the details panel shows, by name. */
+const shown = (hubspot: HubspotFieldsData) =>
+  hubspotFieldsOf(action(hubspot)).map((key) => hubspotFieldLabel(action(hubspot), key));
+
+describe('action fields', () => {
+  it('fit the action', () => {
+    expect(shown({ actionType: 'Rotate owner' })).toEqual(['Action', 'Team or users']);
+    expect(shown({ actionType: 'Create task' })).toEqual(['Action', 'Title', 'Assigned to', 'Due']);
+    expect(shown({ actionType: 'Send email' })).toEqual(['Action', 'Email name']);
+    expect(shown({ actionType: 'webhook ' })).toEqual(['Action', 'URL']);
+    expect(shown({ actionType: 'Set property' })).toEqual(['Action', 'Property', 'Value']);
+  });
+
+  it('stay general for no action, or one HubSpot’s list doesn’t have', () => {
+    expect(shown({})).toEqual(['Action', 'Property', 'Value']);
+    expect(shown({ actionType: 'Rotate record to owner' })).toEqual([
+      'Action',
+      'Property',
+      'Value',
+    ]);
+  });
+
+  it('never hide something already filled in', () => {
+    expect(
+      shown({ actionType: 'Rotate owner', property: 'hubspot_owner_id', value: 'SMB' }),
+    ).toEqual(['Action', 'Property', 'Team or users']);
+  });
+
+  it('include every field a label fills', () => {
+    for (const a of actionTypes)
+      expect(actionFields[a].map((f) => f.key)).toEqual(
+        expect.arrayContaining(actionPatterns[a].fields),
+      );
+  });
+});
 
 describe('fieldsFromLabel', () => {
   it('reads each blank of the pattern into its field', () => {
