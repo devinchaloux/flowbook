@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { focusCanvas } from '../editor/canvasHandle';
+import { Icon } from '../shared/icons';
+import { useEditor } from '../store/editorStore';
 import { appMenus, type MenuDef, type MenuEntry } from './menus';
 
 /** Enabled items in an open menu, in order. */
@@ -17,7 +19,12 @@ function itemsIn(menu: HTMLElement | null): HTMLElement[] {
  * Enter runs a command, Esc closes. F10 moves to the bar.
  */
 export function MenuBar({ onNeedFileInput }: { onNeedFileInput: () => void }) {
-  const menus = useMemo(() => appMenus(onNeedFileInput), [onNeedFileInput]);
+  // With no workbook open, only File and Help have anything to offer.
+  const hasDoc = useEditor((s) => s.doc !== null);
+  const menus = useMemo(
+    () => appMenus(onNeedFileInput).filter((m) => hasDoc || m.name === 'File' || m.name === 'Help'),
+    [onNeedFileInput, hasDoc],
+  );
   const [open, setOpen] = useState<number | null>(null);
   // Which menu button takes Tab focus (the bar has one tab stop).
   const [current, setCurrent] = useState(0);
@@ -199,7 +206,7 @@ function Entry({ entry, run }: { entry: MenuEntry; run: (action: () => unknown) 
       onClick={() => run(entry.run)}
     >
       <span className="menu-check" aria-hidden>
-        {entry.checked ? '✓' : ''}
+        {entry.icon ? <Icon name={entry.icon} /> : entry.checked ? '✓' : ''}
       </span>
       <span>{entry.label}</span>
       {entry.keys && (

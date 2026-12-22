@@ -94,6 +94,8 @@ export function startEditingNode(id: string, options: { seed?: string; isNew?: b
     seed: options.seed,
     anchor: from && from !== id && findNode(sheet, from) ? from : id,
   });
+  // Adding a step and naming it are one undo step.
+  if (options.isNew) useEditor.setState({ lastMerge: `label:${session}` });
   if (options.seed !== undefined) setEditingText(options.seed);
 }
 
@@ -193,12 +195,12 @@ export function cancelEditing() {
       ? findNode(sheet!, editing.id)?.label
       : (sheet?.edges.find((e) => e.id === editing.id)?.label ?? '');
   store().setEditing(null);
-  if (current !== editing.original) store().undo();
   if (editing.isNew) {
+    // Adding the step and typing its label are one undo step.
     const [parent] = sheet ? parentsOf(sheet, editing.id) : [];
     store().undo();
     if (parent) store().select({ nodes: [parent], edges: [] });
-  }
+  } else if (current !== editing.original) store().undo();
 }
 
 // ---------------------------------------------------------------------------

@@ -3,7 +3,14 @@ import { memo } from 'react';
 import type { FlowNodeData } from '../format';
 import { ShapeView } from '../shared/ShapeView';
 import { useEditor } from '../store/editorStore';
-import { openLinkedSheet, quickAdd, quickAddAction, quickAddTitles, type Side } from './commands';
+import {
+  openDetails,
+  openLinkedSheet,
+  quickAdd,
+  quickAddAction,
+  quickAddTitles,
+  type Side,
+} from './commands';
 import { LabelEditor } from './LabelEditor';
 
 export type ShapeNodeData = { node: FlowNodeData; linkTitle?: string };
@@ -30,6 +37,10 @@ export const ShapeNode = memo(function ShapeNode({ id, data, selected }: NodePro
       linkTitle={linkTitle}
       internal={!!node.internalNotes}
       onOpenLink={() => openLinkedSheet(id)}
+      onOpenNotes={() => {
+        useEditor.getState().select({ nodes: [id], edges: [] });
+        openDetails();
+      }}
       className={`${selected ? 'selected' : ''}${editing ? ' editing' : ''}`}
       label={
         editing ? (

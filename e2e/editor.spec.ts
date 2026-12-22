@@ -114,11 +114,8 @@ test.describe('building with the keyboard', () => {
     await typeLabel(page, 'Start', 'Tab');
     await typeLabel(page, 'Next');
     await expect(nodes(page)).toHaveCount(2);
-    await page.keyboard.press('Control+z'); // label "Next"
-    expect(await nodeLabels(page)).toEqual(['Start', 'Untitled']);
-    await page.keyboard.press('Control+z'); // the new step
+    await page.keyboard.press('Control+z'); // the new step, with its label
     await expect(nodes(page)).toHaveCount(1);
-    await page.keyboard.press('Control+Shift+z');
     await page.keyboard.press('Control+Shift+z');
     expect(await nodeLabels(page)).toEqual(['Start', 'Next']);
   });

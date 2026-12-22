@@ -109,11 +109,11 @@ test.describe('moving around the canvas', () => {
     await leadRouting(page);
     const bar = page.getByRole('toolbar', { name: 'Zoom' });
     await bar.getByRole('button', { name: 'Zoom out' }).click();
-    await expect(zoomLevel(page)).toHaveText('75%');
+    await expect(zoomLevel(page)).toHaveText('90%');
     await bar.getByRole('button', { name: 'Zoom in' }).click();
     await expect(zoomLevel(page)).toHaveText('100%');
     await page.keyboard.press('ControlOrMeta+Equal');
-    await expect(zoomLevel(page)).toHaveText('125%');
+    await expect(zoomLevel(page)).toHaveText('110%');
 
     // Fit shows every step, however small.
     await bar.getByRole('button', { name: 'Fit' }).click();

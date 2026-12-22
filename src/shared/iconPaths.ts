@@ -1,6 +1,6 @@
-import type { FlowNodeData } from '../format';
+import type { FlowNodeData, NodeType } from '../format';
 
-/** Small line icons for HubSpot steps, drawn on a 24×24 grid in the current text color. */
+/** Small line icons for HubSpot steps and the basic shapes, drawn on a 24×24 grid in the current text color. */
 export const iconPaths = {
   trigger: 'M13 2 4 14h7l-1 8 9-12h-7z',
   branch: 'M6 3v6a3 3 0 0 0 3 3h6a3 3 0 0 1 3 3v6M6 21V9M15 18l3 3 3-3',
@@ -19,6 +19,10 @@ export const iconPaths = {
     'M10 14a4 4 0 0 1 0-5.7l3-3a4 4 0 0 1 5.7 5.7l-1.5 1.5M14 10a4 4 0 0 1 0 5.7l-3 3a4 4 0 0 1-5.7-5.7l1.5-1.5',
   code: 'M8 7l-5 5 5 5M16 7l5 5-5 5',
   workflow: 'M4 6h6v4H4zM14 14h6v4h-6zM7 10v6h7',
+  process: 'M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z',
+  decision: 'M12 3l9 9-9 9-9-9z',
+  terminal: 'M8 7h8a5 5 0 0 1 0 10H8A5 5 0 0 1 8 7z',
+  note: 'M5 4h14v10l-6 6H5zM13 20v-6h6',
 } as const;
 
 export type IconName = keyof typeof iconPaths;
@@ -39,8 +43,15 @@ function actionIcon(actionType: string | undefined): IconName {
   return 'action';
 }
 
+/** The icon a step shows in its tag. The basic shapes have no tag, so no icon. */
 export function iconFor(node: FlowNodeData): IconName | null {
-  switch (node.type) {
+  if (node.type === 'hubspot.action') return actionIcon(node.hubspot?.actionType);
+  return node.type.startsWith('hubspot.') ? typeIcon(node.type) : null;
+}
+
+/** The icon for a type in menus and pickers: the same one its steps show. */
+export function typeIcon(type: NodeType): IconName | null {
+  switch (type) {
     case 'hubspot.trigger':
       return 'trigger';
     case 'hubspot.branch':
@@ -48,11 +59,16 @@ export function iconFor(node: FlowNodeData): IconName | null {
     case 'hubspot.delay':
       return 'delay';
     case 'hubspot.action':
-      return actionIcon(node.hubspot?.actionType);
+      return 'action';
     case 'hubspot.goal':
       return 'goal';
     case 'hubspot.end':
       return 'end';
+    case 'process':
+    case 'decision':
+    case 'terminal':
+    case 'note':
+      return type;
     default:
       return null;
   }
