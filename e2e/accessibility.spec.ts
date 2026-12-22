@@ -93,6 +93,16 @@ test.describe('Accessibility', () => {
     await client.context().close();
   });
 
+  test('the start screen and the Export dialog pass an automated check', async ({ page }) => {
+    await page.goto('./');
+    await expect(page.locator('.template-picture img')).toHaveCount(5);
+    await expectAccessible(page, 'start screen');
+    await page.getByRole('button', { name: /Decision tree/ }).click();
+    await page.getByRole('button', { name: 'Export…' }).click();
+    await expect(page.getByText(/^Page 1 of/)).toBeVisible();
+    await expectAccessible(page, 'export dialog');
+  });
+
   test('clients can read and open a flow with the keyboard alone', async ({
     page,
     files,

@@ -7,6 +7,7 @@ import { goTo } from './editor/commands';
 import { DetailsPanel } from './editor/DetailsPanel';
 import { SheetHeader } from './editor/SheetHeader';
 import { SheetTabs } from './editor/SheetTabs';
+import { ExportDialog } from './editor/ExportDialog';
 import { ShareDialog } from './editor/ShareDialog';
 import { ShortcutsHelp } from './editor/ShortcutsHelp';
 import { Settings } from './editor/Settings';
@@ -36,6 +37,7 @@ export function App() {
     settingsOpen,
     shortcutsOpen,
     shareOpen,
+    exportOpen,
     summaryOpen,
     templatesOpen,
     updateReady,
@@ -116,6 +118,7 @@ export function App() {
       {settingsOpen && <Settings />}
       {shortcutsOpen && <ShortcutsHelp />}
       {shareOpen && <ShareDialog />}
+      {exportOpen && <ExportDialog />}
       {summaryOpen && doc && (
         <SummaryDialog
           file={doc.file}

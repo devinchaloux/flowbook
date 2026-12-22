@@ -37,7 +37,6 @@ test.describe('Installed app', () => {
     // No internet: the app, templates, layout, PDF export and the viewer all still work.
     await context.setOffline(true);
     await page.reload();
-    await page.getByRole('button', { name: 'New from a template…' }).click();
     await page.getByRole('button', { name: /Lead routing/ }).click();
     await expect(sheetTab(page, 'Lead routing')).toBeVisible();
     await expect(nodes(page)).toHaveCount(17);
@@ -48,11 +47,17 @@ test.describe('Installed app', () => {
     await page.keyboard.press('Enter');
     await expect(nodes(page)).toHaveCount(18);
 
+    await page.getByRole('button', { name: 'Export…' }).click();
+    const exporting = page.getByRole('dialog', { name: 'Export' });
+    await expect(exporting.getByText(/^Page 1 of/)).toBeVisible(); // the preview works offline too
+    const download = page.waitForEvent('download');
+    await exporting.getByRole('button', { name: 'Save PDF…' }).click();
+    expect((await download).suggestedFilename()).toBe('Lead routing.pdf'); // not "Lead routing - Lead routing"
+    await exporting.getByRole('button', { name: 'Done' }).click();
+
     await page.getByRole('button', { name: 'Share…' }).click();
     const dialog = page.getByRole('dialog', { name: 'Share with a client' });
-    const download = page.waitForEvent('download');
-    await dialog.getByRole('button', { name: 'Save PDF…' }).click();
-    expect((await download).suggestedFilename()).toBe('Lead routing.pdf'); // not "Lead routing - Lead routing"
+    await expect(dialog.getByRole('textbox', { name: 'View-only link' })).toBeVisible();
 
     const link = await dialog.getByRole('textbox', { name: 'View-only link' }).inputValue();
     const client = await context.newPage();

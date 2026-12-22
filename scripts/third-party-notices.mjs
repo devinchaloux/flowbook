@@ -8,7 +8,14 @@ const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
 const typesOnly = (path) => path.includes('/@types/') || path.endsWith('/csstype');
 
 const sections = Object.entries(lock.packages)
-  .filter(([path, pkg]) => path.startsWith('node_modules/') && !pkg.dev && !typesOnly(path))
+  // pdf.js lists drawing code for Node, one package per platform: not installed, not bundled.
+  .filter(
+    ([path, pkg]) =>
+      path.startsWith('node_modules/') &&
+      !pkg.dev &&
+      !path.includes('@napi-rs/') &&
+      !typesOnly(path),
+  )
   .map(([path, pkg]) => {
     const name = path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length);
     const meta = JSON.parse(readFileSync(join(path, 'package.json'), 'utf8'));
