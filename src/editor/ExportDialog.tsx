@@ -89,7 +89,12 @@ export function ExportDialog() {
     if (!file) return null;
     // Built from the same validated text a save would write.
     const data = parseFlowbook(toFileText(file));
-    if (!isPdf) return { kind: 'picture', file: data, sheetId: pictureOf, state };
+    if (!isPdf) {
+      // Cleaned up like any copy for clients, but keeping links to every sheet.
+      const all = data.sheets.map((s) => s.id);
+      const copy = makeDeliverable(data, all, { includeLogos: true });
+      return { kind: 'picture', file: copy, sheetId: pictureOf, state };
+    }
     if (sheetIds.length === 0) return null;
     return {
       kind: 'pdf',
