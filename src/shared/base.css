@@ -314,6 +314,21 @@ kbd {
   color: var(--muted);
   margin-top: 4px;
 }
+.shape-meta .notes-link {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  padding: 0;
+  gap: 3px;
+}
+.shape-meta .notes-link:hover {
+  color: var(--accent-text);
+}
+.shape-meta .notes-link .icon {
+  width: 12px;
+  height: 12px;
+}
 .shape-meta .sheet-link {
   font: inherit;
   color: var(--accent-text);
@@ -383,6 +398,10 @@ kbd {
 .react-flow__node:hover .shape .react-flow__handle.quick-add,
 .shape.selected .react-flow__handle.quick-add {
   opacity: 1;
+}
+/* Pointing at another step: only that one shows its "+", so two never stack in one gap. */
+.react-flow:has(.react-flow__node:not(.selected):hover) .shape.selected .quick-add:not(:hover) {
+  opacity: 0;
 }
 /* While a connector is being dragged, steps show where it can attach. */
 .react-flow__node:hover .shape .react-flow__handle.anchor.connectingto,

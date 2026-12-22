@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { NodeType } from '../format';
+import type { NodeType } from '../format';
+import { typeIcon } from '../shared/iconPaths';
+import { Icon } from '../shared/icons';
+import { stepTypeGroups } from '../shared/stepTypes';
+import { useActiveSheet } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
 import { setTypeOfSelection } from './commands';
 import { nodeTypeInfo } from '../shared/theme';
@@ -8,16 +12,18 @@ import { nodeTypeInfo } from '../shared/theme';
 export function TypeMenu() {
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
+  const kind = useActiveSheet()?.kind;
   const input = useRef<HTMLInputElement>(null);
   const close = () => useUi.getState().set({ typeMenuOpen: false });
 
   const options = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return NodeType.options.filter((t) => {
+    const types = stepTypeGroups(kind).flatMap((group) => group.types);
+    return types.filter((t) => {
       const info = nodeTypeInfo[t];
       return !q || info.label.toLowerCase().includes(q) || info.group.toLowerCase().includes(q);
     });
-  }, [query]);
+  }, [query, kind]);
 
   useEffect(() => input.current?.focus(), []);
 
@@ -67,7 +73,9 @@ export function TypeMenu() {
               choose(t);
             }}
           >
-            <span className="group">{nodeTypeInfo[t].group}</span> {nodeTypeInfo[t].label}
+            <Icon name={typeIcon(t)!} />
+            <span>{nodeTypeInfo[t].label}</span>
+            <span className="group">{nodeTypeInfo[t].group}</span>
           </li>
         ))}
         {options.length === 0 && <li className="muted">No matching type</li>}
