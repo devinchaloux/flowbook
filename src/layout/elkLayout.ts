@@ -1,4 +1,9 @@
-import type { ELK as ElkInstance, ElkExtendedEdge, ElkNode } from 'elkjs/lib/elk.bundled.js';
+import type {
+  ELK as ElkInstance,
+  ElkExtendedEdge,
+  ElkPort,
+  ElkNode,
+} from 'elkjs/lib/elk.bundled.js';
 import type { SheetData } from '../format';
 import {
   DEFAULT_CONTAINER_SIZE,
@@ -179,46 +184,98 @@ function centerOverBranches(result: ElkNode, sheet: SheetData) {
   }
 }
 
-/** Steps, with each group's steps laid out inside it. */
+/**
+ * Steps, with each group's steps laid out inside it. Each group is laid out on its own first,
+ * then takes part in the sheet as one box: ELK only keeps branches in order in a graph of its
+ * own, not in one nested in another.
+ */
 async function groupLayout(sheet: SheetData, sizes: Sizes): Promise<Positions> {
-  const members = membersByContainer(sheet);
-  const inGroup = new Set([...members.values()].flat());
-  const filled = new Set([...members].filter(([, ids]) => ids.length).map(([id]) => id));
+  const elk = await getElk();
+  const right = sheet.layoutDirection === 'right';
   const byId = new Map(sheet.nodes.map((n) => [n.id, n]));
+  const filled = new Map([...membersByContainer(sheet)].filter(([, ids]) => ids.length));
+  const groupOf = new Map([...filled].flatMap(([id, ids]) => ids.map((m) => [m, id] as const)));
   const leaf = (id: string): ElkNode => ({ id, ...sizeOf(sizes, id) });
-
-  const children: ElkNode[] = [];
-  for (const node of sheet.nodes) {
-    if (inGroup.has(node.id)) continue;
-    if (filled.has(node.id)) {
-      const pad = paddingOf(node.containerStyle, sheet.layoutDirection);
-      children.push({
-        id: node.id,
-        // Nested graphs take their settings from the root; ELK refuses ordering options here.
-        layoutOptions: {
-          'elk.padding': `[top=${pad.top},left=${pad.left},bottom=${pad.bottom},right=${pad.right}]`,
-        },
-        children: members.get(node.id)!.map(leaf),
-      });
-    } else if (isContainer(node)) {
-      children.push({ id: node.id, ...(node.size ?? DEFAULT_CONTAINER_SIZE) });
-    } else children.push(leaf(node.id));
-  }
-
-  const graph: ElkNode = {
-    id: 'root',
-    layoutOptions: {
-      ...layeredOptions(sheet),
-      ...(filled.size ? { 'elk.hierarchyHandling': 'INCLUDE_CHILDREN' } : {}),
-    },
-    children,
-    // Connectors to a container itself don't take part in the layout.
-    edges: sheet.edges
-      .filter((e) => !isContainer(byId.get(e.source)) && !isContainer(byId.get(e.target)))
-      .map(elkEdge),
+  // Connectors to a container itself don't take part in the layout.
+  const edges = sheet.edges.filter(
+    (e) => !isContainer(byId.get(e.source)) && !isContainer(byId.get(e.target)),
+  );
+  const between = edges.filter(
+    (e) => !groupOf.has(e.source) || groupOf.get(e.source) !== groupOf.get(e.target),
+  );
+  const layoutOf = async (children: ElkNode[], within: ElkExtendedEdge[], padding = {}) => {
+    const layoutOptions = { ...layeredOptions(sheet), ...padding };
+    const graph: ElkNode = { id: 'root', layoutOptions, children, edges: within };
+    return elk.layout(graph);
   };
 
-  const result = await (await getElk()).layout(graph);
+  const boxes = new Map<string, ElkNode>();
+  for (const [id, ids] of filled) {
+    const pad = paddingOf(byId.get(id)!.containerStyle, sheet.layoutDirection);
+    const inner = await layoutOf(
+      ids.map(leaf),
+      edges
+        .filter((e) => groupOf.get(e.source) === id && groupOf.get(e.target) === id)
+        .map(elkEdge),
+      {
+        'elk.padding': `[top=${pad.top},left=${pad.left},bottom=${pad.bottom},right=${pad.right}]`,
+      },
+    );
+    centerOverBranches(inner, sheet);
+    boxes.set(id, { id, width: inner.width, height: inner.height, children: inner.children });
+  }
+
+  /** Where a connector meets a group: level with the step inside, so it runs straight to it. */
+  const ports = new Map<string, ElkPort[]>();
+  const portFor = (edge: string, step: string, end: 'in' | 'out') => {
+    const group = groupOf.get(step);
+    if (!group) return step;
+    const box = boxes.get(group)!;
+    const at = box.children!.find((c) => c.id === step)!;
+    const id = `${edge}:${end}`;
+    const port = right
+      ? { x: end === 'in' ? 0 : box.width, y: at.y! + at.height! / 2 }
+      : { x: at.x! + at.width! / 2, y: end === 'in' ? 0 : box.height };
+    const side = right ? (end === 'in' ? 'WEST' : 'EAST') : end === 'in' ? 'NORTH' : 'SOUTH';
+    ports.set(group, [
+      ...(ports.get(group) ?? []),
+      { id, width: 0, height: 0, ...port, layoutOptions: { 'elk.port.side': side } },
+    ]);
+    return id;
+  };
+  const outer = between.map((e) => ({
+    ...elkEdge(e),
+    sources: [portFor(e.id, e.source, 'out')],
+    targets: [portFor(e.id, e.target, 'in')],
+  }));
+
+  // ELK keeps what is side by side in the order given here. Groups come first in the sheet, to
+  // be drawn behind steps, so each takes the place of its first step instead.
+  const placed = new Set<string>();
+  const children: ElkNode[] = [];
+  for (const node of sheet.nodes) {
+    if (filled.has(node.id)) continue;
+    const group = groupOf.get(node.id);
+    if (group && !placed.has(group)) {
+      placed.add(group);
+      const { width, height } = boxes.get(group)!;
+      children.push({
+        id: group,
+        width,
+        height,
+        ports: ports.get(group) ?? [],
+        layoutOptions: { 'elk.portConstraints': 'FIXED_POS' },
+      });
+    } else if (!group)
+      children.push(
+        isContainer(node)
+          ? { id: node.id, ...(node.size ?? DEFAULT_CONTAINER_SIZE) }
+          : leaf(node.id),
+      );
+  }
+
+  const result = await layoutOf(children, outer);
+  for (const child of result.children ?? []) child.children = boxes.get(child.id)?.children;
   centerOverBranches(result, sheet);
   const positions: Positions = {};
   for (const child of result.children ?? []) {
