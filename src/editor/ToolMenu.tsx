@@ -3,6 +3,9 @@ import type { IconName } from '../shared/iconPaths';
 import { Icon } from '../shared/icons';
 import { focusCanvas } from './canvasHandle';
 
+/** The gap between a menu and its button, plus a little space to the canvas's edge. */
+const MENU_ROOM = 14;
+
 /** A toolbar button that opens a menu below it. */
 export function ToolMenu({
   label,
@@ -31,15 +34,18 @@ export function ToolMenu({
 
   // Open upwards, or from the right edge, where the canvas ends below or beside the menu.
   useLayoutEffect(() => {
-    const menu = open && box.current?.querySelector<HTMLElement>(':scope > .tool-menu');
+    if (!open) return;
+    const menu = box.current?.querySelector<HTMLElement>(':scope > .tool-menu');
     const canvas = box.current?.closest('.canvas')?.getBoundingClientRect();
     if (!menu || !canvas) return;
     const tool = box.current!.getBoundingClientRect();
     const { width, height } = menu.getBoundingClientRect();
-    menu.classList.toggle(
-      'opens-up',
-      tool.bottom + height + 8 > canvas.bottom && tool.top - height - 8 > canvas.top,
-    );
+    // Below the button if it fits there, else on the side with more room, scrolling if need be.
+    const below = canvas.bottom - tool.bottom - MENU_ROOM;
+    const above = tool.top - canvas.top - MENU_ROOM;
+    const up = height > below && above > below;
+    menu.classList.toggle('opens-up', up);
+    if (height > Math.max(below, above)) menu.style.maxHeight = `${Math.max(below, above)}px`;
     menu.classList.toggle('from-right', tool.left + width + 8 > canvas.right);
   }, [open]);
 

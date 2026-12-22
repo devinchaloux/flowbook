@@ -246,4 +246,61 @@ test.describe('Editor polish', () => {
     await page.goto('./');
     await expect(page.getByRole('menubar').getByRole('menuitem')).toHaveText(['File', 'Help']);
   });
+
+  test('the connector toolbar covers no step', async ({ page, files }) => {
+    await openSample(page, files);
+    await settled(page);
+    await page.locator('.edge-label').first().click();
+    const bar = page.getByRole('toolbar', { name: 'Connector' });
+    await expect(bar).toBeVisible();
+    await expect
+      .poll(async () => {
+        const at = (await bar.boundingBox())!;
+        const boxes = await Promise.all((await nodes(page).all()).map((n) => n.boundingBox()));
+        return boxes.filter((b) => b && covers(at, b)).length;
+      })
+      .toBe(0);
+  });
+
+  test('a sheet tab menu opens on right-click and closes on Escape or a click away', async ({
+    page,
+    files,
+  }) => {
+    await openSample(page, files);
+    const menu = page.getByRole('menu', { name: /^Actions for/ });
+    await page.locator('.sheet-tabs .tab-name').nth(1).click({ button: 'right' });
+    await expect(menu.getByRole('menuitem', { name: 'Rename' })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(menu.getByRole('menuitem', { name: 'Sheet settings…' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await page.getByRole('button', { name: /^More actions/ }).click();
+    await expect(menu).toBeVisible();
+    await page.locator('.react-flow__pane').click({ position: { x: 20, y: 20 } });
+    await expect(menu).toHaveCount(0);
+  });
+
+  test('Settings keeps its size and its Done button on every tab', async ({ page, files }) => {
+    await openSample(page, files);
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Settings' });
+    const size = await dialog.boundingBox();
+    for (const tab of [/^Sheet/, /^Branding/, /^Workbook/]) {
+      await dialog.getByRole('tab', { name: tab }).click();
+      expect(await dialog.boundingBox()).toEqual(size);
+      await expect(dialog.getByRole('button', { name: 'Done' })).toBeInViewport();
+    }
+  });
+
+  test('a toolbar menu fits in the canvas, however little room there is', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 480 });
+    await newWorkbook(page);
+    await page.getByRole('button', { name: 'Start with a trigger' }).click();
+    await typeLabel(page, 'Form submitted');
+    await stepToolbar(page).getByRole('button', { name: /^Type/ }).click();
+    const canvas = (await page.locator('.canvas').boundingBox())!;
+    const menu = (await page.getByRole('menu', { name: 'Type' }).boundingBox())!;
+    expect(menu.y).toBeGreaterThanOrEqual(canvas.y);
+    expect(menu.y + menu.height).toBeLessThanOrEqual(canvas.y + canvas.height);
+  });
 });

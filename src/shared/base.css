@@ -200,6 +200,11 @@ kbd {
   color: #b42318;
 }
 
+/* A selected step has its own ring. */
+.react-flow__node.selected:focus-visible {
+  outline: none;
+}
+
 /* Nodes */
 .shape {
   position: relative;
@@ -256,8 +261,13 @@ kbd {
   border: none;
   background: transparent;
   min-width: 170px;
+  max-width: 264px;
   min-height: 80px;
-  padding: 18px 36px;
+  padding: 26px 46px;
+}
+/* Lines of even length keep clear of the slanted sides. */
+.shape-diamond .shape-label {
+  text-wrap: balance;
 }
 .diamond-bg {
   position: absolute;

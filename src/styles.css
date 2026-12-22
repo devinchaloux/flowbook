@@ -196,6 +196,12 @@ label.check {
   font-size: 12px;
   font-family: inherit;
 }
+/* Shortcuts read as plain text beside their command in every menu. */
+.context-menu .menu-key {
+  border: none;
+  background: none;
+  padding-right: 0;
+}
 .menu-check {
   display: inline-block;
   width: 18px;
@@ -560,6 +566,12 @@ fieldset legend {
   z-index: 10;
   min-width: 140px;
 }
+/* The same highlight as the other menus. */
+.tab-menu button:hover:not(:disabled),
+.tab-menu button:focus-visible {
+  background: var(--accent-soft);
+  outline: none;
+}
 .tab-menu button {
   border: none;
   width: 100%;
@@ -818,6 +830,10 @@ dialog h2 {
   line-height: 1.5;
   tab-size: 2;
 }
+/* The dialog's own gap spaces these. */
+.settings.outline > p {
+  margin: 0;
+}
 .outline-help {
   font-size: 13px;
   margin: 8px 0;
@@ -902,7 +918,16 @@ dialog h2 {
 /* Settings: one dialog, three tabs */
 dialog.settings[aria-label='Settings'] {
   width: min(560px, 94vw);
-  min-height: min(560px, 90vh);
+  /* One size for every tab, so the tabs stay put; a long one scrolls under them. */
+  height: min(600px, 90vh);
+  overflow: hidden;
+}
+dialog.settings[aria-label='Settings'] .tab-panel {
+  min-height: 0;
+  overflow-y: auto;
+  /* Room for focus rings, which scrolling would cut off. */
+  padding: 2px 4px;
+  margin: 0 -4px;
 }
 .tabs {
   display: flex;
@@ -1147,10 +1172,9 @@ dialog.settings[aria-label='Settings'] {
 }
 
 /*
- * The toolbar sits beside the selected steps, where it covers no step or label (see
- * toolbarPlacement.ts). Pointing at another step makes it see-through (that step's "+" may
- * sit underneath), and pointing at that "+" or at a group's header gets it out of the way,
- * as does dragging.
+ * The toolbar sits beside what is selected, where it covers no step or label (see
+ * toolbarPlacement.ts). It gets out of the way of another step's "+" and of a group's header
+ * when pointed at, and of dragging, but never while one of its menus is open.
  */
 .step-toolbar {
   position: absolute;
@@ -1161,11 +1185,10 @@ dialog.settings[aria-label='Settings'] {
   visibility: hidden;
   transition: opacity 120ms;
 }
-.react-flow:has(.react-flow__node:not(.selected):hover) .step-toolbar:not(:hover) {
-  opacity: 0.35;
-}
-.react-flow:has(.react-flow__node:not(.selected) .quick-add:hover) .step-toolbar,
-.react-flow:has(.react-flow__node:not(.selected) .container-header:hover) .step-toolbar,
+.react-flow:has(.react-flow__node:not(.selected) .quick-add:hover)
+  .step-toolbar:not(:has([aria-expanded='true'])),
+.react-flow:has(.react-flow__node:not(.selected) .container-header:hover)
+  .step-toolbar:not(:has([aria-expanded='true'])),
 .react-flow:has(.react-flow__connectionline) .step-toolbar,
 .react-flow:has(.react-flow__node.dragging) .step-toolbar {
   opacity: 0;
