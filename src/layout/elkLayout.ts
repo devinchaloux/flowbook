@@ -7,7 +7,7 @@ import {
   membersByContainer,
   paddingOf,
 } from '../model/containers';
-import { sizeOf, type Sizes } from '../model/graph';
+import { sizeOf, type Placement, type Positions, type Sizes } from '../model/graph';
 
 /**
  * Automatic "Tidy" layout using ELK's layered algorithm: rows (or columns) of steps with
@@ -54,15 +54,6 @@ async function inWorker(): Promise<ElkInstance> {
   await Promise.race([instance.layout({ id: 'check', children: [] }), failed]);
   return instance;
 }
-
-/** Where a step goes; containers also get a size. */
-export interface Placement {
-  x: number;
-  y: number;
-  width?: number;
-  height?: number;
-}
-export type Positions = Record<string, Placement>;
 
 /** Rough size of a connector label, so ELK leaves room for it. */
 function labelSize(text: string) {

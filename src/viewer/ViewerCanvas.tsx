@@ -19,8 +19,14 @@ import {
 import '@xyflow/react/dist/style.css';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { FlowEdgeData, FlowNodeData, LayoutDirection, SheetData } from '../format';
-import { computeLayout, type Placement, type Positions } from '../layout/elkLayout';
-import { DEFAULT_SIZE, stepsOverlap, type Sizes } from '../model/graph';
+import { computeLayout } from '../layout/elkLayout';
+import {
+  DEFAULT_SIZE,
+  stepsOverlap,
+  type Placement,
+  type Positions,
+  type Sizes,
+} from '../model/graph';
 import { containerRects, isContainer } from '../model/containers';
 import {
   hasChildren,

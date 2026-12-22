@@ -31,5 +31,6 @@ export function makeDeliverable(
     if (copy.workbook.theme) delete copy.workbook.theme.logo;
   }
   copy.exportedAt = now.toISOString();
+  // Leaves out fields this version doesn't know: it can't tell whether they are internal.
   return FlowbookFileV1.parse(copy);
 }
