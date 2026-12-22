@@ -2,7 +2,7 @@ import type { FlowNodeData, SheetData } from '../format';
 import { isContainer } from '../model/containers';
 import { childrenOf } from '../model/graph';
 import { startsOf } from '../model/visibility';
-import { hubspotEntries, hubspotFieldLabels } from '../shared/hubspot';
+import { hubspotEntries, hubspotFieldLabel } from '../shared/hubspot';
 import { stepTypeName } from '../shared/stepLabel';
 
 /** The PDF's "Step details" appendix: what each step says beyond its label. */
@@ -13,7 +13,7 @@ export function describeStep(node: FlowNodeData, titles: ReadonlyMap<string, str
   const type = stepTypeName(node);
   const fields = hubspotEntries(node)
     .filter(([, value]) => !label.includes(value.toLowerCase()))
-    .map(([key, value]) => `${hubspotFieldLabels[key]}: ${value}`);
+    .map(([key, value]) => `${hubspotFieldLabel(node, key)}: ${value}`);
   const link = node.linkToSheetId && titles.get(node.linkToSheetId);
   // "Action: Set property" already says it's an action.
   const typeSaid = fields.some((f) => f.startsWith(`${type}:`));

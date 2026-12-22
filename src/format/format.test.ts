@@ -39,6 +39,20 @@ describe('parseFlowbook', () => {
     expect(file.sheets[1]?.nodes[0]?.details).toBe('');
   });
 
+  it('keeps HubSpot fields saved before actions had their own, and the newer ones', () => {
+    const older = { actionType: 'Rotate owner', property: 'hubspot_owner_id', value: 'SMB reps' };
+    const newer = { actionType: 'Create task', value: 'Call', assignee: 'Owner', due: '1 day' };
+    const file = parseFlowbook(
+      sampleWith((d) => {
+        d.sheets[0].nodes[0].hubspot = older;
+        d.sheets[0].nodes[1].hubspot = newer;
+      }),
+    );
+    const back = parseFlowbook(serializeFlowbook(file));
+    expect(back.sheets[0]!.nodes[0]!.hubspot).toEqual(older);
+    expect(back.sheets[0]!.nodes[1]!.hubspot).toEqual(newer);
+  });
+
   it('rejects text that is not JSON', () => {
     expect(() => parseFlowbook('not json')).toThrow(FlowbookFormatError);
   });

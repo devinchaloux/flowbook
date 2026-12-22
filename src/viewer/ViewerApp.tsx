@@ -5,7 +5,7 @@ import { downloadBlob, exportFileName, sheetImage } from '../export/imageExport'
 import { defaultCollapsed, searchSheet } from '../model/visibility';
 import { brandStyle } from '../shared/brand';
 import { SheetMeta } from '../shared/SheetMeta';
-import { hubspotEntries, hubspotFieldLabels } from '../shared/hubspot';
+import { hubspotEntries, hubspotFieldLabel } from '../shared/hubspot';
 import { nodeTypeInfo } from '../shared/theme';
 import { ViewerCanvas } from './ViewerCanvas';
 import { goBack, openWithHistory } from './sheetHistory';
@@ -219,7 +219,7 @@ function Details({ id }: { id: string }) {
         <dl className="fields">
           {fields.map(([key, value]) => (
             <div key={key}>
-              <dt>{hubspotFieldLabels[key]}</dt>
+              <dt>{hubspotFieldLabel(node, key)}</dt>
               <dd>{value}</dd>
             </div>
           ))}

@@ -8,10 +8,10 @@ import {
   addSibling,
   childrenOf,
   connect,
-  deleteElements,
   makeNode,
   parentsOf,
 } from './graph';
+import { deleteElements } from './deleteSteps';
 import { nearestInDirection } from './navigation';
 
 function sheetWithRoot(): { sheet: SheetData; root: string } {
@@ -80,9 +80,8 @@ describe('graph operations', () => {
   it('deletes nodes with their connectors', () => {
     const { sheet, root } = sheetWithRoot();
     const a = addChild(sheet, root);
-    addChild(sheet, a);
     deleteElements(sheet, [a]);
-    expect(sheet.nodes).toHaveLength(2);
+    expect(sheet.nodes).toHaveLength(1);
     expect(sheet.edges).toHaveLength(0);
   });
 

@@ -87,6 +87,9 @@ export const HubspotFields = z.object({
   actionType: z.string().max(100).optional(),
   property: z.string().max(200).optional(),
   value: z.string().max(2000).optional(),
+  /** Create task: who gets it, and when it is due, e.g. "3 days after". */
+  assignee: z.string().max(200).optional(),
+  due: z.string().max(200).optional(),
   criteria: z.string().max(5000).optional(),
   reenrollment: z.boolean().optional(),
   /** Branches: an if/then branch, or one path per property value. */

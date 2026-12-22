@@ -17,8 +17,9 @@ import {
   actionTypes,
   branchKindLabels,
   delayKindLabels,
-  hubspotFieldLabels,
-  hubspotFieldsFor,
+  hubspotFieldLabel,
+  hubspotFieldsOf,
+  hubspotPlaceholder,
   type HubspotKey,
 } from '../shared/hubspot';
 import { nodeTypeInfo } from '../shared/theme';
@@ -264,11 +265,7 @@ function ContainerDetails({
 
 function HubspotFields({ node, edit }: { node: FlowNodeData; edit: NodeEdit }) {
   const h = node.hubspot ?? {};
-  // The fields this type uses, plus any others that already hold something.
-  const offered = hubspotFieldsFor[node.type];
-  const keys = (Object.keys(hubspotFieldLabels) as HubspotKey[]).filter(
-    (k) => offered.includes(k) || (h[k] !== undefined && h[k] !== ''),
-  );
+  const keys = hubspotFieldsOf(node);
   const set = (key: HubspotKey, value: string | boolean | undefined) =>
     edit(`hs:${key}`, (n) => {
       const next = { ...n.hubspot } as Record<string, unknown>;
@@ -367,10 +364,10 @@ function HubspotFields({ node, edit }: { node: FlowNodeData; edit: NodeEdit }) {
           default:
             return (
               <label key={key}>
-                {key === 'delay' ? 'How long' : hubspotFieldLabels[key]}
+                {key === 'delay' ? 'How long' : hubspotFieldLabel(node, key)}
                 <input
                   value={text(key)}
-                  placeholder={placeholders[key]}
+                  placeholder={hubspotPlaceholder(node, key)}
                   onChange={(e) => set(key, e.target.value)}
                 />
               </label>
@@ -380,10 +377,3 @@ function HubspotFields({ node, edit }: { node: FlowNodeData; edit: NodeEdit }) {
     </fieldset>
   );
 }
-
-const placeholders: Partial<Record<HubspotKey, string>> = {
-  objectType: 'Contact, Company, Deal…',
-  property: 'Internal name, e.g. lifecyclestage',
-  value: 'e.g. Marketing qualified lead',
-  delay: 'e.g. 2 days, Close date, Weekdays at 9am',
-};

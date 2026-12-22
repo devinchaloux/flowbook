@@ -14,7 +14,6 @@ import {
   addSibling,
   childrenOf,
   connect,
-  deleteElements,
   findNode,
   insertBefore,
   isDecision,
@@ -26,6 +25,7 @@ import {
   sizeOf,
   DEFAULT_SIZE,
 } from '../model/graph';
+import { deleteElements, type Deletion } from '../model/deleteSteps';
 import { nearestInDirection, type Direction } from '../model/navigation';
 import { addOutline, parseOutline } from '../model/outline';
 import { groupNodes, isContainer, setContainer, ungroup } from '../model/containers';
@@ -406,14 +406,35 @@ export function connectNodes(source: string, target: string) {
   store().editSheet((s) => void connect(s, source, target), { layout: true, anchor: source });
 }
 
+/**
+ * Delete the selection. The flow closes over the gap when there is only one way it can;
+ * otherwise a notice says which branches are now unconnected and offers to delete them too.
+ */
 export function deleteSelection() {
   const { nodes, edges } = store().selection;
   if (nodes.length === 0 && edges.length === 0) return;
   const sheet = getActiveSheet()!;
   const removed = new Set(nodes);
   const nextSelected = nodes.flatMap((n) => parentsOf(sheet, n)).find((p) => !removed.has(p));
-  store().editSheet((s) => deleteElements(s, nodes, edges), { layout: true });
+  let left: Deletion = { unconnected: [], branches: [] };
+  store().editSheet((s) => void (left = deleteElements(s, nodes, edges)), { layout: true });
   store().select({ nodes: nextSelected ? [nextSelected] : [], edges: [] });
+  if (left.unconnected.length === 0) return;
+  const only = nodes.length === 1 ? findNode(sheet, nodes[0]!) : undefined;
+  useUi.getState().set({
+    deletion: {
+      what: only ? `“${only.label.trim() || 'Untitled'}”` : `${nodes.length} steps`,
+      unconnected: left.unconnected.length,
+      branches: left.branches,
+      sheetId: sheet.id,
+      after: store().past,
+    },
+  });
+}
+
+/** From the notice after a delete: remove the branches it left unconnected as well. */
+export function deleteUnconnected(branches: string[]) {
+  store().editSheet((s) => void deleteElements(s, branches), { layout: true });
 }
 
 export function setTypeOfSelection(type: NodeType) {

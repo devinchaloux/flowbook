@@ -5,7 +5,9 @@ import {
   nodeLabels,
   nodes,
   openDetails,
+  openSample,
   openSettings,
+  routingWorkbook,
   sheetTab,
   sheetTabs,
   test,
@@ -121,7 +123,7 @@ test.describe('building with the keyboard', () => {
     expect(await nodeLabels(page)).toEqual(['Start', 'Next']);
   });
 
-  test('delete removes steps and selects the parent', async ({ page }) => {
+  test('delete closes the gap and selects the parent, as one undo step', async ({ page }) => {
     await newWorkbook(page);
     await page.keyboard.press('Enter');
     await typeLabel(page, 'Start', 'Tab');
@@ -130,8 +132,57 @@ test.describe('building with the keyboard', () => {
     await page.keyboard.press('ArrowUp');
     await page.keyboard.press('Delete');
     expect(await nodeLabels(page)).toEqual(['Start', 'End']);
-    await expect(page.locator('.react-flow__edge')).toHaveCount(0);
+    await expect(page.locator('.react-flow__edge')).toHaveCount(1);
     await expect(node(page, 'Start')).toHaveClass(/selected/);
+    await expect(page.getByRole('button', { name: /^Delete (it|them) too$/ })).toHaveCount(0);
+
+    await page.keyboard.press('Control+z');
+    await expect(nodes(page)).toHaveCount(3);
+    await expect(page.locator('.react-flow__edge')).toHaveCount(2);
+    await page.keyboard.press('Control+Shift+z');
+    await expect(nodes(page)).toHaveCount(2);
+    await expect(page.locator('.react-flow__edge')).toHaveCount(1);
+  });
+
+  test('deleting a decision says its branches are unconnected, and can undo or delete them', async ({
+    page,
+    files,
+  }) => {
+    await openSample(page, files, 'Routing.flowbook', routingWorkbook(), 'Lead routing');
+    const edges = page.locator('.react-flow__edge');
+    const [steps, connectors] = [await nodes(page).count(), await edges.count()];
+    const notice = page.getByRole('status').filter({ hasText: 'Deleted “Check language”.' });
+    const remove = async () => {
+      await node(page, 'Check language').click();
+      await page.keyboard.press('Delete');
+      await expect(notice).toContainText('2 branches are now unconnected.');
+      await expect(nodes(page)).toHaveCount(steps - 1);
+      await expect(edges).toHaveCount(connectors - 3);
+    };
+
+    await remove();
+    await notice.getByRole('button', { name: 'Undo' }).click();
+    await expect(notice).toHaveCount(0);
+    await expect(nodes(page)).toHaveCount(steps);
+    await expect(edges).toHaveCount(connectors);
+
+    // The two teams go; the step they share with another branch stays.
+    await remove();
+    await notice.getByRole('button', { name: 'Delete them too' }).click();
+    await expect(notice).toHaveCount(0);
+    await expect(nodes(page)).toHaveCount(steps - 3);
+    await expect(node(page, 'German team')).toHaveCount(0);
+    await expect(node(page, 'Notify the owner')).toBeVisible();
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+z');
+    await expect(nodes(page)).toHaveCount(steps);
+    await expect(edges).toHaveCount(connectors);
+
+    // The next change makes the notice out of date.
+    await remove();
+    await node(page, 'APAC queue').click();
+    await page.keyboard.press('Delete');
+    await expect(notice).toHaveCount(0);
   });
 
   test('copy and paste steps with their connectors', async ({ page, context }) => {
