@@ -18,6 +18,15 @@ export interface Size {
 }
 export type Sizes = Record<string, Size | undefined>;
 
+/** Where a layout puts a step. Groups and lanes get a size as well. */
+export interface Placement {
+  x: number;
+  y: number;
+  width?: number;
+  height?: number;
+}
+export type Positions = Record<string, Placement>;
+
 export const DEFAULT_SIZE: Size = { width: 160, height: 48 };
 const LAYER_GAP = 80;
 const SIBLING_GAP = 40;

@@ -4,6 +4,7 @@ import {
   node,
   nodeLabels,
   openSample,
+  sample,
   sheetTab,
   test,
   typeLabel,
@@ -132,6 +133,18 @@ test.describe('autosave and recovery', () => {
     await expect(page.getByText(statusSaved)).toBeVisible({ timeout: 5000 });
     const disk = await files.json('Example.flowbook');
     expect(disk.sheets[0].nodes.map((n: { label: string }) => n.label)).toContain('Autosaved step');
+  });
+
+  test('autosave keeps fields added by a newer Flowbook', async ({ page, files }) => {
+    const newer = JSON.parse(sample);
+    newer.sheets[0].nodes[0].future = 'keep me';
+    await openSample(page, files, 'Example.flowbook', JSON.stringify(newer));
+    await node(page, 'Contact created from demo form').click();
+    await page.keyboard.press('Tab');
+    await typeLabel(page, 'Autosaved step');
+    await expect(page.getByText(statusSaved)).toBeVisible({ timeout: 5000 });
+    const [first] = (await files.json('Example.flowbook')).sheets[0].nodes;
+    expect(first).toMatchObject({ label: 'Contact created from demo form', future: 'keep me' });
   });
 
   test('autosave stops at a conflict instead of overwriting', async ({ page, files }) => {
