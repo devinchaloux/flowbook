@@ -319,17 +319,32 @@ label.check {
 }
 .start h1 {
   font-size: 24px;
-  margin-bottom: 4px;
+  margin-bottom: 12px;
 }
 .start h2 {
   font-size: 16px;
   margin-top: 32px;
 }
+.start .welcome {
+  margin-top: 0;
+  max-width: 60ch;
+  line-height: 1.5;
+}
 .recent {
-  padding-left: 18px;
+  list-style: none;
+  padding: 0;
+  border-top: 1px solid var(--line);
 }
 .recent li {
-  margin: 6px 0;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--line);
+}
+.recent .muted {
+  margin-right: auto;
+  font-size: 13px;
 }
 
 /* Workspace */

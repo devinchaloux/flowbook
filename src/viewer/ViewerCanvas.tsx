@@ -21,6 +21,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { FlowEdgeData, FlowNodeData, LayoutDirection, SheetData } from '../format';
 import { computeLayout } from '../layout/elkLayout';
 import {
+  childrenOf,
   DEFAULT_SIZE,
   stepsOverlap,
   type Placement,
@@ -43,9 +44,9 @@ import { ShapeView } from '../shared/ShapeView';
 import { stepAriaLabel } from '../shared/stepLabel';
 import { ZoomControl } from '../shared/ZoomControl';
 import { runZoomKey, useCanvasZoom, zoomKeyOf, type CanvasZoom } from '../shared/useCanvasZoom';
-import type { Insets } from '../shared/viewport';
+import { boundsOf, panInto, type Insets, type Rect } from '../shared/viewport';
 import { nearestInDirection, type Direction } from './keyboardNav';
-import { useCollapsed, useViewer } from './viewerStore';
+import { useCollapsed, useLegendOpen, useViewer } from './viewerStore';
 
 type ViewNodeData = {
   node: FlowNodeData;
@@ -220,6 +221,9 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
   const selected = useViewer((s) => s.selected);
   const query = useViewer((s) => s.query);
   const select = useViewer((s) => s.select);
+  const legendOpen = useLegendOpen(sheet);
+  const hinted = useViewer((s) => s.hinted);
+  const wrapper = useRef<HTMLDivElement>(null);
   const [sizes, setSizes] = useState<Sizes>({});
   const down = sheet.layoutDirection === 'down';
 
@@ -235,7 +239,8 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
   const onMoveStart = useFitOnOpen(ready, sizes, zoom);
   useFitWhenAsked(ready && settled, zoom);
   useZoomKeys(zoom);
-  useFocusSelected(ready);
+  useFocusSelected(ready, wrapper);
+  useKeepInView(ready && settled, view.sheet, visible, wrapper);
 
   const route = useMemo(
     () => (selected ? routeTo(view.sheet, selected) : null),
@@ -404,7 +409,11 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
   }
 
   return (
-    <div className={`viewer-canvas${positions ? '' : ' laying-out'}`} onKeyDown={onKeyDown}>
+    <div
+      ref={wrapper}
+      className={`viewer-canvas${positions ? '' : ' laying-out'}`}
+      onKeyDown={onKeyDown}
+    >
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -413,7 +422,10 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
         onNodesChange={onNodesChange}
         onNodeClick={(_, node) => select(node.id === selected ? null : node.id)}
         onPaneClick={() => select(null)}
-        onMoveStart={onMoveStart}
+        onMoveStart={(event) => {
+          onMoveStart(event);
+          if (event && !hinted) useViewer.setState({ hinted: true });
+        }}
         nodesDraggable={false}
         nodesConnectable={false}
         elementsSelectable={false}
@@ -437,9 +449,20 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
           <MiniMap pannable zoomable ariaLabel="Overview" position="bottom-left" />
         )}
         <ZoomControl zoom={zoom} />
-        <Panel position="top-right">
-          <Legend sheet={sheet} />
-        </Panel>
+        {legendOpen && (
+          <Panel position="top-right">
+            <Legend sheet={sheet} />
+          </Panel>
+        )}
+        {!hinted && sheet.nodes.length > 0 && (
+          <Panel
+            position={sheet.nodes.length >= MINIMAP_AT ? 'bottom-center' : 'bottom-left'}
+            className="reader-hint"
+          >
+            <span className="for-mouse">Click a step for its details. Scroll to move around.</span>
+            <span className="for-touch">Tap a step for its details. Drag to move around.</span>
+          </Panel>
+        )}
       </ReactFlow>
       {sheet.nodes.length === 0 && <p className="empty-hint">This sheet has no steps yet.</p>}
     </div>
@@ -597,21 +620,98 @@ function useZoomKeys(zoom: CanvasZoom) {
   }, [zoom]);
 }
 
+/** Room to leave around a step brought into view; more at the bottom, for the zoom bar. */
+const KEEP: Insets = { top: 24, right: 24, bottom: 64, left: 24 };
+
+/** The part of the canvas not covered by step details, which slide over it on phones. */
+function openArea(canvas: HTMLElement): Rect {
+  const rect = canvas.getBoundingClientRect();
+  const details = canvas.closest('.viewer')?.querySelector('.viewer-details');
+  const over = details && getComputedStyle(details).position === 'fixed';
+  const bottom = over ? details.getBoundingClientRect().top - rect.top : rect.height;
+  return {
+    x: KEEP.left,
+    y: KEEP.top,
+    width: rect.width - KEEP.left - KEEP.right,
+    // The details cover the zoom bar too, so there is no need to stay clear of it.
+    height: Math.max(0, bottom - KEEP.top - (over ? KEEP.top : KEEP.bottom)),
+  };
+}
+
+function rectOf(node: InternalNode | undefined): Rect | null {
+  if (!node?.measured.width) return null; // not placed yet
+  const { x, y } = node.internals.positionAbsolute;
+  return { x, y, width: node.measured.width, height: node.measured.height ?? 0 };
+}
+
 /** Center on the selected step when search or a link asks for it. */
-function useFocusSelected(ready: boolean) {
+function useFocusSelected(ready: boolean, wrapper: React.RefObject<HTMLDivElement | null>) {
   const flow = useReactFlow();
   const tick = useViewer((s) => s.focusTick);
   const selected = useViewer((s) => s.selected);
   const last = useRef(tick);
   useEffect(() => {
-    if (!ready || tick === last.current || !selected) return;
-    const node = flow.getInternalNode(selected);
-    if (!node?.measured.width) return; // not placed yet: try again on the next render
+    if (!ready || tick === last.current || !selected || !wrapper.current) return;
+    const step = rectOf(flow.getInternalNode(selected));
+    if (!step) return; // try again on the next render
     last.current = tick;
-    const { x, y } = node.internals.positionAbsolute;
-    void flow.setCenter(x + node.measured.width / 2, y + (node.measured.height ?? 0) / 2, {
-      zoom: Math.max(flow.getZoom(), 0.8),
-      duration: 300,
-    });
+    const area = openArea(wrapper.current);
+    const zoom = Math.max(flow.getZoom(), 0.8);
+    void flow.setViewport(
+      {
+        x: area.x + area.width / 2 - (step.x + step.width / 2) * zoom,
+        y: area.y + area.height / 2 - (step.y + step.height / 2) * zoom,
+        zoom,
+      },
+      { duration: 300 },
+    );
   });
+}
+
+/**
+ * Pan just enough to keep what the reader is working with in sight: the step they picked, when
+ * its details would cover it, and the first steps of a branch they opened.
+ */
+function useKeepInView(
+  settled: boolean,
+  sheet: SheetData,
+  visible: ReadonlySet<string>,
+  wrapper: React.RefObject<HTMLDivElement | null>,
+) {
+  const flow = useReactFlow();
+  const selected = useViewer((s) => s.selected);
+  const toggled = useViewer((s) => s.toggled);
+  const focusTick = useViewer((s) => s.focusTick);
+  const fitTick = useViewer((s) => s.fitTick);
+  const last = useRef({ selected, visible, focusTick, fitTick });
+  useEffect(() => {
+    const was = last.current;
+    if (!settled || !wrapper.current) return;
+    last.current = { selected, visible, focusTick, fitTick };
+    // Search, links and Expand all bring their own steps into view.
+    if (focusTick !== was.focusTick || fitTick !== was.fitTick) return;
+    const opened = toggled !== null && visible.size > was.visible.size;
+    const picked = selected !== null && selected !== was.selected;
+    if (!opened && !picked) return;
+    const ids = opened
+      ? [toggled, ...childrenOf(sheet, toggled).filter((id) => visible.has(id))]
+      : [selected!];
+    const canvas = wrapper.current;
+    // A frame later, so React Flow has the new positions and sizes.
+    requestAnimationFrame(() => {
+      const box = boundsOf(ids.map((id) => rectOf(flow.getInternalNode(id))).filter((r) => !!r));
+      if (!box) return;
+      const { x, y, zoom } = flow.getViewport();
+      const { dx, dy } = panInto(
+        {
+          x: box.x * zoom + x,
+          y: box.y * zoom + y,
+          width: box.width * zoom,
+          height: box.height * zoom,
+        },
+        openArea(canvas),
+      );
+      if (dx || dy) void flow.setViewport({ x: x + dx, y: y + dy, zoom }, { duration: 250 });
+    });
+  }, [settled, sheet, visible, selected, toggled, focusTick, fitTick, flow, wrapper]);
 }

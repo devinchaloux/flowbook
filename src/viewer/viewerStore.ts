@@ -24,6 +24,10 @@ interface ViewerState {
   focusTick: number;
   /** Bumped to ask the canvas to fit the whole sheet in view, once laid out. */
   fitTick: number;
+  /** The color legend, once the reader has shown or hidden it. */
+  legend: boolean | null;
+  /** The reader has opened a step or moved around, so the hint about it can go. */
+  hinted: boolean;
   /** Where "Back" returns to after following a link to another sheet. */
   back: { sheetId: string; nodeId: string } | null;
 
@@ -41,6 +45,7 @@ interface ViewerState {
   expandAll(): void;
   collapseAll(): void;
   select(nodeId: string | null): void;
+  showLegend(show: boolean): void;
   setQuery(query: string): void;
   nextMatch(step?: 1 | -1): void;
 }
@@ -56,6 +61,19 @@ function collapsedOf(s: ViewerState, sheet: SheetData): Set<string> {
 export function useCollapsed(sheet: SheetData): Set<string> {
   const stored = useViewer((s) => s.collapsed[sheet.id]);
   return useMemo(() => stored ?? defaultCollapsed(sheet), [stored, sheet]);
+}
+
+/** Phones have no room for the legend beside a diagram. Matches viewer.css. */
+const PHONE = '(max-width: 700px)';
+
+/**
+ * Whether the legend is open. It covers part of the diagram, and steps already say their type,
+ * so it starts open only where the author gave colors a meaning of their own.
+ */
+export function useLegendOpen(sheet: SheetData): boolean {
+  const chosen = useViewer((s) => s.legend);
+  if (chosen !== null) return chosen;
+  return Object.values(sheet.legend?.labels ?? {}).some(Boolean) && !matchMedia(PHONE).matches;
 }
 
 export const useViewer = create<ViewerState>()((set, get) => {
@@ -82,6 +100,8 @@ export const useViewer = create<ViewerState>()((set, get) => {
     match: 0,
     focusTick: 0,
     fitTick: 0,
+    legend: null,
+    hinted: false,
     back: null,
 
     load(file, sheetId) {
@@ -157,7 +177,11 @@ export const useViewer = create<ViewerState>()((set, get) => {
     },
 
     select(nodeId) {
-      set({ selected: nodeId });
+      set({ selected: nodeId, ...(nodeId ? { hinted: true } : {}) });
+    },
+
+    showLegend(legend) {
+      set({ legend });
     },
 
     setQuery(query) {

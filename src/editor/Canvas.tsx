@@ -17,7 +17,7 @@ import type { FlowNodeData, SheetData } from '../format';
 import { preloadLayout } from '../layout/elkLayout';
 import { collapsibleSteps, positionsOf } from '../model/branches';
 import { containerRects, isContainer, updateMembership } from '../model/containers';
-import { DEFAULT_SIZE, findNode } from '../model/graph';
+import { DEFAULT_SIZE, childrenOf, findNode } from '../model/graph';
 import type { Guide } from '../model/guides';
 import {
   getActiveSheet,
@@ -57,7 +57,7 @@ import { useEditorKeyboard } from './useEditorKeyboard';
 import { stepAriaLabel } from '../shared/stepLabel';
 import { useCanvasZoom, type CanvasZoom } from '../shared/useCanvasZoom';
 import { ZoomControl } from '../shared/ZoomControl';
-import type { Insets } from '../shared/viewport';
+import { boundsOf, panInto, type Insets } from '../shared/viewport';
 import { CanvasContextMenu } from './ContextMenu';
 
 type EditorFlowNode = ShapeFlowNode | ContainerFlowNode;
@@ -653,32 +653,43 @@ function useKeepSelectionVisible(
 
   useEffect(() => {
     if (!settled || !focusId || !position || !wrapper.current) return;
-    const node = flow.getInternalNode(focusId);
-    const size = sizes[focusId];
-    if (!node || !size) return;
+    const rectOf = (id: string) => {
+      const p = flow.getInternalNode(id)?.internals.positionAbsolute;
+      const size = sizes[id];
+      return p && size ? { ...p, ...size } : null;
+    };
+    const step = rectOf(focusId);
+    if (!step) return;
     const { x, y, zoom } = flow.getViewport();
     const rect = wrapper.current.getBoundingClientRect();
-    const p = node.internals.positionAbsolute;
-    const box = {
-      left: p.x * zoom + x,
-      top: p.y * zoom + y,
-      right: (p.x + size.width) * zoom + x,
-      bottom: (p.y + size.height) * zoom + y,
-    };
-    const shift = (low: number, high: number, start: number, end: number) =>
-      start < low ? low - start : end > high ? Math.max(high - end, low - start) : 0;
     // Clear of the toolbar at the top and the zoom bar at the bottom.
-    const dx = shift(MARGIN.left, rect.width - MARGIN.right, box.left, box.right);
-    const dy = shift(MARGIN.top, rect.height - MARGIN.bottom, box.top, box.bottom);
+    const area = {
+      x: MARGIN.left,
+      y: MARGIN.top,
+      width: rect.width - MARGIN.left - MARGIN.right,
+      height: rect.height - MARGIN.top - MARGIN.bottom,
+    };
+    // Branches a question just got come along, so there is something to see and fill in.
+    const blank = childrenOf(shown, focusId).filter((id) => !findNode(shown, id)?.label.trim());
+    const box = boundsOf([step, ...blank.map(rectOf).filter((r) => r !== null)])!;
+    const { dx, dy } = panInto(
+      {
+        x: box.x * zoom + x,
+        y: box.y * zoom + y,
+        width: box.width * zoom,
+        height: box.height * zoom,
+      },
+      area,
+    );
     if (!dx && !dy) return;
     const to = useUi.getState().findOpen
       ? {
-          x: rect.width / 2 - (p.x + size.width / 2) * zoom,
-          y: rect.height / 2 - (p.y + size.height / 2) * zoom,
+          x: rect.width / 2 - (step.x + step.width / 2) * zoom,
+          y: rect.height / 2 - (step.y + step.height / 2) * zoom,
         }
       : { x: x + dx, y: y + dy };
     void flow.setViewport({ ...to, zoom }, { duration: 200 });
-  }, [settled, focusId, position, sizes, flow, wrapper]);
+  }, [settled, focusId, position, sizes, shown, flow, wrapper]);
 }
 
 const MARGIN = { top: 72, right: 40, bottom: 64, left: 40 };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitViewport, nextZoom, readableViewport, startStep } from './viewport';
+import { fitViewport, nextZoom, panInto, readableViewport, startStep } from './viewport';
 
 const view = { width: 1000, height: 600 };
 const insets = { top: 70, right: 40, bottom: 40, left: 40 };
@@ -80,5 +80,16 @@ describe('zoom steps', () => {
     expect(nextZoom(0.999, 1)).toBe(1.1);
     expect(nextZoom(2, 1, 0.1, 2)).toBe(2);
     expect(nextZoom(0.1, -1)).toBe(0.1);
+  });
+});
+
+describe('panInto', () => {
+  const area = { x: 20, y: 20, width: 100, height: 100 };
+  it('leaves what is in sight alone, and moves the rest as little as possible', () => {
+    expect(panInto({ x: 30, y: 30, width: 50, height: 50 }, area)).toEqual({ dx: 0, dy: 0 });
+    expect(panInto({ x: 100, y: 0, width: 50, height: 50 }, area)).toEqual({ dx: -30, dy: 20 });
+  });
+  it('keeps the top and left edges in sight when it does not fit', () => {
+    expect(panInto({ x: 50, y: 50, width: 300, height: 300 }, area)).toEqual({ dx: -30, dy: -30 });
   });
 });

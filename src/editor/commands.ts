@@ -41,6 +41,7 @@ import {
 import { useUi } from '../store/uiStore';
 import {
   actionPatterns,
+  delayFromLabel,
   fieldsFromLabel,
   inferActionType,
   type ActionType,
@@ -167,7 +168,7 @@ export function questionType(node: { type: NodeType; label: string }): NodeType 
 /**
  * Finish editing. A step whose new label ends in "?" becomes a decision and, if nothing
  * follows it yet, gets Yes and No branches: one undo step of its own, so Undo keeps the
- * label. Returns the Yes branch it added, if any.
+ * label. "Wait 2 days" becomes a delay the same way. Returns the Yes branch it added, if any.
  */
 export function commitEditing(): string | null {
   const editing = store().editing;
@@ -178,6 +179,18 @@ export function commitEditing(): string | null {
   const node = sheet && findNode(sheet, editing.id);
   if (!sheet || !node || node.label === editing.original) return null;
   const type = questionType(node);
+  const delay = type ? null : delayFromLabel(node);
+  if (delay) {
+    store().editSheet(
+      (s) => {
+        const n = findNode(s, editing.id);
+        if (!n) return;
+        n.type = 'hubspot.delay';
+        if (delay.delay) n.hubspot = { ...n.hubspot, ...delay };
+      },
+      { layout: true, anchor: editing.anchor ?? editing.id },
+    );
+  }
   if (!type) return null;
   const sizes = store().sizes;
   const branch = childrenOf(sheet, node.id).length === 0;

@@ -1,18 +1,19 @@
 import { X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import type { FlowbookFile } from '../format';
+import type { FlowbookFile, SheetData } from '../format';
 import { downloadBlob, exportFileName, sheetImage } from '../export/imageExport';
 import { defaultCollapsed, searchSheet } from '../model/visibility';
 import { brandStyle } from '../shared/brand';
 import { SheetMeta } from '../shared/SheetMeta';
 import { hubspotEntries, hubspotFieldLabel } from '../shared/hubspot';
+import { showsLegend } from '../shared/legendEntries';
 import { SummaryDialog } from '../shared/SummaryDialog';
 import { assetsOf, openQuestionsOf } from '../shared/workbookSummary';
 import { nodeTypeInfo } from '../shared/theme';
 import { webLinkName } from '../shared/webLink';
 import { ViewerCanvas } from './ViewerCanvas';
 import { goBack, openWithHistory } from './sheetHistory';
-import { activeSheet, useViewer } from './viewerStore';
+import { activeSheet, useLegendOpen, useViewer } from './viewerStore';
 
 export function ViewerApp({ file }: { file: FlowbookFile }) {
   const loaded = useViewer((s) => s.file);
@@ -21,11 +22,17 @@ export function ViewerApp({ file }: { file: FlowbookFile }) {
     document.title = file.workbook.title;
   }, [file]);
   const theme = file.workbook.theme;
+  const { title, client, clientLogo } = file.workbook;
+  // One sheet with the workbook's name shows that name once, over the diagram.
+  const named = file.sheets.length > 1 || file.sheets[0]?.title !== title;
+  const bare = !named && !client && !clientLogo && !theme?.logo && !theme?.name;
   if (loaded !== file) return null;
 
   return (
     <div className="viewer" style={brandStyle(theme) as CSSProperties}>
-      <header className={`viewer-header ${theme?.header === 'brand' ? 'brand' : 'light'}`}>
+      <header
+        className={`viewer-header ${theme?.header === 'brand' ? 'brand' : 'light'}${bare ? ' bare' : ''}`}
+      >
         {(theme?.logo || theme?.name) && (
           <div className="brand-mark">
             {theme.logo && <img src={theme.logo} alt={theme.name || 'Logo'} />}
@@ -33,12 +40,10 @@ export function ViewerApp({ file }: { file: FlowbookFile }) {
           </div>
         )}
         <div className="titles">
-          <strong>{file.workbook.title}</strong>
-          {file.workbook.client && <span className="client">{file.workbook.client}</span>}
+          {named && <strong>{title}</strong>}
+          {client && <span className="client">{client}</span>}
         </div>
-        {file.workbook.clientLogo && (
-          <img className="client-logo" src={file.workbook.clientLogo} alt="Client logo" />
-        )}
+        {clientLogo && <img className="client-logo" src={clientLogo} alt="Client logo" />}
       </header>
       <SheetTabs />
       <Workspace />
@@ -155,17 +160,36 @@ function Toolbar() {
           </span>
         )}
       </div>
-      <button onClick={expandAll}>Expand all</button>
-      <button onClick={collapseAll}>Collapse all</button>
-      <button onClick={() => window.print()}>Print / Save as PDF</button>
-      <SavePicture />
-      <SummaryButton file={file} />
+      <div className="tools">
+        <button onClick={expandAll}>Expand all</button>
+        <button onClick={collapseAll}>Collapse all</button>
+        <LegendButton sheet={sheet} />
+        <SummaryButton file={file} />
+        <button onClick={() => window.print()}>Print / Save as PDF</button>
+        <SavePicture />
+      </div>
       {file.exportedAt && (
         <span className="snapshot">
           Read-only snapshot, {new Date(file.exportedAt).toLocaleDateString()}
         </span>
       )}
     </div>
+  );
+}
+
+/** Shows or hides what the colors mean. */
+function LegendButton({ sheet }: { sheet: SheetData }) {
+  const open = useLegendOpen(sheet);
+  if (!showsLegend(sheet)) return null;
+  return (
+    <button
+      className={open ? 'on' : ''}
+      aria-pressed={open}
+      onClick={() => useViewer.getState().showLegend(!open)}
+      title="What the colors mean"
+    >
+      Legend
+    </button>
   );
 }
 
@@ -231,6 +255,7 @@ function Details({ id }: { id: string }) {
   if (!node) return null;
   const linked = file.sheets.find((s) => s.id === node.linkToSheetId);
   const fields = hubspotEntries(node);
+  const nothing = !node.openQuestion && !node.details && !fields.length && !node.url && !linked;
   return (
     <aside className="viewer-details" aria-label="Step details">
       <div className="details-head">
@@ -257,6 +282,7 @@ function Details({ id }: { id: string }) {
           ))}
         </dl>
       )}
+      {nothing && <p className="nothing">Nothing more is noted on this step.</p>}
       {node.url && (
         <p className="web-link">
           <a href={node.url} target="_blank" rel="noreferrer noopener" title={node.url}>

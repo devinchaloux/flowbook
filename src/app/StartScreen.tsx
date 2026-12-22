@@ -1,3 +1,4 @@
+import { Compass } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { listRecent, type RecentFile } from '../files/fileAccess';
 import {
@@ -11,10 +12,12 @@ import { listDrafts, type RecoveryDraft } from '../files/recovery';
 import { useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
 import { TeamTemplateButton, TemplateGallery } from '../templates/TemplateGallery';
+import { openExample } from '../templates/templateActions';
 import { installApp } from './installedApp';
 
 export function StartScreen({ onNeedFileInput }: { onNeedFileInput: () => void }) {
-  const [recent, setRecent] = useState<RecentFile[]>([]);
+  // Null until read, so a returning person never sees the welcome flash by.
+  const [recent, setRecent] = useState<RecentFile[] | null>(null);
   const [drafts, setDrafts] = useState<RecoveryDraft[]>([]);
   const installable = useUi((s) => s.installable);
 
@@ -30,11 +33,13 @@ export function StartScreen({ onNeedFileInput }: { onNeedFileInput: () => void }
 
   return (
     <section className="start">
-      <h1>Open or start a workbook</h1>
-      <p>
-        A workbook is one <code>.flowbook</code> file holding many sheets. Keep it in your Box
-        folder and open it here.
-      </p>
+      <h1>{recent?.length === 0 ? 'Welcome to Flowbook' : 'Open or start a workbook'}</h1>
+      {recent?.length === 0 && (
+        <p className="welcome">
+          Map HubSpot workflows and decision trees, then send clients a copy they can explore. A
+          workbook is one file you keep in Box, with a sheet for each diagram.
+        </p>
+      )}
       <div className="actions">
         <button className="primary" onClick={newWorkbook}>
           New workbook
@@ -42,6 +47,12 @@ export function StartScreen({ onNeedFileInput }: { onNeedFileInput: () => void }
         <button onClick={() => void openFile().then((ok) => ok || onNeedFileInput())}>
           Open a file…
         </button>
+        {recent?.length === 0 && (
+          <button onClick={() => void openExample()}>
+            <Compass size={15} aria-hidden />
+            Explore an example
+          </button>
+        )}
       </div>
       {installable && (
         <p className="install">
@@ -65,8 +76,7 @@ export function StartScreen({ onNeedFileInput }: { onNeedFileInput: () => void }
           <ul className="recent">
             {drafts.map((d) => (
               <li key={d.workbookId}>
-                <strong>{d.title}</strong>{' '}
-                <span className="muted">{new Date(d.at).toLocaleString()}</span>{' '}
+                <strong>{d.title}</strong> <span className="muted">{whenOpened(d.at)}</span>{' '}
                 <button className="link" onClick={() => void recoverDraft(d)}>
                   Recover
                 </button>
@@ -86,7 +96,7 @@ export function StartScreen({ onNeedFileInput }: { onNeedFileInput: () => void }
         </>
       )}
 
-      {recent.length > 0 && (
+      {!!recent?.length && (
         <>
           <h2>Recent files</h2>
           <ul className="recent">
@@ -95,7 +105,7 @@ export function StartScreen({ onNeedFileInput }: { onNeedFileInput: () => void }
                 <button className="link" onClick={() => void openRecentFile(item).finally(refresh)}>
                   {item.name}
                 </button>
-                <span className="muted"> opened {new Date(item.openedAt).toLocaleString()}</span>
+                <span className="muted">{whenOpened(item.openedAt)}</span>
               </li>
             ))}
           </ul>
@@ -114,10 +124,18 @@ export function StartScreen({ onNeedFileInput }: { onNeedFileInput: () => void }
   );
 }
 
+/** "Today, 2:05 PM", or "Dec 3, 2:05 PM". */
+function whenOpened(at: number): string {
+  const date = new Date(at);
+  const time = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  if (date.toDateString() === new Date().toDateString()) return `Today, ${time}`;
+  return `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${time}`;
+}
+
 /** Errors from the start screen (e.g. a damaged file) also go to diagnostics. */
 function StartLog() {
   const last = useEditor((s) => s.log.at(-1));
   return last?.level === 'error' ? (
-    <p className="muted">See Diagnostics below for details.</p>
+    <p className="muted">See Help, Diagnostics for details.</p>
   ) : null;
 }

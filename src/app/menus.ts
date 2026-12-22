@@ -33,6 +33,7 @@ import { modKey, replaceKeys } from '../shared/useCanvasZoom';
 import { typeIcon, type IconName } from '../shared/iconPaths';
 import { stepTypeGroups } from '../shared/stepTypes';
 import { nodeTypeInfo } from '../shared/theme';
+import { openExample } from '../templates/templateActions';
 
 const TEAM_GUIDE = 'https://github.com/devinchaloux/flowbook/blob/main/docs/TEAM_GUIDE.md';
 
@@ -300,6 +301,7 @@ export function appMenus(openFallback: () => void): MenuDef[] {
     {
       name: 'Help',
       items: () => [
+        cmd('Example workbook', openExample, { disabled: ui().busy }),
         cmd('Keyboard shortcuts', () => ui().set({ shortcutsOpen: true }), { keys: '?' }),
         { kind: 'link', label: 'Team guide', href: TEAM_GUIDE },
         sep,

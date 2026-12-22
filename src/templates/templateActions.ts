@@ -9,9 +9,12 @@ import {
 import { readDefaultBrand } from '../store/brandDefault';
 import type { OpenedFile } from '../files/fileAccess';
 import { confirmDiscard, describeError, userMessage } from '../files/fileActions';
+import { measureSteps } from '../export/sheetDrawing';
+import { applyPositions, computeLayout } from '../layout/elkLayout';
 import { getActiveSheet, useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
 import { sheetFromTemplate, type Template } from './builtIn';
+import { exampleWorkbook } from './example';
 
 /**
  * Starting from a template never touches the template: a built-in one is copied, and a team
@@ -20,16 +23,26 @@ import { sheetFromTemplate, type Template } from './builtIn';
 
 const editor = () => useEditor.getState();
 
-function openNew(file: FlowbookFile, note: string) {
+function openNew(file: FlowbookFile, note: string, { saved = false } = {}) {
   editor().openDoc({
     file,
     fileName: suggestedFileName(file.workbook.title),
     diskText: null,
-    savedFile: null,
+    savedFile: saved ? file : null,
   });
   useUi.getState().set({ error: null, conflict: null, templatesOpen: false });
   editor().requestLayout(null, { fit: true });
   editor().note(note);
+}
+
+/** The example to learn from. Until it's changed there is nothing to save or to warn about. */
+export async function openExample() {
+  if (!confirmDiscard()) return;
+  const file = exampleWorkbook();
+  // Sheets are laid out as they're opened, but this one may be shared before that.
+  for (const sheet of file.sheets)
+    applyPositions(sheet, await computeLayout(sheet, await measureSteps(sheet)));
+  openNew(file, 'Opened the example workbook', { saved: true });
 }
 
 export function newWorkbookFromTemplate(template: Template) {
