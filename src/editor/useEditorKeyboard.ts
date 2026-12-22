@@ -22,6 +22,7 @@ import {
   selectParentOf,
   startEditingEdge,
   startEditingNode,
+  toggleBranches,
   type Side,
 } from './commands';
 
@@ -114,6 +115,7 @@ export function useEditorKeyboard(
         else if (k === 'd') duplicateSelection();
         else if (k === 'g' && e.shiftKey) ungroupSelection();
         else if (k === 'g') groupSelection();
+        else if (k === '.') toggleBranches();
         else if (k === 'f') ui.set({ findOpen: true });
         else return;
         e.preventDefault();

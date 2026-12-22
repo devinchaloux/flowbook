@@ -168,24 +168,6 @@
   stroke-width: 4px;
 }
 
-.branch-toggle {
-  position: absolute;
-  left: 50%;
-  bottom: -11px;
-  transform: translateX(-50%);
-  min-width: 22px;
-  height: 22px;
-  padding: 0 6px;
-  justify-content: center;
-  border-radius: 11px;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1;
-  background: var(--panel);
-  color: var(--muted);
-  border: 1px solid var(--line);
-  z-index: 1;
-}
 /* "Hide" shows on hover (or when selected, on touch screens); "+N" always shows. */
 .branch-toggle:not(.closed) {
   opacity: 0;
@@ -203,12 +185,6 @@
     pointer-events: auto;
   }
 }
-.branch-toggle.closed {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
 .group-toggle {
   width: 22px;
   height: 22px;

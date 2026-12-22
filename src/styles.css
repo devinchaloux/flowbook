@@ -1344,6 +1344,49 @@ dialog.settings[aria-label='Settings'] .tab-panel {
   pointer-events: none;
 }
 
+/*
+ * Collapse and expand on a step. "−" shows on the step being pointed at or selected, tucked
+ * beside the "+" that adds the next step; collapsed, "+7" takes that "+"'s place and stays.
+ */
+.canvas .branch-toggle {
+  z-index: 2;
+}
+.canvas .branch-toggle:not(.closed) {
+  left: calc(50% + 28px);
+  border: 1.5px solid var(--accent);
+  color: var(--accent-text);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+.canvas .branch-toggle.to-right {
+  left: auto;
+  right: 0;
+  bottom: 50%;
+  transform: translate(50%, 50%);
+}
+.canvas .branch-toggle.to-right:not(.closed) {
+  bottom: calc(50% - 26px);
+}
+.canvas .react-flow__node:hover .branch-toggle,
+.canvas .react-flow__node.selected .branch-toggle,
+.canvas .branch-toggle:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+/* Like "+": pointing at another step, only that one shows its "−". */
+.canvas
+  .react-flow:has(.react-flow__node:not(.selected):hover)
+  .shape.selected
+  .branch-toggle:not(.closed):not(:hover) {
+  opacity: 0;
+}
+.canvas .branch-toggle.closed,
+.canvas .branch-toggle:not(.closed):hover {
+  background: var(--accent);
+  color: #fff;
+}
+
 /* Alignment guides while dragging on a Freeform sheet */
 .alignment-guides {
   position: absolute;

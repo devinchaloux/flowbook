@@ -10,13 +10,13 @@ import { isContainer, membersByContainer } from './containers';
  * solely through it.
  */
 
-interface Graph {
+export interface Graph {
   order: string[];
   out: Map<string, string[]>;
   inc: Map<string, string[]>;
 }
 
-function graphOf(sheet: SheetData): Graph {
+export function graphOf(sheet: SheetData): Graph {
   const order = sheet.nodes.map((n) => n.id);
   const out = new Map(order.map((id) => [id, [] as string[]]));
   const inc = new Map(order.map((id) => [id, [] as string[]]));
@@ -43,7 +43,7 @@ export function startsOf(sheet: SheetData): string[] {
   return starts;
 }
 
-function reach(g: Graph, from: string[], collapsed: ReadonlySet<string>): Set<string> {
+export function reach(g: Graph, from: string[], collapsed: ReadonlySet<string>): Set<string> {
   const seen = new Set<string>(from);
   const queue = [...from];
   while (queue.length) {

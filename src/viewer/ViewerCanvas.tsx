@@ -29,6 +29,7 @@ import {
   searchSheet,
   type ReaderView,
 } from '../model/visibility';
+import { BranchToggle } from '../shared/BranchToggle';
 import { ContainerView } from '../shared/ContainerView';
 import { dashFor, edgeGeometry } from '../shared/edgeGeometry';
 import { Legend } from '../shared/Legend';
@@ -76,22 +77,12 @@ const ViewNode = memo(function ViewNode({ data, selected }: NodeProps<ViewFlowNo
       <Handle type="source" position={Position.Bottom} id="b" isConnectable={false} />
       <Handle type="source" position={Position.Right} id="r" isConnectable={false} />
       {hidden !== null && (
-        <button
-          className={`branch-toggle nodrag${collapsed ? ' closed' : ''}`}
-          aria-expanded={!collapsed}
-          aria-label={
-            collapsed
-              ? `Show ${hidden} more step${hidden === 1 ? '' : 's'} under ${node.label}`
-              : `Hide the steps under ${node.label}`
-          }
-          title={collapsed ? 'Show what comes next' : 'Hide what comes next'}
-          onClick={(e) => {
-            e.stopPropagation();
-            toggle(node.id);
-          }}
-        >
-          {collapsed ? `+${hidden}` : '−'}
-        </button>
+        <BranchToggle
+          label={node.label}
+          hidden={hidden}
+          collapsed={collapsed}
+          onToggle={() => toggle(node.id)}
+        />
       )}
     </ShapeView>
   );

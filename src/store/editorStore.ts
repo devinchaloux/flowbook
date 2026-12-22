@@ -1,6 +1,16 @@
 import { produce, type Draft } from 'immer';
 import { create } from 'zustand';
 import type { FlowbookFile, SheetData } from '../format';
+import type { Positions } from '../layout/elkLayout';
+import {
+  changedSteps,
+  collapsibleSteps,
+  positionsOf,
+  revealAll,
+  shownSheet,
+  type Branches,
+  type ShownSheet,
+} from '../model/branches';
 import { containersFirst, growContainers, isContainer } from '../model/containers';
 import type { Size } from '../model/graph';
 
@@ -80,6 +90,10 @@ interface EditorState {
   /** Measured node sizes on the active sheet (not saved). */
   sizes: Record<string, Size | undefined>;
   layoutPending: boolean;
+  /** The pending layout is only for branches opening or closing: the sheet itself is fine. */
+  layoutViewOnly: boolean;
+  /** Collapsed branches, by sheet. Only this person's view: never saved and not undone. */
+  branches: Record<string, Branches | undefined>;
   /** ELK is computing positions right now. */
   layoutRunning: boolean;
   /** Node to keep still during the next layout. */
@@ -105,6 +119,16 @@ interface EditorState {
   select(selection: Partial<Selection>): void;
   setEditing(editing: Editing | null): void;
   setSizes(sizes: Record<string, Size>): void;
+  /**
+   * Collapse exactly these steps on the active sheet. `anchor` stays still while the steps
+   * around it close up or make room; `fit` shows the whole result instead.
+   */
+  setCollapsed(
+    collapsed: ReadonlySet<string>,
+    options?: { anchor?: string | null; fit?: boolean },
+  ): void;
+  /** Where steps are drawn while branches are collapsed; null once everything is open. */
+  setPlaced(sheetId: string, placed: Positions | null): void;
   requestLayout(anchor?: string | null, options?: { fit?: boolean }): void;
   fitDone(): void;
   layoutDone(): void;
@@ -148,6 +172,8 @@ export const useEditor = create<EditorState>()((set, get) => ({
   lastMerge: null,
   sizes: {},
   layoutPending: false,
+  layoutViewOnly: false,
+  branches: {},
   layoutRunning: false,
   layoutAnchor: null,
   fitPending: false,
@@ -165,6 +191,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
       future: [],
       lastMerge: null,
       sizes: {},
+      branches: {},
       layoutPending: false,
       saveState: 'idle',
       sheetBack: null,
@@ -179,6 +206,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
       editing: null,
       past: [],
       future: [],
+      branches: {},
     });
   },
 
@@ -221,6 +249,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
     }
     if (options.layout && activeSheetOf(stamped, activeSheetId)?.layoutMode === 'tidy') {
       next.layoutPending = true;
+      next.layoutViewOnly = false;
       next.layoutAnchor = options.anchor ?? null;
     }
     set(next);
@@ -250,8 +279,10 @@ export const useEditor = create<EditorState>()((set, get) => ({
       selection: pruneSelection(sheet, selection),
       // A snapshot can be older than the layout that followed it: Tidy sheets lay out again.
       layoutPending: sheet?.layoutMode === 'tidy',
+      layoutViewOnly: false,
       layoutAnchor: null,
     });
+    showChanges(doc.file);
   },
 
   redo() {
@@ -269,8 +300,10 @@ export const useEditor = create<EditorState>()((set, get) => ({
       activeSheetId: sheet?.id ?? null,
       selection: pruneSelection(sheet, selection),
       layoutPending: sheet?.layoutMode === 'tidy',
+      layoutViewOnly: false,
       layoutAnchor: null,
     });
+    showChanges(doc.file);
   },
 
   setActiveSheet(id, back = null) {
@@ -287,6 +320,8 @@ export const useEditor = create<EditorState>()((set, get) => ({
   },
 
   select(selection) {
+    // A selected step is always on screen: open the branches that hide it.
+    if (selection.nodes?.length) reveal(selection.nodes);
     const current = get().selection;
     set({
       selection: {
@@ -316,12 +351,45 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const doc = get().doc;
     const tidy = doc && activeSheetOf(doc.file, get().activeSheetId)?.layoutMode === 'tidy';
     // A node that changed size (e.g. a longer label) needs a fresh layout on Tidy sheets.
-    set({ sizes: next, ...(grew && tidy ? { layoutPending: true } : {}) });
+    set({ sizes: next, ...(grew && tidy ? { layoutPending: true, layoutViewOnly: false } : {}) });
+  },
+
+  setCollapsed(collapsed, { anchor = null, fit = false } = {}) {
+    const sheet = getActiveSheet();
+    if (!sheet) return;
+    const { branches, selection, layoutPending, layoutViewOnly } = get();
+    const before = shownSheet(sheet, branches[sheet.id]).sheet;
+    const tidy = sheet.layoutMode === 'tidy';
+    const next = { collapsed, placed: tidy ? positionsOf(before) : null };
+    const after = shownSheet(sheet, next).sheet;
+    // A selected step that just got hidden hands over to the one it is hidden under.
+    const kept = pruneSelection(after, selection);
+    const lost = selection.nodes.length > 0 && kept.nodes.length === 0;
+    if (lost && anchor) kept.nodes = [anchor];
+    set({
+      branches: { ...branches, [sheet.id]: next },
+      selection: kept,
+      ...(tidy
+        ? {
+            layoutPending: true,
+            layoutViewOnly: !layoutPending || layoutViewOnly,
+            layoutAnchor: anchor,
+          }
+        : {}),
+      ...(fit ? { fitPending: true } : {}),
+    });
+  },
+
+  setPlaced(sheetId, placed) {
+    const { branches } = get();
+    const current = branches[sheetId];
+    if (current) set({ branches: { ...branches, [sheetId]: { ...current, placed } } });
   },
 
   requestLayout(anchor = null, options = {}) {
     set({
       layoutPending: true,
+      layoutViewOnly: false,
       layoutAnchor: anchor,
       ...(options.fit ? { fitPending: true } : {}),
     });
@@ -332,7 +400,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
   },
 
   layoutDone() {
-    set({ layoutPending: false });
+    set({ layoutPending: false, layoutViewOnly: false });
   },
 
   setLayoutRunning(layoutRunning) {
@@ -356,6 +424,56 @@ export function useActiveSheet(): SheetData | undefined {
 export function getActiveSheet(): SheetData | undefined {
   const { doc, activeSheetId } = useEditor.getState();
   return doc ? activeSheetOf(doc.file, activeSheetId) : undefined;
+}
+
+let lastShown: { sheet: SheetData; branches: Branches | undefined; shown: ShownSheet } | null =
+  null;
+
+/** The sheet as drawn, worked out once for everything that asks. */
+function shownOf(sheet: SheetData, branches: Branches | undefined): ShownSheet {
+  if (lastShown?.sheet !== sheet || lastShown.branches !== branches)
+    lastShown = { sheet, branches, shown: shownSheet(sheet, branches) };
+  return lastShown.shown;
+}
+
+/** The active sheet as the editor draws it, without the steps in collapsed branches. */
+export function useShownSheet(sheet: SheetData): ShownSheet;
+export function useShownSheet(sheet: SheetData | undefined): ShownSheet | undefined;
+export function useShownSheet(sheet: SheetData | undefined): ShownSheet | undefined {
+  const branches = useEditor((s) => (sheet ? s.branches[sheet.id] : undefined));
+  return sheet && shownOf(sheet, branches);
+}
+
+export function getShownSheet(): ShownSheet | undefined {
+  const sheet = getActiveSheet();
+  return sheet && shownOf(sheet, useEditor.getState().branches[sheet.id]);
+}
+
+/** The steps collapsed on the active sheet, leaving out any with nothing to hide by now. */
+export function getCollapsed(): ReadonlySet<string> {
+  const sheet = getActiveSheet();
+  const collapsed = sheet && useEditor.getState().branches[sheet.id]?.collapsed;
+  if (!collapsed?.size) return new Set();
+  const can = collapsibleSteps(sheet!);
+  return new Set([...collapsed].filter((id) => can.has(id)));
+}
+
+/** Open the branches that hide any of these steps. */
+function reveal(ids: string[]) {
+  const shown = getShownSheet();
+  if (!shown?.partial) return;
+  const sheet = getActiveSheet()!;
+  const visible = new Set(shown.sheet.nodes.map((n) => n.id));
+  const hidden = ids.filter((id) => !visible.has(id) && sheet.nodes.some((n) => n.id === id));
+  if (!hidden.length) return;
+  useEditor.getState().setCollapsed(revealAll(sheet, getCollapsed(), hidden));
+}
+
+/** After an undo or redo: open the branches where something changed, so it can be seen. */
+function showChanges(before: FlowbookFile) {
+  const sheet = getActiveSheet();
+  const old = before.sheets.find((s) => s.id === sheet?.id);
+  if (sheet && old && getShownSheet()?.partial) reveal(changedSteps(old, sheet));
 }
 
 export function isDirty(doc: OpenDoc | null): boolean {

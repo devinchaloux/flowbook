@@ -59,6 +59,7 @@ const groups: { name: string; shortcuts: [string, string][] }[] = [
       [`${mod}+= / ${mod}+−`, 'Zoom in / out'],
       [`${mod}+0`, 'Zoom to 100%'],
       ['Shift+1 / Shift+2', 'Fit the whole sheet / the selection'],
+      [`${mod}+.`, 'Collapse or expand the branch after the selected step'],
       [`${mod}+F`, 'Find steps on every sheet'],
     ],
   },
