@@ -29,6 +29,7 @@ export function stepAriaLabel(
   if (subline) parts.push(subline);
   if (around.inside !== undefined) parts.push(`closed, ${count(around.inside, 'step')} inside`);
   if (around.hidden) parts.push(`${count(around.hidden, 'more step')} hidden`);
+  if (node.openQuestion) parts.push('has an open question');
   if (node.details) parts.push('has notes');
   if (around.linkTitle) parts.push(`continues on the sheet “${around.linkTitle}”`);
   return parts.join(', ');

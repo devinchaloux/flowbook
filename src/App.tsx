@@ -3,6 +3,7 @@ import { Diagnostics } from './app/Diagnostics';
 import { StartScreen } from './app/StartScreen';
 import { TopBar } from './app/TopBar';
 import { Canvas } from './editor/Canvas';
+import { goTo } from './editor/commands';
 import { DetailsPanel } from './editor/DetailsPanel';
 import { SheetHeader } from './editor/SheetHeader';
 import { SheetTabs } from './editor/SheetTabs';
@@ -20,6 +21,7 @@ import {
 } from './files/fileActions';
 import { isDirty, useEditor } from './store/editorStore';
 import { useUi } from './store/uiStore';
+import { SummaryDialog } from './shared/SummaryDialog';
 import { TemplatesDialog } from './templates/TemplatesDialog';
 import { loadUpdate } from './app/installedApp';
 
@@ -34,6 +36,7 @@ export function App() {
     settingsOpen,
     shortcutsOpen,
     shareOpen,
+    summaryOpen,
     templatesOpen,
     updateReady,
     diagnosticsOpen,
@@ -113,6 +116,13 @@ export function App() {
       {settingsOpen && <Settings />}
       {shortcutsOpen && <ShortcutsHelp />}
       {shareOpen && <ShareDialog />}
+      {summaryOpen && doc && (
+        <SummaryDialog
+          file={doc.file}
+          onOpen={goTo}
+          onClose={() => useUi.getState().set({ summaryOpen: false })}
+        />
+      )}
       {templatesOpen && <TemplatesDialog />}
       <input
         ref={fileInput}

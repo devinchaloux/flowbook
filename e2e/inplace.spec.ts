@@ -49,7 +49,7 @@ test.describe('Edit in place', () => {
 
     // Alt+Enter opens the details for notes; Esc closes them and returns to the step.
     await page.keyboard.press('Alt+Enter');
-    await expect(details(page).getByLabel('Notes')).toBeFocused();
+    await expect(details(page).getByRole('textbox', { name: 'Notes', exact: true })).toBeFocused();
     expect(await canvasShare(page)).toBeLessThan(0.9);
     await page.keyboard.press('Escape');
     await expect(details(page)).toHaveCount(0);

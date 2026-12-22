@@ -104,6 +104,10 @@ export const FlowNode = z.object({
   type: NodeType,
   label: z.string().max(500),
   details: z.string().max(20000).default(''),
+  /** For the team only: taken out of everything a client gets. */
+  internalNotes: z.string().max(20000).optional(),
+  /** Something still to be answered about this step. Clients see it. */
+  openQuestion: z.string().max(2000).optional(),
   position: Point,
   size: z.object({ width: z.number().positive(), height: z.number().positive() }).optional(),
   parentId: Id.optional(),

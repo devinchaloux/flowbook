@@ -183,13 +183,19 @@ export function routeTo(sheet: SheetData, id: string): { nodes: Set<string>; edg
   return { nodes, edges };
 }
 
-/** Steps whose label, notes or HubSpot fields contain the query, top to bottom. */
+/** Steps whose label, notes, open question or HubSpot fields contain the query, top to bottom. */
 export function searchSheet(sheet: SheetData, query: string): string[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
   return sheet.nodes
     .filter((n) =>
-      [n.label, n.details, ...Object.values(n.hubspot ?? {}).map(String)]
+      [
+        n.label,
+        n.details,
+        n.openQuestion,
+        n.internalNotes,
+        ...Object.values(n.hubspot ?? {}).map(String),
+      ]
         .join('\n')
         .toLowerCase()
         .includes(q),
