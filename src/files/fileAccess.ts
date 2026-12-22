@@ -109,11 +109,17 @@ export async function openFromInput(file: File): Promise<OpenedFile> {
   };
 }
 
+const readWrite: FileSystemHandlePermissionDescriptor = { mode: 'readwrite' };
+
+/** Whether Flowbook may write to a file already, without asking. */
+export async function hasPermission(handle: FileSystemFileHandle): Promise<boolean> {
+  return (await handle.queryPermission(readWrite)) === 'granted';
+}
+
 /** Ask for read/write permission on a remembered file. Must be called from a click. */
 export async function ensurePermission(handle: FileSystemFileHandle): Promise<boolean> {
-  const options: FileSystemHandlePermissionDescriptor = { mode: 'readwrite' };
-  if ((await handle.queryPermission(options)) === 'granted') return true;
-  return (await handle.requestPermission(options)) === 'granted';
+  if (await hasPermission(handle)) return true;
+  return (await handle.requestPermission(readWrite)) === 'granted';
 }
 
 /**
