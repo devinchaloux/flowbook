@@ -3,6 +3,7 @@ import { parseFlowbook, type FlowbookFile } from '../format';
 /**
  * View-only links carry the whole snapshot after the "#", compressed:
  *   https://<host>/flowbook/view/#d=<base64url(deflate(JSON))>
+ * The viewer may add "&s=<sheet id>" to say which sheet is open.
  * Browsers never send the part after "#" to the server, so the diagram stays with whoever
  * has the link. The JSON includes the format version, so old links keep opening.
  */
@@ -36,7 +37,7 @@ export async function encodeFragment(file: FlowbookFile): Promise<string> {
 
 /** Read a link's fragment (with or without the leading "#"). Throws FlowbookFormatError. */
 export async function decodeFragment(fragment: string): Promise<FlowbookFile> {
-  const value = fragment.replace(/^#/, '');
+  const value = fragment.replace(/^#/, '').split('&')[0]!;
   if (!value.startsWith(PREFIX)) throw new Error('This link has no diagram in it.');
   let text: string;
   try {

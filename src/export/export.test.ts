@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createSheet, type FlowNodeData, type SheetData } from '../format';
 import { describeStep, stepsWithDetails } from './appendix';
 import { toSvg, translate, type Drawing } from './drawing';
-import { cuts, packStrips, tiles } from './tiles';
+import { cuts, packStrips, splitPlan, tiles } from './tiles';
 
 const step = (id: string, label: string, extra: Partial<FlowNodeData> = {}): FlowNodeData => ({
   id,
@@ -119,6 +119,26 @@ describe('cutting large diagrams into pages', () => {
 
   it('cuts through a step only when there is no gap', () => {
     expect(cuts(1000, 400, [[0, 1000]])).toEqual([0, 400, 800, 1000]);
+  });
+
+  it('shares a drawing evenly instead of leaving one step on the last page', () => {
+    // Eleven rows of steps; ten fit on a page.
+    const rows: [number, number][] = Array.from({ length: 11 }, (_, i) => [i * 100, i * 100 + 50]);
+    const edges = cuts(1050, 1000, rows);
+    expect(edges).toHaveLength(3);
+    expect(edges[1]).toBeGreaterThan(400);
+    expect(edges[1]).toBeLessThan(650);
+  });
+
+  it('shrinks a little rather than cutting a sheet both across and down', () => {
+    const area = { width: 500, height: 500 };
+    const drawing = (width: number) => ({ width, height: 1800, boxes: [] });
+    const near = splitPlan(drawing(1050), area, 0.5, 0.45);
+    expect(near.grid).toBe(false);
+    expect(near.scale).toBeCloseTo(500 / 1050);
+    // Too wide for that: text stays at the readable size.
+    const wide = splitPlan(drawing(1400), area, 0.5, 0.45);
+    expect(wide).toMatchObject({ grid: true, scale: 0.5 });
   });
 
   it('gives each step to exactly one page, whole, and skips empty pieces', () => {
