@@ -27,11 +27,14 @@ interface ViewerState {
   /** Where "Back" returns to after following a link to another sheet. */
   back: { sheetId: string; nodeId: string } | null;
 
-  load(file: FlowbookFile): void;
+  /** Open a document, on the given sheet if it has it, else on its first. */
+  load(file: FlowbookFile, sheetId?: string): void;
   showSheet(id: string): void;
   /** Follow a step's link to another sheet. */
   followLink(nodeId: string): void;
   goBack(): void;
+  /** Return to a sheet as the browser's Back or Forward left it. */
+  revisit(sheetId: string, visit: { step?: string; back?: ViewerState['back'] }): void;
   toggle(nodeId: string): void;
   expandAll(): void;
   collapseAll(): void;
@@ -79,10 +82,10 @@ export const useViewer = create<ViewerState>()((set, get) => {
     fitTick: 0,
     back: null,
 
-    load(file) {
+    load(file, sheetId) {
       set({
         file,
-        sheetId: file.sheets[0]?.id ?? null,
+        sheetId: (file.sheets.find((s) => s.id === sheetId) ?? file.sheets[0])?.id ?? null,
         collapsed: {},
         selected: null,
         query: '',
@@ -108,6 +111,14 @@ export const useViewer = create<ViewerState>()((set, get) => {
       if (!back || !sheet) return;
       get().showSheet(sheet.id);
       showNode(sheet, back.nodeId);
+    },
+
+    revisit(sheetId, { step, back }) {
+      const sheet = get().file?.sheets.find((s) => s.id === sheetId);
+      if (!sheet) return;
+      get().showSheet(sheetId);
+      if (back) set({ back });
+      if (step && sheet.nodes.some((n) => n.id === step)) showNode(sheet, step);
     },
 
     toggle(nodeId) {

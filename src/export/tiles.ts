@@ -3,7 +3,8 @@ import type { Rect } from '../model/containers';
 /**
  * How to cut a large diagram into pages. Each step (and connector label) belongs to the one
  * piece that holds its center and is drawn whole on that page, never cut in two; connectors and
- * group outlines are cut at the piece's edge. Cuts go where they cross the fewest steps.
+ * group outlines are cut at the piece's edge. Cuts go where they cross the fewest steps, and
+ * share the diagram evenly, so no page is left with a single step.
  */
 
 type Span = [number, number];
@@ -25,6 +26,13 @@ export function cuts(total: number, page: number, spans: Span[]): number[] {
       const [c, d] = [crossing(at), crossing(best)];
       if (c < d || (c === d && at > best)) best = at;
     }
+    // An even share of what's left, if a cut near it is as clean and needs no extra piece.
+    const pieces = Math.ceil((total - start) / page);
+    const share = start + (total - start) / pieces;
+    const even = candidates
+      .filter((at) => crossing(at) <= crossing(best) && total - at <= (pieces - 1) * page)
+      .sort((a, b) => Math.abs(a - share) - Math.abs(b - share))[0];
+    if (even !== undefined) best = even;
     edges.push(best);
     start = best;
   }
@@ -117,4 +125,36 @@ export function packStrips(pieces: Tile[], pageHeight: number, scale: number, ga
     }
   }
   return pages;
+}
+
+export interface SplitPlan {
+  scale: number;
+  pages: Tile[][];
+  /** Cut both across and down: the hardest to put back together. */
+  grid: boolean;
+}
+
+/**
+ * How a drawing splits over pages with this much room. It is drawn at `scale`, or a little
+ * smaller (down to `minScale`) when that keeps its full width, or height, on every page.
+ */
+export function splitPlan(
+  drawing: { width: number; height: number; boxes: Rect[] },
+  area: { width: number; height: number },
+  scale: number,
+  minScale: number,
+): SplitPlan {
+  const at = (s: number): SplitPlan => {
+    const page = { width: area.width / s, height: area.height / s };
+    const pieces = tiles(drawing.width, drawing.height, page, drawing.boxes);
+    return {
+      scale: s,
+      pages: packStrips(pieces, area.height, s),
+      grid: drawing.width > page.width && drawing.height > page.height,
+    };
+  };
+  const plan = at(scale);
+  if (!plan.grid) return plan;
+  const whole = Math.max(area.width / drawing.width, area.height / drawing.height);
+  return whole >= minScale ? at(whole) : plan;
 }

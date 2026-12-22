@@ -6,6 +6,8 @@ Reviewed on 2026-12-21, on a separate copy of `main` at `4685cc8` (Phase 6.4). T
 
 Fixed on the `claude/fix-sprint-ux2` branch (after the Phase 6.4 keys and icons): **H1** toolbar menus, **H2** keys stay with the canvas, **H3** Shift+click, **H4** opening doesn't rewrite the file, **M1** menu alignment, **M3** tag contrast, **M6** the edited step stays still, **L9** the action button's name. Each has an end-to-end test at 1280×800 (`e2e/polish.spec.ts`), and the accessibility test now covers HubSpot steps. F6 to move between regions (part of H2) is not done yet. The rest follows the recommended order at the end.
 
+Fixed next, in what clients receive: **M5** steps sit centered over their branches and straight chains stay straight, **M10** PDFs split a sheet across pages when fitting it on one would print its steps under 8 pt, **M11** the browser's Back returns to the previous sheet, and a link can open on a given sheet.
+
 ## Verdict
 
 Phases 6.1–6.4 fixed the structure. Scrolling, quick-add "+", context menus, the toolbar on the selection, the details panel that opens on demand, find and the menu bar all work. For someone who knows the keys, Flowbook is now fast: a 10-step HubSpot flow takes **1 click and 25 key presses** plus the step names.

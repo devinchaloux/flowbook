@@ -94,6 +94,13 @@ test.describe('sharing with clients', () => {
       'true',
     );
     expect(await viewerLabels(client)).toContain('Opened last email?');
+    // Back works in the file too, with no website behind it.
+    await client.goBack();
+    await expect(client.getByRole('tab', { name: 'Inbound lead routing' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(nodes(client)).toHaveCount(4);
 
     await expectReadOnly(client);
     expect(requests).toEqual([]);
@@ -161,6 +168,56 @@ test.describe('sharing with clients', () => {
     await expect(nodes(client)).toHaveCount(13);
     await client.getByRole('button', { name: 'Collapse all' }).click();
     await expect.poll(() => viewerLabels(client)).toEqual(['Lead comes in']);
+    await client.context().close();
+  });
+
+  test('the browser’s Back returns to the previous sheet, and a link can open on one', async ({
+    page,
+    files,
+    browser,
+  }) => {
+    await openSample(page, files);
+    const link = await shareLink(page);
+    const client = await (await browser.newContext()).newPage();
+    const tab = (name: string) => client.getByRole('tab', { name });
+    const open = (name: string) => expect(tab(name)).toHaveAttribute('aria-selected', 'true');
+    await client.goto('about:blank');
+    await client.goto(link);
+    await open('Inbound lead routing');
+
+    // Follow a step's link, then press Back: the same sheet, on the step they left.
+    await node(client, 'Enroll in SMB nurture').click();
+    await client.getByRole('button', { name: 'Open “SMB nurture”' }).click();
+    await open('SMB nurture');
+    const nurture = client.url();
+    await client.goBack();
+    await open('Inbound lead routing');
+    await expect(node(client, 'Enroll in SMB nurture')).toHaveClass(/selected/);
+    await client.goForward();
+    await open('SMB nurture');
+
+    // The page's own Back button does the same, without piling up history.
+    await client.getByRole('button', { name: /Inbound lead routing/ }).click();
+    await open('Inbound lead routing');
+    await client.goForward();
+    await open('SMB nurture');
+    await client.goBack();
+
+    // Tabs count too, and Back from the first sheet leaves, as anywhere.
+    await tab('SMB nurture').click();
+    await client.goBack();
+    await open('Inbound lead routing');
+    await client.goBack();
+    expect(client.url()).toBe('about:blank');
+
+    // The address of a sheet opens the document there.
+    const other = await (await browser.newContext()).newPage();
+    await other.goto(nurture);
+    await expect(other.getByRole('tab', { name: 'SMB nurture' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await other.context().close();
     await client.context().close();
   });
 

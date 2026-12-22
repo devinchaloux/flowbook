@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { parseFlowbook, type FlowbookFile } from '../format';
 import { decodeFragment } from '../share/link';
+import { documentPart } from './sheetHistory';
 import { ViewerApp } from './ViewerApp';
 
 /**
@@ -8,10 +9,12 @@ import { ViewerApp } from './ViewerApp';
  * - an exported HTML file carries it in <script id="flowbook-data">;
  * - a view-only link carries it after the "#".
  */
+const embeddedData = () => document.getElementById('flowbook-data')?.textContent?.trim();
+
 async function loadSnapshot(): Promise<FlowbookFile | null> {
-  const embedded = document.getElementById('flowbook-data')?.textContent?.trim();
+  const embedded = embeddedData();
   if (embedded) return parseFlowbook(embedded);
-  if (location.hash.length > 1) return decodeFragment(location.hash);
+  if (documentPart(location.hash)) return decodeFragment(location.hash);
   return null;
 }
 
@@ -31,8 +34,17 @@ export function ViewerRoot() {
           setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) }),
       );
     void load();
-    window.addEventListener('hashchange', load);
-    return () => window.removeEventListener('hashchange', load);
+    // A different link pasted into this tab opens it. Moving between sheets also changes the
+    // part after "#", but the document is the same.
+    let shown = documentPart(location.hash);
+    const onHashChange = () => {
+      const next = documentPart(location.hash);
+      if (next === shown || embeddedData()) return;
+      shown = next;
+      void load();
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
   if (state.kind === 'ready') return <ViewerApp file={state.file} />;

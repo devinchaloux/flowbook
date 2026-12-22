@@ -20,8 +20,13 @@ const share = (page: Page) => page.getByRole('dialog', { name: 'Share with a cli
 async function readPdf(data: Buffer) {
   const pdf = await getDocument({ data: new Uint8Array(data), useSystemFonts: false }).promise;
   const pages: string[] = [];
+  /** Each piece of text with its printed size, in points. */
+  const texts: { text: string; size: number }[] = [];
   for (let i = 1; i <= pdf.numPages; i++) {
     const content = await (await pdf.getPage(i)).getTextContent();
+    for (const item of content.items)
+      if ('str' in item)
+        texts.push({ text: item.str, size: Math.hypot(item.transform[2], item.transform[3]) });
     pages.push(
       content.items
         .map((item) => ('str' in item ? item.str : ''))
@@ -30,7 +35,7 @@ async function readPdf(data: Buffer) {
     );
   }
   const { info } = (await pdf.getMetadata()) as { info: Record<string, string> };
-  return { pages, info, outline: (await pdf.getOutline())?.map((o) => o.title) ?? [] };
+  return { pages, texts, info, outline: (await pdf.getOutline())?.map((o) => o.title) ?? [] };
 }
 
 function pngSize(data: Buffer) {
@@ -93,36 +98,47 @@ test.describe('PDF and pictures', () => {
     for (const title of titles) expect(pages[1]).toContain(title);
     expect(outline).toEqual(['Contents', ...titles, 'Step details']);
 
-    // Each sheet has its page, with its steps as real text.
-    const sheetPages = pages.slice(2, 7);
-    titles.forEach((title, i) => expect(sheetPages[i]).toContain(title));
-    expect(sheetPages[0]).toContain('Rotate owner among SMB reps');
-    expect(sheetPages[0]).toContain('1-200 employees');
-    expect(sheetPages[4]).toContain('Third question');
+    // Each sheet has its pages, with its steps as real text.
+    const detailsAt = pages.findIndex((p, i) => i > 1 && p.includes('Step details'));
+    const sheetPages = pages.slice(2, detailsAt);
+    const pagesOf = (title: string) => sheetPages.filter((p) => p.startsWith(title)).join(' ');
+    expect(pagesOf('Lead routing')).toContain('Rotate owner among SMB reps');
+    expect(pagesOf('Lead routing')).toContain('1-200 employees');
+    expect(pagesOf('Decision tree')).toContain('Third question');
+    for (const title of titles) expect(pagesOf(title)).not.toBe('');
 
-    const appendix = pages.slice(7).join(' ');
+    const appendix = pages.slice(detailsAt).join(' ');
     expect(appendix).toContain('Step details');
     expect(appendix).toContain('Hand these to the client success team.');
     expect(pages[3]).toContain(`Page 4 of ${pages.length}`);
   });
 
-  test('large sheets can be split across pages instead of shrunk', async ({ page, files }) => {
+  test('large sheets split across pages to keep text readable, or shrink to one page if asked', async ({
+    page,
+    files,
+  }) => {
     await fiveSheets(page);
     await page.getByRole('button', { name: 'Share…' }).click();
     const dialog = share(page);
     await dialog.getByRole('checkbox', { name: 'Cover page' }).uncheck();
     await dialog.getByRole('checkbox', { name: 'Contents' }).uncheck();
     await dialog.getByRole('checkbox', { name: 'Step details at the end' }).uncheck();
-    const fitted = await readPdf(await savePdf(page, files));
-    expect(fitted.pages).toHaveLength(5);
-
-    await dialog.getByRole('combobox', { name: 'Large sheets' }).selectOption('split');
     const split = await readPdf(await savePdf(page, files));
     expect(split.pages.length).toBeGreaterThan(5);
     expect(split.pages.join(' ')).toMatch(/Lead routing \(continued\) Part 2 of \d/);
     // Every step is still there, each printed once.
     const all = split.pages.join(' ');
     expect(all.match(/Rotate owner among SMB reps/g)).toHaveLength(1);
+    // Step text prints at about 8pt or more, on the tall sheet and the wide one.
+    for (const label of ['Done', 'Company size', 'Customer onboarding', 'Closed']) {
+      const found = split.texts.filter((t) => t.text.trim() === label);
+      expect(found.length, label).toBeGreaterThan(0);
+      for (const t of found) expect(t.size, label).toBeGreaterThan(7.4);
+    }
+
+    await dialog.getByRole('combobox', { name: 'Large sheets' }).selectOption('fit');
+    const fitted = await readPdf(await savePdf(page, files));
+    expect(fitted.pages).toHaveLength(5);
   });
 
   test('a picture of a sheet: SVG or PNG, everything open or as clients first see it', async ({

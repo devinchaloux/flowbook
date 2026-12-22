@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSheet } from '../format';
 import { addChild, addDecisionBranches, makeNode } from '../model/graph';
+import { builtInTemplates, sheetFromTemplate } from '../templates/builtIn';
 import { applyPositions, computeLayout } from './elkLayout';
 
 function tree() {
@@ -51,6 +52,45 @@ describe('computeLayout', () => {
         expect(overlap).toBe(false);
       }
     }
+  });
+
+  it.each(
+    builtInTemplates.flatMap((t) =>
+      (['down', 'right'] as const).map((direction) => [t.title, direction, t] as const),
+    ),
+  )('centers steps over their branches and keeps chains straight: %s, %s', async (_, dir, t) => {
+    const sheet = sheetFromTemplate(t);
+    sheet.layoutDirection = dir;
+    // Steps of different widths and heights, as on screen.
+    const sizes = Object.fromEntries(
+      sheet.nodes.map((n) => [
+        n.id,
+        {
+          width: Math.min(240, Math.max(140, n.label.length * 7 + 40)),
+          height: n.label.length > 28 ? 80 : 50,
+        },
+      ]),
+    );
+    const p = await computeLayout(sheet, sizes);
+    const [at, size] = dir === 'down' ? (['x', 'width'] as const) : (['y', 'height'] as const);
+    const center = (id: string) => p[id]![at] + sizes[id]![size] / 2;
+    for (const n of sheet.nodes) {
+      const next = sheet.edges.filter((e) => e.source === n.id).map((e) => center(e.target));
+      if (!next.length) continue;
+      const middle = (Math.min(...next) + Math.max(...next)) / 2;
+      // Positions are whole pixels, so allow for rounding.
+      expect(Math.abs(center(n.id) - middle), n.label).toBeLessThanOrEqual(1.5);
+    }
+    for (const [i, a] of sheet.nodes.entries())
+      for (const b of sheet.nodes.slice(i + 1)) {
+        const [pa, pb, sa, sb] = [p[a.id]!, p[b.id]!, sizes[a.id]!, sizes[b.id]!];
+        const apart =
+          pa.x + sa.width <= pb.x ||
+          pb.x + sb.width <= pa.x ||
+          pa.y + sa.height <= pb.y ||
+          pb.y + sb.height <= pa.y;
+        expect(apart, `${a.label} / ${b.label}`).toBe(true);
+      }
   });
 
   it('reports whether applying moved anything', async () => {
