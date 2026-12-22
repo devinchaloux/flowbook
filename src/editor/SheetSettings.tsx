@@ -1,14 +1,12 @@
-import { useState } from 'react';
 import { SheetKind, SheetStatus, type SheetData } from '../format';
 import { legendEntries } from '../shared/legendEntries';
 import { paletteNames } from '../shared/theme';
 import { useEditor } from '../store/editorStore';
 import { tidyUp } from './commands';
+import { UrlField } from './UrlField';
 
 /** The Sheet tab of Settings: how the sheet is laid out and what readers see about it. */
 export function SheetSettings({ sheet }: { sheet: SheetData }) {
-  const [urlError, setUrlError] = useState(false);
-  const [urlText, setUrlText] = useState(sheet.metadata.sourceUrl ?? '');
   const edit = (field: string, change: (s: SheetData) => void) =>
     useEditor.getState().editSheet(change, { merge: `sheet:${sheet.id}:${field}` });
   const kindLabels: Record<SheetKind, string> = {
@@ -154,26 +152,17 @@ export function SheetSettings({ sheet }: { sheet: SheetData }) {
           }
         />
       </label>
-      <label>
-        Source link
-        <input
-          value={urlText}
-          placeholder="https://app.hubspot.com/workflows/…"
-          aria-invalid={urlError}
-          onChange={(e) => {
-            const text = e.target.value.trim();
-            setUrlText(e.target.value);
-            const valid = !text || (/^https?:\/\//i.test(text) && URL.canParse(text));
-            setUrlError(!valid);
-            if (valid)
-              edit('url', (s) => {
-                if (text) s.metadata.sourceUrl = text;
-                else delete s.metadata.sourceUrl;
-              });
-          }}
-        />
-        {urlError && <span className="field-error">Enter a full link starting with https://</span>}
-      </label>
+      <UrlField
+        label="Source link"
+        value={sheet.metadata.sourceUrl}
+        placeholder="https://app.hubspot.com/workflows/…"
+        onChange={(url) =>
+          edit('url', (s) => {
+            if (url) s.metadata.sourceUrl = url;
+            else delete s.metadata.sourceUrl;
+          })
+        }
+      />
       <label>
         Summary
         <textarea

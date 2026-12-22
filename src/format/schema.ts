@@ -117,6 +117,11 @@ export const FlowNode = z.object({
   defaultCollapsed: z.boolean().optional(),
   /** Clicking this node opens another sheet in the same workbook. */
   linkToSheetId: Id.optional(),
+  /** A web page about this step, such as the workflow in HubSpot. Clients see it. */
+  url: z
+    .url({ protocol: /^https?$/ })
+    .max(2000)
+    .optional(),
   /** Containers only: drawn as a group box (the default) or a swimlane. */
   containerStyle: ContainerStyle.optional(),
 });

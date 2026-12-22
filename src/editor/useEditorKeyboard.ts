@@ -16,6 +16,7 @@ import {
   ungroupSelection,
   navigate,
   openDetails,
+  pasteLink,
   pasteText,
   quickAdd,
   selectAll,
@@ -25,6 +26,7 @@ import {
   toggleBranches,
   type Side,
 } from './commands';
+import { copyPicture } from './copyPicture';
 
 function isTyping(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
@@ -116,7 +118,11 @@ export function useEditorKeyboard(
         else if (k === 'g' && e.shiftKey) ungroupSelection();
         else if (k === 'g') groupSelection();
         else if (k === '.') toggleBranches();
+        else if (k === 'c' && e.shiftKey) void copyPicture();
         else if (k === 'f') ui.set({ findOpen: true });
+        // Ctrl+H on Windows. On a Mac ⌘+H hides the app, so there it takes Shift.
+        else if (k === 'h' && (e.ctrlKey || e.shiftKey))
+          ui.set({ findOpen: true, replaceOpen: true });
         else return;
         e.preventDefault();
         return;
@@ -199,8 +205,9 @@ export function useEditorKeyboard(
       const text = e.clipboardData?.getData('text/plain');
       if (!text) return;
       e.preventDefault();
-      // Copied steps paste as steps; any other text becomes steps, one per line.
-      if (!pasteText(text)) addOutlineText(text, newNodePosition());
+      // Copied steps paste as steps, and a link goes on the selected step; any other text
+      // becomes steps, one per line.
+      if (!pasteText(text) && !pasteLink(text)) addOutlineText(text, newNodePosition());
     }
 
     window.addEventListener('keydown', onKeyDown);

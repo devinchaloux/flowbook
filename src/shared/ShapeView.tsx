@@ -4,12 +4,13 @@ import type { FlowNodeData } from '../format';
 import { hubspotSubline } from './hubspot';
 import { iconFor } from './iconPaths';
 import { Icon } from './icons';
+import { webLinkName } from './webLink';
 import { defaultColor, nodeTypeInfo, shapeOf } from './theme';
 
 /**
  * How a step looks, shared by the editor and the client viewer so both always match.
  * `label` replaces the label text (the editor puts its text box there); `children` go last.
- * With `onOpenLink`, the link to another sheet is a button that opens it;
+ * With `onOpenLink`, the link to another sheet is a button that opens it, and a web link opens;
  * with `onOpenNotes`, so is the notes marker.
  */
 export function ShapeView({
@@ -62,7 +63,7 @@ export function ShapeView({
           {node.label || <span className="placeholder">Untitled</span>}
         </div>
       )}
-      {(node.details || linkTitle) && (
+      {(node.details || linkTitle || node.url) && (
         <div className="shape-meta">
           {node.details &&
             (onOpenNotes ? (
@@ -96,6 +97,22 @@ export function ShapeView({
               </button>
             ) : (
               <span title={`Links to sheet: ${linkTitle}`}>→ {linkTitle}</span>
+            ))}
+          {node.url &&
+            (onOpenLink ? (
+              <a
+                className="web-link nodrag"
+                href={node.url}
+                target="_blank"
+                rel="noreferrer noopener"
+                title={node.url}
+                onClick={(e) => e.stopPropagation()}
+                onDoubleClick={(e) => e.stopPropagation()}
+              >
+                ↗ {webLinkName(node.url)}
+              </a>
+            ) : (
+              <span className="web-link">↗ {webLinkName(node.url)}</span>
             ))}
         </div>
       )}

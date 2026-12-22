@@ -367,6 +367,16 @@ kbd {
   width: 12px;
   height: 12px;
 }
+.shape-meta .web-link {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shape-meta a.web-link {
+  color: var(--accent-text);
+  text-underline-offset: 2px;
+}
 .shape-meta .sheet-link {
   font: inherit;
   color: var(--accent-text);

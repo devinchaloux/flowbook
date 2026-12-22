@@ -12,6 +12,7 @@ import {
   openLinkedSheet,
   ungroupSelection,
 } from './commands';
+import { UrlField } from './UrlField';
 import { containerIdOf, isContainer } from '../model/containers';
 import {
   actionTypes,
@@ -186,6 +187,22 @@ function NodeDetails({ node, sheet }: { node: FlowNodeData; sheet: SheetData }) 
       />
       <OptionalNote {...internalNotes} node={node} edit={edit} />
       {isHubspot && <HubspotFields node={node} edit={edit} />}
+      <UrlField
+        label="Web link"
+        hint="Clients see this"
+        value={node.url}
+        placeholder="https://app.hubspot.com/…"
+        onChange={(url) =>
+          edit(
+            'url',
+            (n) => {
+              if (url) n.url = url;
+              else delete n.url;
+            },
+            true,
+          )
+        }
+      />
       <div className="link-field">
         <label>
           Links to sheet

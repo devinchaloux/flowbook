@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
+import { replaceKeys } from '../shared/useCanvasZoom';
 import { useUi } from '../store/uiStore';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -36,6 +37,8 @@ const groups: { name: string; shortcuts: [string, string][] }[] = [
       ['Delete', 'Delete the selection'],
       [`${mod}+D`, 'Duplicate'],
       [`${mod}+C / ${mod}+X / ${mod}+V`, 'Copy / cut / paste (works between files)'],
+      [`${mod}+Shift+C`, 'Copy the selected steps, or the sheet, as a picture'],
+      ['Paste a web link', 'Puts it on the selected step'],
       [`${mod}+G / ${mod}+Shift+G`, 'Group / ungroup'],
       [`${mod}+Z / ${mod}+Shift+Z`, 'Undo / redo'],
     ],
@@ -61,6 +64,7 @@ const groups: { name: string; shortcuts: [string, string][] }[] = [
       ['Shift+1 / Shift+2', 'Fit the whole sheet / the selection'],
       [`${mod}+.`, 'Collapse or expand the branch after the selected step'],
       [`${mod}+F`, 'Find steps on every sheet'],
+      [replaceKeys, 'Find and replace on every sheet'],
     ],
   },
   {
