@@ -26,6 +26,21 @@ export function sizeOf(sizes: Sizes, id: string): Size {
   return sizes[id] ?? DEFAULT_SIZE;
 }
 
+/** Do any two steps cover each other where they are, at these sizes? Groups don't count. */
+export function stepsOverlap(sheet: SheetData, sizes: Sizes): boolean {
+  const boxes = sheet.nodes
+    .filter((n) => n.type !== 'container')
+    .map((n) => ({ ...n.position, ...sizeOf(sizes, n.id) }))
+    .sort((a, b) => a.y - b.y);
+  return boxes.some((a, i) => {
+    for (const b of boxes.slice(i + 1)) {
+      if (b.y >= a.y + a.height) return false;
+      if (a.x < b.x + b.width && b.x < a.x + a.width) return true;
+    }
+    return false;
+  });
+}
+
 export function findNode(sheet: SheetData, id: string): FlowNodeData | undefined {
   return sheet.nodes.find((n) => n.id === id);
 }

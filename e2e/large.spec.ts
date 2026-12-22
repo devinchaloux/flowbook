@@ -47,14 +47,14 @@ test.describe('Large sheets', () => {
     await expect(page.locator('.canvas')).toHaveAttribute('data-layout', 'idle');
     expect(await longestFreeze(page)).toBeLessThan(1_000);
 
-    // Saving a PDF split over many pages leaves the page able to respond.
-    await page.getByRole('button', { name: 'Share…' }).click();
-    const share = page.getByRole('dialog', { name: 'Share with a client' });
+    // Previewing and saving a PDF split over many pages leaves the page able to respond.
     await longestFreeze(page);
-    await share.getByRole('button', { name: 'Save PDF…' }).click();
-    await expect(share.getByRole('status')).toContainText('Saved “', { timeout: 30_000 });
+    await page.getByRole('button', { name: 'Export…' }).click();
+    const exporting = page.getByRole('dialog', { name: 'Export' });
+    await exporting.getByRole('button', { name: 'Save PDF…' }).click();
+    await expect(exporting.getByRole('status')).toContainText('Saved “', { timeout: 30_000 });
     expect(await longestFreeze(page)).toBeLessThan(2_000);
-    await share.getByRole('button', { name: 'Done' }).click();
+    await exporting.getByRole('button', { name: 'Done' }).click();
 
     // Clients open it, close everything and still see where the flow starts.
     const client = await (await browser.newContext()).newPage();

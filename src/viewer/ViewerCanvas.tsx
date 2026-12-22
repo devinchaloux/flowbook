@@ -20,7 +20,7 @@ import '@xyflow/react/dist/style.css';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { FlowEdgeData, FlowNodeData, LayoutDirection, SheetData } from '../format';
 import { computeLayout, type Placement, type Positions } from '../layout/elkLayout';
-import { DEFAULT_SIZE, type Sizes } from '../model/graph';
+import { DEFAULT_SIZE, stepsOverlap, type Sizes } from '../model/graph';
 import { containerRects, isContainer } from '../model/containers';
 import {
   hasChildren,
@@ -497,8 +497,9 @@ function useLayoutPositions(
   useEffect(() => {
     if (useSaved || !measured || laidOut?.key === key) return;
     let cancelled = false;
-    if (everything) {
-      // The author's layout is this one: working it out again would freeze a big offline copy.
+    // The author's layout is this one: working it out again would freeze a big offline copy.
+    // Unless steps have outgrown it, as when a newer Flowbook draws them larger.
+    if (everything && !stepsOverlap(sheet, sizes)) {
       const positions = savedPositions(sheet, closed, toggled, laidOut?.positions);
       void Promise.resolve().then(() => cancelled || setLaidOut({ key, positions }));
       return () => {
