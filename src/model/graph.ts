@@ -312,23 +312,6 @@ export function isDecision(node: FlowNodeData | undefined): boolean {
   return node?.type === 'decision' || node?.type === 'hubspot.branch';
 }
 
-/** Remove nodes (with their connectors) and edges. Nodes inside a removed container are kept. */
-export function deleteElements(
-  sheet: SheetData,
-  nodeIds: Iterable<string>,
-  edgeIds: Iterable<string> = [],
-): void {
-  const nodes = new Set(nodeIds);
-  const edges = new Set(edgeIds);
-  sheet.nodes = sheet.nodes.filter((n) => !nodes.has(n.id));
-  for (const n of sheet.nodes) {
-    if (n.parentId && nodes.has(n.parentId)) delete n.parentId;
-  }
-  sheet.edges = sheet.edges.filter(
-    (e) => !edges.has(e.id) && !nodes.has(e.source) && !nodes.has(e.target),
-  );
-}
-
 /** Remove links to sheets that don't exist, e.g. after pasting into another workbook. */
 export function dropMissingSheetLinks(sheet: SheetData, sheetIds: Set<string>): void {
   for (const n of sheet.nodes) {

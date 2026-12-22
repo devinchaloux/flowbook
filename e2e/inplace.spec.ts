@@ -5,6 +5,7 @@ import {
   node,
   openSample,
   openSettings,
+  shareLink,
   stepToolbar,
   test,
   typeLabel,
@@ -109,6 +110,38 @@ test.describe('Edit in place', () => {
     await expect(details(page).getByRole('textbox', { name: 'Value', exact: true })).toHaveValue(
       'Open',
     );
+  });
+
+  test('each HubSpot action has fields that fit it, for clients too', async ({ page, browser }) => {
+    await newWorkbook(page);
+    await page.keyboard.press('Enter');
+    await typeLabel(page, 'Create task: Call the lead');
+    await useTool(page, /^Type/, 'Action');
+    await page.keyboard.press('Alt+Enter');
+    const field = (name: string) => details(page).getByRole('textbox', { name, exact: true });
+    const kind = details(page).getByRole('combobox', { name: 'Action', exact: true });
+    await expect(field('Property')).toBeVisible();
+
+    await kind.fill('Create task');
+    await expect(field('Property')).toHaveCount(0);
+    await expect(field('Value')).toHaveCount(0);
+    await field('Title').fill('Call the lead');
+    await field('Assigned to').fill('Contact owner');
+    await field('Due').fill('1 business day');
+
+    const client = await (await browser.newContext()).newPage();
+    await client.goto(await shareLink(page));
+    await node(client, 'Create task: Call the lead').click();
+    const read = client.getByRole('complementary', { name: 'Step details' });
+    await expect(read.locator('dt')).toHaveText(['Action', 'Title', 'Assigned to', 'Due']);
+    await client.context().close();
+
+    await node(page, 'Create task: Call the lead').click();
+    if ((await details(page).count()) === 0) await page.keyboard.press('Alt+Enter');
+    await kind.fill('Rotate owner');
+    await expect(field('Team or users')).toHaveValue('Call the lead');
+    // Nothing typed is dropped when the action changes.
+    await expect(field('Due')).toHaveValue('1 business day');
   });
 
   test('one Settings dialog, with tabs for the workbook, the sheet and branding', async ({

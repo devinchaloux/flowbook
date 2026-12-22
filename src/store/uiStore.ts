@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { FlowbookFile } from '../format';
 import type { FileChangedError } from '../files/fileAccess';
 
 const AUTOSAVE_KEY = 'flowbook.autosave';
@@ -47,6 +48,19 @@ export interface ContextMenuState {
   at: { x: number; y: number };
 }
 
+/** A delete that left branches with nothing leading to them. */
+export interface DeletionNotice {
+  /** What was deleted, for the message. */
+  what: string;
+  /** How many branches are now unconnected. */
+  unconnected: number;
+  /** Every step in those branches. */
+  branches: string[];
+  sheetId: string;
+  /** The undo history right after the delete: once it changes, the notice is out of date. */
+  after: FlowbookFile[];
+}
+
 function readAutosave(): boolean {
   try {
     return localStorage.getItem(AUTOSAVE_KEY) !== 'off';
@@ -77,6 +91,7 @@ interface UiState extends ViewPrefs {
   busy: boolean;
   error: string | null;
   conflict: FileChangedError | null;
+  deletion: DeletionNotice | null;
   autosave: boolean;
   /** A new version of the app has downloaded and loads on reload. */
   updateReady: boolean;
@@ -102,6 +117,7 @@ export const useUi = create<UiState>()((set, get) => ({
   busy: false,
   error: null,
   conflict: null,
+  deletion: null,
   updateReady: false,
   installable: false,
   autosave: readAutosave(),

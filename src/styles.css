@@ -1021,6 +1021,26 @@ dialog.settings[aria-label='Settings'] {
 }
 
 /* Find (Ctrl/⌘+F) */
+/* After a delete that left branches unconnected */
+.deletion-notice > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgb(16 24 40 / 14%);
+}
+.deletion-notice p {
+  margin: 0;
+  max-width: 340px;
+  overflow-wrap: anywhere;
+}
+.deletion-notice button {
+  white-space: nowrap;
+}
+
 .find-bar {
   display: flex;
   align-items: center;
