@@ -275,13 +275,13 @@ A review after Phase 5 found the editor slow to use: it is built like a form wit
 - [x] Fixes from the second review (`docs/UX_REVIEW_2.md`), after 6.4: the toolbar's Type and Link menus show every item; menu labels line up; **Shift+click** adds to the selection; the building keys only work on the canvas, so **Tab** moves focus everywhere else and typing on a button renames nothing; opening a file no longer marks it changed or rewrites it when only the Tidy layout moved its steps; type tags meet 4.5:1 contrast; a rename or type change keeps that step still instead of sliding the tree.
 - [x] Deleting a step keeps the flow connected (M8), and HubSpot actions have fields that fit them (M9), such as Team or users for Rotate owner, and Title, Assigned to and Due for Create task. Still open from M9: opening the action list as soon as an Action is added.
 - [ ] Next from the second review: toolbar placement, balanced layout, grouping keeps branch order, one type list with icons, empty-state hints. See its recommended order.
-- [ ] 6.5 Starting, sharing and exporting: template thumbnails, Share and Export split with preview.
+- [x] 6.5 Starting, sharing and exporting: template thumbnails, Share and Export split with preview. The start screen and the template dialog show each template as a picture, drawn by the export code. **Share…** has the two copies clients explore (view-only link and HTML file). **Export…**, beside it, saves a PDF, PNG or SVG and shows the PDF page by page, or the picture, before you save; its result shows next to the button.
 - [x] Fixes after trying 6.2:
   - Adding a step no longer moves the step you clicked from, and the view only pans if the new step would be off screen (it used to re-center on it).
   - Steps that shift to make room glide there instead of jumping.
   - Steps drag in Tidy layout (pulled forward from 6.6).
   - The canvas stays light when the computer uses dark mode.
-- [ ] 6.6 Layout you can steer: smart guides in Freeform. (Dragging to move or reorder in Tidy is done.)
+- [x] 6.6 Layout you can steer: smart guides in Freeform. A dragged step snaps to the edges and centers of the steps around it, or to the same gap as its neighbors, and thin lines show what it lines up with; away from other steps it still snaps to the grid. (Dragging to move or reorder in Tidy was done earlier.)
 - **Done when:** the five benchmark tasks in the review take fewer clicks after each step, and three new teammates can build and export a flow without help.
 
 ### Backlog
