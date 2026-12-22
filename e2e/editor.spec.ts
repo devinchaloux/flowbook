@@ -359,15 +359,27 @@ test.describe('sheets and details', () => {
     await openSample(page, files, 'Guides.flowbook', JSON.stringify(file), 'Lead routing');
     const box = async (label: string) => (await node(page, label).boundingBox())!;
     const guides = page.getByTestId('guides');
+    // Opening moves the view once the steps are measured: wait until it stops.
+    let last = '';
+    await expect
+      .poll(async () => {
+        const now = JSON.stringify(await box('Two'));
+        const still = now === last;
+        last = now;
+        return still;
+      })
+      .toBe(true);
     const [one, two] = [await box('One'), await box('Two')];
 
-    // Bring Two to about under One: 4 pixels off, and off the grid.
+    // Bring Two to about under One: 4 pixels off, and off the grid. The first small move only
+    // starts the drag.
     const at = { x: two.x + 20, y: two.y + 12 };
     const dx = one.x - two.x + 4;
     await page.mouse.move(at.x, at.y);
     await page.mouse.down();
-    await page.mouse.move(at.x + dx / 2, at.y + 10, { steps: 4 });
-    await page.mouse.move(at.x + dx, at.y + 10, { steps: 4 });
+    await page.mouse.move(at.x - 5, at.y);
+    await page.mouse.move(at.x - 5 + dx / 2, at.y + 10, { steps: 4 });
+    await page.mouse.move(at.x - 5 + dx, at.y + 10, { steps: 4 });
     await expect(guides.locator('.line').first()).toBeAttached();
     await page.mouse.up();
     await expect(guides).toHaveCount(0);

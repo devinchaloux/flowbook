@@ -749,6 +749,7 @@ dialog h2 {
   gap: 3px;
 }
 .settings .format-choice label {
+  position: relative;
   flex: 1;
   align-items: center;
   padding: 5px 0;
@@ -766,8 +767,10 @@ dialog h2 {
 }
 .format-choice input {
   position: absolute;
+  inset: 0;
+  margin: 0;
   opacity: 0;
-  pointer-events: none;
+  cursor: pointer;
 }
 .export-preview {
   min-width: 0;

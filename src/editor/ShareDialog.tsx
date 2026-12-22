@@ -139,7 +139,11 @@ export function ShareDialog() {
         )}
         {link && 'error' in link && <p className="field-error">{link.error}</p>}
         <div className="actions">
-          <button onClick={() => void copyLink()} disabled={!url || url.length > MAX_LINK}>
+          <button
+            className="primary"
+            onClick={() => void copyLink()}
+            disabled={!url || url.length > MAX_LINK}
+          >
             Copy link
           </button>
           <button

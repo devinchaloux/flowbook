@@ -624,24 +624,27 @@ const OPEN_SETTLE_MS = 3000;
 /**
  * Show the sheet readably once its steps are measured and laid out, when it first opens.
  * Steps can still change size just after (when web fonts arrive) and be laid out again:
- * until the person moves the view or edits, that shows the sheet readably again too.
+ * until the person moves the view, picks a step or edits, that shows the sheet readably again too.
  * Returns the handler for React Flow's onMoveStart.
  */
 function useOpenView(sheet: SheetData, zoom: CanvasZoom) {
-  const opened = useRef<{ at: number; history: number } | null>(null);
+  const opened = useRef<{ at: number; history: number; selection: unknown } | null>(null);
   const moved = useRef(false);
   const settled = useEditor((s) => !s.layoutPending && !s.layoutRunning);
   const sizes = useEditor((s) => s.sizes);
   const measured = sheet.nodes.every((n) => sizes[n.id] || isContainer(n));
   useEffect(() => {
     if (!settled || !measured || moved.current) return;
-    const history = useEditor.getState().past.length;
+    const { past, selection, editing } = useEditor.getState();
+    const history = past.length;
     if (!opened.current) {
-      opened.current = { at: performance.now(), history };
+      opened.current = { at: performance.now(), history, selection };
       // An empty sheet stays where it is, so adding the first steps doesn't move the view.
       if (sheet.nodes.length === 0) moved.current = true;
     } else if (
       history !== opened.current.history ||
+      selection !== opened.current.selection ||
+      editing !== null ||
       performance.now() - opened.current.at > OPEN_SETTLE_MS
     ) {
       moved.current = true;

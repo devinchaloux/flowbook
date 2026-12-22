@@ -15,6 +15,7 @@ import {
 } from './fixtures';
 
 const share = (page: Page) => page.getByRole('dialog', { name: 'Share with a client' });
+const exporting = (page: Page) => page.getByRole('dialog', { name: 'Export' });
 
 /** Read a PDF the way a PDF viewer (Box's preview among them) would: pages and their text. */
 async function readPdf(data: Buffer) {
@@ -54,8 +55,8 @@ async function fiveSheets(page: Page) {
 }
 
 async function savePdf(page: Page, files: Files) {
-  await share(page).getByRole('button', { name: 'Save PDF…' }).click();
-  await expect(share(page).getByRole('status')).toContainText('Saved “', { timeout: 20_000 });
+  await exporting(page).getByRole('button', { name: 'Save PDF…' }).click();
+  await expect(exporting(page).getByRole('status')).toContainText('Saved “', { timeout: 20_000 });
   return files.bytes(await files.lastSuggested());
 }
 
@@ -74,8 +75,8 @@ test.describe('PDF and pictures', () => {
       .getByLabel('Notes')
       .fill('Hand these to the client success team.');
 
-    await page.getByRole('button', { name: 'Share…' }).click();
-    await share(page).getByLabel('Version on the cover (optional)').fill('v2, for review');
+    await page.getByRole('button', { name: 'Export…' }).click();
+    await exporting(page).getByLabel('Version on the cover (optional)').fill('v2, for review');
     const data = await savePdf(page, files);
     expect(await files.lastSuggested()).toBe('Lead routing.pdf');
     expect(data.subarray(0, 5).toString()).toBe('%PDF-');
@@ -118,8 +119,8 @@ test.describe('PDF and pictures', () => {
     files,
   }) => {
     await fiveSheets(page);
-    await page.getByRole('button', { name: 'Share…' }).click();
-    const dialog = share(page);
+    await page.getByRole('button', { name: 'Export…' }).click();
+    const dialog = exporting(page);
     await dialog.getByRole('checkbox', { name: 'Cover page' }).uncheck();
     await dialog.getByRole('checkbox', { name: 'Contents' }).uncheck();
     await dialog.getByRole('checkbox', { name: 'Step details at the end' }).uncheck();
@@ -146,9 +147,10 @@ test.describe('PDF and pictures', () => {
     files,
   }) => {
     await openSample(page, files, 'Routing.flowbook', routingWorkbook(), 'Lead routing');
-    await page.getByRole('button', { name: 'Share…' }).click();
-    const dialog = share(page);
+    await page.getByRole('button', { name: 'Export…' }).click();
+    const dialog = exporting(page);
 
+    await dialog.getByRole('radio', { name: 'SVG' }).check();
     await dialog.getByRole('button', { name: 'Save SVG…' }).click();
     await expect(dialog.getByRole('status')).toContainText(
       'Saved “Northwind routing - Lead routing.svg”',
@@ -158,7 +160,7 @@ test.describe('PDF and pictures', () => {
     for (const label of ['Lead comes in', 'German team', 'Notify the owner', 'EMEA'])
       expect(open).toContain(`>${label}</text>`);
 
-    await dialog.getByRole('radio', { name: 'As clients first see it' }).check();
+    await dialog.getByRole('combobox', { name: 'Steps' }).selectOption('clients');
     await dialog.getByRole('button', { name: 'Save SVG…' }).click();
     await expect(dialog.getByRole('status')).toContainText('Saved');
     const first = await files.read('Northwind routing - Lead routing.svg');
@@ -167,6 +169,7 @@ test.describe('PDF and pictures', () => {
     // A closed branch is marked, since a picture can't be opened.
     expect(first).toMatch(/>\+\d+ more<\/text>/);
 
+    await dialog.getByRole('radio', { name: 'PNG' }).check();
     await dialog.getByRole('button', { name: 'Save PNG…' }).click();
     await expect(dialog.getByRole('status')).toContainText(
       'Saved “Northwind routing - Lead routing.png”',
@@ -174,6 +177,46 @@ test.describe('PDF and pictures', () => {
     const size = pngSize(await files.bytes('Northwind routing - Lead routing.png'));
     expect(size.width).toBeGreaterThan(400);
     expect(size.height).toBeGreaterThan(300);
+  });
+
+  test('Export previews the PDF page by page, and the picture, before saving', async ({
+    page,
+    files,
+  }) => {
+    await openSample(page, files, 'Routing.flowbook', routingWorkbook(), 'Lead routing');
+    await page.getByRole('button', { name: 'Export…' }).click();
+    const dialog = exporting(page);
+    const preview = dialog.getByRole('region', { name: 'Preview' });
+    // The cover first, then the sheet, with something drawn on each page.
+    await expect(preview.getByText(/^Page 1 of \d/)).toBeVisible();
+    await expect(preview.locator('canvas')).toHaveAttribute('data-page', '1');
+    await preview.getByRole('button', { name: 'Next page' }).click();
+    await expect(preview.getByText(/^Page 2 of \d/)).toBeVisible();
+    await expect(preview.locator('canvas')).toHaveAttribute('data-page', '2');
+    const drawn = await preview.locator('canvas').evaluate((el: HTMLCanvasElement) => {
+      const { data } = el.getContext('2d')!.getImageData(0, 0, el.width, el.height);
+      return new Set(new Uint32Array(data.buffer)).size;
+    });
+    expect(drawn).toBeGreaterThan(20);
+
+    // Options change the preview.
+    const pages = async () =>
+      Number(/of (\d+)/.exec(await preview.getByText(/^Page/).innerText())![1]);
+    const before = await pages();
+    await dialog.getByRole('checkbox', { name: 'Cover page' }).uncheck();
+    await expect.poll(pages).toBe(before - 1);
+
+    await dialog.getByRole('radio', { name: 'PNG' }).check();
+    await expect(preview.getByRole('img', { name: 'Preview of the picture' })).toBeVisible();
+
+    // Share leads here for anyone who looks for the PDF there.
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Share…' }).click();
+    await share(page)
+      .getByRole('button', { name: /Export a PDF or picture/ })
+      .click();
+    await expect(share(page)).toBeHidden();
+    await expect(dialog).toBeVisible();
   });
 
   test('clients save a picture of what they see, even from the offline HTML file', async ({
