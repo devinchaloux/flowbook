@@ -117,7 +117,9 @@ export function appMenus(openFallback: () => void): MenuDef[] {
               ]
             : []),
           sep,
-          cmd('Share and export…', () => ui().set({ shareOpen: true }), { disabled: !doc }),
+          cmd('Share with a client…', () => ui().set({ shareOpen: true }), { disabled: !doc }),
+          cmd('Export…', () => ui().set({ exportOpen: true }), { disabled: !doc }),
+          sep,
           cmd('Settings…', () => ui().set({ settingsOpen: 'workbook' }), { disabled: !doc }),
         ];
       },

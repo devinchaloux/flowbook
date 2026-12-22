@@ -1,7 +1,7 @@
 import type { BrandThemeData, FlowbookFile, SheetData } from '../format';
 import { brandStyle, fontStacks } from '../shared/brand';
-import { toSvg, type Drawing } from './drawing';
-import { drawSheet, type ExportState } from './sheetDrawing';
+import { toSvg } from './drawing';
+import { drawSheet, type ExportState, type SheetDrawing } from './sheetDrawing';
 
 /**
  * PNG and SVG pictures of one sheet, for slides and documents. Both are drawn from the same
@@ -26,13 +26,14 @@ export async function sheetSvg(
   file: FlowbookFile,
   sheet: SheetData,
   state: ExportState,
-): Promise<{ svg: string; drawing: Drawing }> {
+  { legend = true }: { legend?: boolean } = {},
+): Promise<{ svg: string; drawing: SheetDrawing }> {
   const theme = file.workbook.theme;
   const drawing = await drawSheet(sheet, {
     state,
     style: exportStyle(theme),
     sheetTitles: sheetTitles(file),
-    legend: true,
+    legend,
   });
   const svg = toSvg(drawing, {
     fontFamily: fontStacks[theme?.font ?? 'system'],
