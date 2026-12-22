@@ -36,7 +36,7 @@ export function ShareDialog() {
   const [busy, setBusy] = useState(false);
   const [imageState, setImageState] = useState<ExportState['kind']>('open');
   const [pdf, setPdf] = useState({
-    layout: 'fit' as 'fit' | 'split',
+    layout: 'split' as 'fit' | 'split',
     paper: defaultPaper(),
     cover: true,
     contents: true,
@@ -324,8 +324,8 @@ export function ShareDialog() {
               value={pdf.layout}
               onChange={(e) => setPdf({ ...pdf, layout: e.target.value as 'fit' | 'split' })}
             >
-              <option value="fit">Fit each sheet on one page</option>
               <option value="split">Split across pages, so text stays readable</option>
+              <option value="fit">Fit each sheet on one page (text can get tiny)</option>
             </select>
           </label>
           <label>
