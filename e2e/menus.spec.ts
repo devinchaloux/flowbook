@@ -109,7 +109,8 @@ test.describe('App bar menus', () => {
     await page.locator('.react-flow__pane').click({ position: { x: 20, y: 20 } });
     await menuButton(page, 'Arrange').click();
     await expect(page.getByRole('menuitem', { name: 'Group', exact: true })).toBeDisabled();
-    await expect(page.getByRole('menuitem', { name: 'Align left' })).toBeDisabled();
+    // Aligning is for Freeform sheets; Tidy ones place the steps.
+    await expect(page.getByRole('menuitem', { name: 'Align left' })).toHaveCount(0);
     await page.keyboard.press('Escape');
 
     await menu(page, 'View', 'Zoom to 100%');

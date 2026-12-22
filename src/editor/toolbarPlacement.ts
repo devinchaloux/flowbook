@@ -15,6 +15,8 @@ interface Placement {
 
 /** Below this zoom the toolbar is bigger than the steps, so it always docks. */
 const DOCK_BELOW_ZOOM = 0.6;
+/** Space kept to a connector's label, or its middle. */
+const BESIDE = 14;
 /** Space kept to the canvas's edges and to anything the toolbar sits beside. */
 const EDGE = 8;
 const DOCK_TOP = 12;
@@ -25,13 +27,14 @@ const overlaps = (a: Box, b: Box) =>
   a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
 /**
- * Where the toolbar for a selection goes: just above it, or else just below, wherever it hides
- * no other step, connector label or panel. With no such place, or with
+ * Where the toolbar for a selection goes: just above it, or else just below (for a connector,
+ * beside it if it can), wherever it hides no other step, connector label or panel. With no such place, or with
  * the selection scrolled out of sight, it docks at the top of the
  * canvas, clear of the panels there.
  */
 export function placeToolbar({
   target,
+  connector = false,
   size,
   view,
   zoom,
@@ -39,8 +42,9 @@ export function placeToolbar({
   labels,
   panels,
 }: {
-  /** The selected steps' box. */
+  /** The selected steps' box, or a connector's label (its middle, without one). */
   target: Box;
+  connector?: boolean;
   /** The toolbar's own size. */
   size: { width: number; height: number };
   view: { width: number; height: number };
@@ -63,7 +67,7 @@ export function placeToolbar({
   const canvas = { left: 0, top: 0, right: view.width, bottom: view.height };
   if (zoom >= DOCK_BELOW_ZOOM && overlaps(target, canvas)) {
     const x = within((target.left + target.right - size.width) / 2);
-    const gap = HANDLE * zoom + 1;
+    const gap = connector ? EDGE : HANDLE * zoom + 1;
     const above = target.top - gap - size.height;
     const below = target.bottom + gap;
     // A label in the way: go past it, on the same side of the step.
@@ -71,10 +75,23 @@ export function placeToolbar({
     const pastAbove = Math.min(above, ...labelsAt(above).map((l) => l.top - EDGE - size.height));
     const pastBelow = Math.max(below, ...labelsAt(below).map((l) => l.bottom + EDGE));
     const blocked = [...steps, ...labels, ...panels];
-    for (const y of [pastAbove, pastBelow]) {
-      const box = at(x, y);
+    const middle = (target.top + target.bottom - size.height) / 2;
+    const spots = [
+      // A connector mostly runs up and down between two steps, with open space on each side.
+      ...(connector
+        ? [
+            { x: target.right + BESIDE, y: middle },
+            { x: target.left - BESIDE - size.width, y: middle },
+          ]
+        : []),
+      { x, y: pastAbove },
+      { x, y: pastBelow },
+    ];
+    for (const spot of spots) {
+      const box = at(spot.x, spot.y);
       if (box.top < EDGE || box.bottom > view.height - EDGE) continue;
-      if (!blocked.some((b) => overlaps(box, b))) return { x, y, docked: false };
+      if (box.left < EDGE || box.right > view.width - EDGE) continue;
+      if (!blocked.some((b) => overlaps(box, b))) return { ...spot, docked: false };
     }
   }
 
