@@ -312,3 +312,16 @@ class Bounds {
     this.bottom = Math.max(this.bottom, r.y + r.height);
   }
 }
+
+/** How large each step will be on screen, for laying out a sheet that isn't open. */
+export async function measureSteps(sheet: SheetData): Promise<Sizes> {
+  await document.fonts.ready;
+  const steps = sheet.nodes.filter((n) => !isContainer(n));
+  const captured = captureAll(
+    steps.map((node) => ({ key: node.id, element: <ShapeView node={node} /> })),
+    {},
+  );
+  return Object.fromEntries(
+    [...captured].map(([id, { width, height }]) => [id, { width, height }] as const),
+  );
+}

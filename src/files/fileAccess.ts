@@ -144,15 +144,21 @@ export async function saveToHandle(
   return { name: after.name, lastModified: after.lastModified, handle, downloaded: false };
 }
 
-/** Show the Save As dialog (or download a copy). Returns null if the user cancels. */
-export async function saveAs(text: string, suggestedName: string): Promise<SavedFile | null> {
+/**
+ * Show the Save As dialog (or download a copy). Returns null if the user cancels. The text is
+ * asked for once the file's name is known.
+ */
+export async function saveAs(
+  textFor: (fileName: string) => string,
+  suggestedName: string,
+): Promise<SavedFile | null> {
   if (!supportsSaveInPlace) {
-    downloadText(text, suggestedName);
+    downloadText(textFor(suggestedName), suggestedName);
     return { name: suggestedName, lastModified: Date.now(), downloaded: true };
   }
   try {
     const handle = await window.showSaveFilePicker({ suggestedName, types: pickerTypes });
-    const saved = await saveToHandle(handle, text, '', true);
+    const saved = await saveToHandle(handle, textFor(handle.name), '', true);
     await rememberRecent(handle);
     return saved;
   } catch (error) {

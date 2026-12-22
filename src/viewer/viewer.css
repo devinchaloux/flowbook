@@ -26,6 +26,12 @@
   color: var(--accent-ink);
   border-bottom-color: transparent;
 }
+/* Nothing to say that the sheet's own title doesn't: just the line of color. */
+.viewer-header.bare {
+  min-height: 0;
+  padding: 0;
+  border-bottom: none;
+}
 .viewer-header img {
   display: block;
   max-height: 36px;
@@ -106,6 +112,15 @@
 }
 .viewer-toolbar .search input {
   width: 220px;
+}
+.viewer-toolbar .tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.viewer-toolbar button.on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
 }
 .viewer-toolbar .count,
 .viewer-toolbar .snapshot {
@@ -232,6 +247,28 @@
   border-color: var(--accent);
 }
 
+/* Until the reader opens a step: how to. */
+.reader-hint {
+  padding: 6px 12px;
+  font-size: 13px;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  pointer-events: none;
+}
+.reader-hint .for-touch {
+  display: none;
+}
+@media (hover: none) {
+  .reader-hint .for-touch {
+    display: inline;
+  }
+  .reader-hint .for-mouse {
+    display: none;
+  }
+}
+
 /* Details */
 .viewer-details {
   width: 320px;
@@ -260,6 +297,9 @@
 .viewer-details h2 {
   font-size: 17px;
   margin: 6px 0 10px;
+}
+.viewer-details .nothing {
+  color: var(--muted);
 }
 .viewer-details .notes {
   white-space: pre-wrap;
@@ -305,7 +345,7 @@
 
 /* Phones: a compact header, and details slide up from the bottom. */
 @media (max-width: 700px) {
-  .viewer-header {
+  .viewer-header:not(.bare) {
     gap: 10px;
     padding: 8px 12px;
     min-height: 48px;
@@ -324,7 +364,24 @@
   .viewer-toolbar .search input {
     width: 100%;
   }
+  /* One row that scrolls sideways, to leave the height to the diagram. */
+  .viewer-toolbar .tools {
+    flex: 1 1 100%;
+    min-width: 0;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 0 -12px;
+    padding: 0 12px;
+  }
+  .viewer-toolbar .tools button {
+    flex: none;
+  }
   .viewer-toolbar .snapshot {
+    display: none;
+  }
+  /* No room for it beside the steps, and tapping one is what people try first. */
+  .viewer .reader-hint {
     display: none;
   }
   .viewer .react-flow__minimap {
@@ -351,6 +408,7 @@
   .viewer-details,
   .viewer .react-flow__minimap,
   .viewer .zoom-control,
+  .viewer .reader-hint,
   .branch-toggle,
   .group-toggle {
     display: none !important;

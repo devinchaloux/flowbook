@@ -23,6 +23,33 @@ export interface Insets {
 /** Below this zoom, labels get hard to read: open at 100% at the start instead. */
 export const READABLE_ZOOM = 0.75;
 
+/**
+ * How far to move the view so `box` comes inside `area` (both in screen terms), moving as
+ * little as possible. When it doesn't fit, its top and left edges win.
+ */
+export function panInto(box: Rect, area: Rect): { dx: number; dy: number } {
+  const shift = (from: number, size: number, low: number, room: number) =>
+    from < low
+      ? low - from
+      : from + size > low + room
+        ? Math.max(low + room - from - size, low - from)
+        : 0;
+  return {
+    dx: shift(box.x, box.width, area.x, area.width),
+    dy: shift(box.y, box.height, area.y, area.height),
+  };
+}
+
+/** The smallest box around all of these. Null for none. */
+export function boundsOf(rects: Rect[]): Rect | null {
+  if (!rects.length) return null;
+  const x = Math.min(...rects.map((r) => r.x));
+  const y = Math.min(...rects.map((r) => r.y));
+  const right = Math.max(...rects.map((r) => r.x + r.width));
+  const bottom = Math.max(...rects.map((r) => r.y + r.height));
+  return { x, y, width: right - x, height: bottom - y };
+}
+
 /** Zoom levels the zoom buttons and Ctrl/⌘+= and − step through. */
 export const ZOOM_STEPS = [0.1, 0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 2, 2.5];
 

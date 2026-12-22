@@ -62,7 +62,7 @@ test.describe('Installed app', () => {
     const link = await dialog.getByRole('textbox', { name: 'View-only link' }).inputValue();
     const client = await context.newPage();
     await client.goto(link);
-    await expect(client.locator('.viewer-header')).toContainText('Lead routing');
+    await expect(client.getByRole('heading', { name: 'Lead routing' })).toBeVisible();
     await expect(nodes(client).first()).toBeVisible();
     await context.close();
   });

@@ -2,6 +2,7 @@ import { useReactFlow, useReactFlowStoreApi, type InternalNode } from '@xyflow/r
 import { useMemo } from 'react';
 import type { LayoutDirection } from '../format';
 import {
+  boundsOf,
   fitViewport,
   nextZoom,
   readableViewport,
@@ -32,15 +33,6 @@ function rectOf(node: InternalNode): Rect & { id: string } {
     width: node.measured.width ?? node.width ?? 0,
     height: node.measured.height ?? node.height ?? 0,
   };
-}
-
-function boundsOf(rects: Rect[]): Rect | null {
-  if (!rects.length) return null;
-  const x = Math.min(...rects.map((r) => r.x));
-  const y = Math.min(...rects.map((r) => r.y));
-  const right = Math.max(...rects.map((r) => r.x + r.width));
-  const bottom = Math.max(...rects.map((r) => r.y + r.height));
-  return { x, y, width: right - x, height: bottom - y };
 }
 
 const notContainer = (node: InternalNode) => node.type !== 'container';

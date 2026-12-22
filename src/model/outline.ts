@@ -1,5 +1,5 @@
 import type { FlowNodeData, NodeType, SheetData } from '../format';
-import { inferActionType } from '../shared/hubspot';
+import { delayFromLabel, inferActionType } from '../shared/hubspot';
 import { connect, DEFAULT_SIZE, makeNode } from './graph';
 
 /**
@@ -176,6 +176,12 @@ export function countSteps(items: OutlineItem[]): { steps: number; decisions: nu
 
 /** Fill in what a HubSpot step's label already says: its action type, or how long to wait. */
 function prefillHubspot(node: FlowNodeData) {
+  const delay = delayFromLabel(node);
+  if (delay) {
+    node.type = 'hubspot.delay';
+    if (delay.delay) node.hubspot = delay;
+    return;
+  }
   if (node.type === 'hubspot.action') {
     const actionType = inferActionType(node.label);
     if (actionType) node.hubspot = { actionType };

@@ -237,3 +237,18 @@ export function inferActionType(label: string): string | undefined {
   const text = label.trim().toLowerCase();
   return actionTypes.find((a) => text.startsWith(a.toLowerCase()));
 }
+
+/** "Wait 2 days", "Delay for 1 business day": how long, or nothing for "Wait until Monday". */
+const DELAY_LABEL =
+  /^(?:wait|delay)(?::|\s+for)?\s+(?:((?:\d+|an?|one|two|three)\s+(?:business\s+)?(?:minute|hour|day|week|month)s?)\b|until\b)/i;
+
+/**
+ * A HubSpot action whose label says to wait is a delay, with its time filled in. Null when it
+ * isn't, or when an action was already picked for it.
+ */
+export function delayFromLabel(node: Pick<FlowNodeData, 'type' | 'label' | 'hubspot'>) {
+  if (node.type !== 'hubspot.action' || node.hubspot?.actionType) return null;
+  const match = DELAY_LABEL.exec(node.label.trim());
+  if (!match) return null;
+  return match[1] ? { delayKind: 'fixed' as const, delay: match[1] } : {};
+}

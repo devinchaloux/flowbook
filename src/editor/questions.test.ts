@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { delayFromLabel } from '../shared/hubspot';
 import { questionType } from './commands';
 
 describe('a label ending in "?"', () => {
@@ -15,5 +16,27 @@ describe('a label ending in "?"', () => {
     expect(questionType({ type: 'note', label: 'Why this way?' })).toBeNull();
     expect(questionType({ type: 'terminal', label: 'Done?' })).toBeNull();
     expect(questionType({ type: 'decision', label: 'Already a decision?' })).toBeNull();
+  });
+});
+
+describe('a label that says to wait', () => {
+  const read = (label: string, hubspot = {}) =>
+    delayFromLabel({ type: 'hubspot.action', label, hubspot });
+
+  it('makes a HubSpot action a delay, with its time', () => {
+    expect(read('Wait 2 days')).toEqual({ delayKind: 'fixed', delay: '2 days' });
+    expect(read('Delay for 1 business day')).toEqual({
+      delayKind: 'fixed',
+      delay: '1 business day',
+    });
+    expect(read('wait an hour, then check')).toEqual({ delayKind: 'fixed', delay: 'an hour' });
+    expect(read('Wait until Monday')).toEqual({});
+  });
+
+  it('leaves other labels, other steps and picked actions alone', () => {
+    expect(read('Wait for approval')).toBeNull();
+    expect(read('Waitlist the contact')).toBeNull();
+    expect(read('Wait 2 days', { actionType: 'Create task' })).toBeNull();
+    expect(delayFromLabel({ type: 'process', label: 'Wait 2 days' })).toBeNull();
   });
 });

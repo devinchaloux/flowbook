@@ -1,5 +1,5 @@
 import type { PaletteColor, SheetData } from '../format';
-import { defaultColor, nodeTypeInfo, paletteColors, paletteNames } from './theme';
+import { defaultColor, nodeTypeInfo, paletteNames } from './theme';
 
 export interface LegendEntry {
   color: PaletteColor;
@@ -10,7 +10,7 @@ export interface LegendEntry {
 }
 
 /**
- * The color key for a sheet, built from the colors its steps use, in palette order.
+ * The color key for a sheet, built from the colors its steps use, in the order they appear.
  * A color used only by the step types it belongs to is named after them ("Decision");
  * a color chosen by hand is named after the color until the author renames it.
  */
@@ -24,13 +24,10 @@ export function legendEntries(sheet: SheetData): LegendEntry[] {
     if (color !== defaultColor(node.type)) entry.chosen = true;
     byColor.set(color, entry);
   }
-  return paletteColors
-    .filter((c) => byColor.has(c))
-    .map((color) => {
-      const { types, chosen } = byColor.get(color)!;
-      const defaultLabel = chosen || types.size > 3 ? paletteNames[color] : [...types].join(', ');
-      return { color, defaultLabel, label: sheet.legend?.labels?.[color] || defaultLabel };
-    });
+  return [...byColor].map(([color, { types, chosen }]) => {
+    const defaultLabel = chosen || types.size > 3 ? paletteNames[color] : [...types].join(', ');
+    return { color, defaultLabel, label: sheet.legend?.labels?.[color] || defaultLabel };
+  });
 }
 
 /** Shown when the sheet uses two or more colors and the author hasn't hidden it. */

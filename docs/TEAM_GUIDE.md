@@ -11,6 +11,8 @@ How the team keeps workbooks in Box, and what to send clients. It takes about fi
    - works with no internet;
    - opens a `.flowbook` file when you double-click it in Box Drive. The first time, the computer or Chrome may ask which app to use: choose Flowbook.
 
+4. **Try the example.** Click **Explore an example** on the start screen (or **Help → Example workbook** any time). Its first sheet has steps that say what to try on them; its second is a finished workflow with notes, an open question and an internal note. Nothing in it is saved unless you save it.
+
 When a new version comes out, Flowbook says so at the top of the window. Click **Reload to update** when it suits you.
 
 ## Box folders (set up once per team)
@@ -50,11 +52,13 @@ A deliverable doesn't change when the workbook does. After changes, make it agai
 | A quick look, without a file            | **View-only link**                  | Share → copy the link. The diagram is inside the link itself, so **anyone with the link can open it, and it can't be taken back.** Use a PDF or HTML file in Box for anything sensitive.   |
 | A picture for a slide or a doc          | **PNG** (or SVG for crisp resizing) | Export → **PNG** or **SVG**. The viewer's **Save picture** button does the same for what's on screen.                                                                                      |
 
+Clients see the diagram first. On a computer, a short hint says to click a step for its details, and goes once they do. The **Legend** button shows what the colors mean; it starts open only if you gave a color a name of your own in the sheet's settings.
+
 Clients don't need an account, Box access to the working file, or Flowbook installed for any of these.
 
 ## Day to day
 
-- **Saving.** A new workbook shows **Save to Box** once you've changed it: save it into your Box folder. After that, Flowbook saves a moment after each change (turn this off under **File → Autosave**). **Ctrl+S** (Windows) or **Cmd+S** (Mac) saves now.
+- **Saving.** A new workbook shows **Save to Box** once you've changed it: save it into your Box folder. If you hadn't named the workbook, it takes the file's name. After that, Flowbook saves a moment after each change (turn this off under **File → Autosave**). **Ctrl+S** (Windows) or **Cmd+S** (Mac) saves now.
 - **Two people, one file.** Box doesn't merge changes. If someone saved after you opened the file, Flowbook says **"This file changed after you opened it"** and lets you choose: save yours as a copy, load theirs, or overwrite. Agree who edits which workbook.
 - **A closed tab or a crash.** Unsaved work comes back under **Unsaved work** on the start screen.
 - **Big flows.** Flowbook handles sheets of several hundred steps. Past about 150 steps, a flow is easier for clients to read as several sheets joined by link steps (the **Link** button on a step's toolbar).
@@ -73,6 +77,7 @@ Clients don't need an account, Box access to the working file, or Flowbook insta
 - **Finding a step.** **Ctrl+F** (Windows) or **Cmd+F** (Mac) searches every sheet by label, notes and fields. **Enter** goes to the next match.
 - **Right-click** a step, a connector or the canvas for what you can do there.
 - **Questions become decisions.** End a step's label with **?** and it turns into a decision with **Yes** and **No**. **Ctrl+Z** turns it back.
+- **Waits become delays.** On a HubSpot step, a label such as “Wait 2 days” makes it a Delay with the time filled in, typed or pasted in a list. **Ctrl+Z** turns it back.
 - **Building with the keyboard.** With a step selected, **Enter** adds the next step and **Tab** adds a branch beside it. **Ctrl** (Windows) or **Cmd** (Mac) with an arrow key adds a connected step in that direction. While you type a label, **Enter** finishes it and **Tab** finishes it and adds the next step, so you can type a whole chain without the mouse.
 - **Selecting several steps.** Drag on empty canvas to draw a box, or **Shift+click** (or **Ctrl/Cmd+click**) to add steps one at a time.
 - **Where the keys go.** The building keys work while the canvas or a step has focus. In a menu or the toolbar, **Esc** takes you back to the canvas; with nothing selected, **Tab** moves on to the rest of the page.

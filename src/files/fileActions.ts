@@ -27,6 +27,8 @@ import { deleteDraft, draftHandle, saveDraft, type RecoveryDraft } from './recov
 
 /** New, open, save and recover, as used by the top bar, shortcuts and start screen. */
 
+const UNTITLED = 'Untitled workbook';
+
 const editor = () => useEditor.getState();
 const ui = () => useUi.getState();
 
@@ -56,7 +58,7 @@ function formatBytes(bytes: number): string {
 /** Fill required fields a person may have cleared while typing, so the file always validates. */
 export function toFileText(file: FlowbookFile): string {
   const copy = structuredClone(file);
-  if (!copy.workbook.title.trim()) copy.workbook.title = 'Untitled workbook';
+  if (!copy.workbook.title.trim()) copy.workbook.title = UNTITLED;
   for (const sheet of copy.sheets) if (!sheet.title.trim()) sheet.title = 'Untitled sheet';
   return serializeFlowbook(copy);
 }
@@ -228,6 +230,18 @@ export async function save(options: { force?: boolean; auto?: boolean } = {}) {
   }
 }
 
+/** A workbook nobody has named takes the name its file is saved under. Null to leave it. */
+export function titleFromFile(title: string, fileName: string): string | null {
+  if (title.trim() && title !== UNTITLED) return null;
+  const name = fileName.replace(/\.(flowbook|json)$/i, '').trim();
+  return name && !name.startsWith(UNTITLED) ? name : null;
+}
+
+const withTitle = (file: FlowbookFile, title: string): FlowbookFile => ({
+  ...file,
+  workbook: { ...file.workbook, title },
+});
+
 export async function saveAs() {
   const doc = editor().doc;
   if (!doc) return;
@@ -237,10 +251,29 @@ export async function saveAs() {
     const current = editor().doc;
     if (current?.file.workbook.id !== doc.file.workbook.id) return; // another file was opened
     const file = current.file;
-    const text = toFileText(file);
-    const saved = await saveAsFile(text, suggestedFileName(file.workbook.title));
-    if (saved) markSaved(saved, text, file, startedAt);
+    let title: string | null = null;
+    let named = file;
+    let text = '';
+    const saved = await saveAsFile((name) => {
+      title = titleFromFile(file.workbook.title, name);
+      named = title ? withTitle(file, title) : file;
+      return (text = toFileText(named));
+    }, suggestedFileName(file.workbook.title));
+    if (!saved) return;
+    if (title) nameEverywhere(file, named, title);
+    markSaved(saved, text, named, startedAt);
   });
+}
+
+/** Give the open workbook its name, in its undo history too: Undo shouldn't take it back. */
+function nameEverywhere(file: FlowbookFile, named: FlowbookFile, title: string) {
+  const rename = (f: FlowbookFile) =>
+    f === file ? named : titleFromFile(f.workbook.title, title) ? withTitle(f, title) : f;
+  useEditor.setState((s) => ({
+    doc: s.doc && { ...s.doc, file: rename(s.doc.file) },
+    past: s.past.map(rename),
+    future: s.future.map(rename),
+  }));
 }
 
 export function reloadTheirs() {
@@ -265,7 +298,7 @@ export async function keepDraft(doc: OpenDoc) {
     await saveDraft(
       {
         workbookId: doc.file.workbook.id,
-        title: doc.file.workbook.title || 'Untitled workbook',
+        title: doc.file.workbook.title || UNTITLED,
         fileName: doc.fileName,
         text: toFileText(doc.file),
         diskText: doc.diskText,
