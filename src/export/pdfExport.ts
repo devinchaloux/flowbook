@@ -608,6 +608,14 @@ class Pdf {
           gap: 2,
           onNewPage: top,
         });
+        if (node.openQuestion) {
+          this.paragraph(`Open question: ${node.openQuestion}`, {
+            size: 9.5,
+            color: '#b0500a',
+            gap: 1,
+            onNewPage: top,
+          });
+        }
         if (node.details) {
           this.paragraph(node.details, { size: 9.5, color: '#344054', gap: 1, onNewPage: top });
         }

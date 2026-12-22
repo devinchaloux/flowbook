@@ -107,6 +107,57 @@ function nodeEditor(id: string): NodeEdit {
     );
 }
 
+const internalNotes = {
+  label: 'Internal notes',
+  hint: 'Never shared',
+  field: 'internalNotes',
+  rows: 3,
+  placeholder: 'For your team only',
+} as const;
+
+/** A text box for something most steps don't have. Emptied, it leaves the file. */
+function OptionalNote({
+  label,
+  hint,
+  field,
+  rows,
+  placeholder,
+  node,
+  edit,
+}: {
+  label: string;
+  /** Who gets to read it, shown whether or not it is filled in. */
+  hint: string;
+  field: 'internalNotes' | 'openQuestion';
+  rows: number;
+  placeholder: string;
+  node: FlowNodeData;
+  edit: NodeEdit;
+}) {
+  return (
+    <label>
+      <span className="label-row">
+        {label} <span>{hint}</span>
+      </span>
+      <textarea
+        rows={rows}
+        value={node[field] ?? ''}
+        placeholder={placeholder}
+        onChange={(e) =>
+          edit(
+            field,
+            (n) => {
+              if (e.target.value) n[field] = e.target.value;
+              else delete n[field];
+            },
+            true,
+          )
+        }
+      />
+    </label>
+  );
+}
+
 function NodeDetails({ node, sheet }: { node: FlowNodeData; sheet: SheetData }) {
   const edit = nodeEditor(node.id);
   const sheets = useEditor((s) => s.doc?.file.sheets ?? []);
@@ -124,6 +175,16 @@ function NodeDetails({ node, sheet }: { node: FlowNodeData; sheet: SheetData }) 
           onChange={(e) => edit('details', (n) => (n.details = e.target.value), true)}
         />
       </label>
+      <OptionalNote
+        label="Open question"
+        hint="Clients see this"
+        field="openQuestion"
+        rows={2}
+        placeholder="What still needs an answer?"
+        node={node}
+        edit={edit}
+      />
+      <OptionalNote {...internalNotes} node={node} edit={edit} />
       {isHubspot && <HubspotFields node={node} edit={edit} />}
       <div className="link-field">
         <label>
@@ -221,6 +282,7 @@ function ContainerDetails({
           onChange={(e) => edit('details', (n) => (n.details = e.target.value))}
         />
       </label>
+      <OptionalNote {...internalNotes} node={node} edit={edit} />
       <label>
         Style
         <select

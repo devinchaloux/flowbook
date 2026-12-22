@@ -324,6 +324,34 @@ kbd {
   color: var(--muted);
   margin-top: 4px;
 }
+/* Marks on a step's top right corner. Within 4px of its box: a PDF page's margin. */
+.shape-flags {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  display: flex;
+  gap: 3px;
+}
+.shape-flags span {
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+.shape-flags .flag-question {
+  background: var(--orange-text);
+  color: #fff;
+}
+.shape-flags .flag-internal {
+  background: var(--panel);
+  border: 1px solid var(--line-color);
+  color: var(--muted);
+}
 .shape-meta .notes-link {
   font: inherit;
   color: inherit;

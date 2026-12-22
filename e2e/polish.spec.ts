@@ -229,7 +229,9 @@ test.describe('Editor polish', () => {
     const marker = nodes(page).getByRole('button', { name: 'Notes' }).first();
     await marker.click();
     await expect(
-      page.getByRole('complementary', { name: 'Details' }).getByLabel('Notes'),
+      page
+        .getByRole('complementary', { name: 'Details' })
+        .getByRole('textbox', { name: 'Notes', exact: true }),
     ).toBeVisible();
   });
 

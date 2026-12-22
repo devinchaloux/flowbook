@@ -6,6 +6,8 @@ import { defaultCollapsed, searchSheet } from '../model/visibility';
 import { brandStyle } from '../shared/brand';
 import { SheetMeta } from '../shared/SheetMeta';
 import { hubspotEntries, hubspotFieldLabel } from '../shared/hubspot';
+import { SummaryDialog } from '../shared/SummaryDialog';
+import { assetsOf, openQuestionsOf } from '../shared/workbookSummary';
 import { nodeTypeInfo } from '../shared/theme';
 import { ViewerCanvas } from './ViewerCanvas';
 import { goBack, openWithHistory } from './sheetHistory';
@@ -156,12 +158,35 @@ function Toolbar() {
       <button onClick={collapseAll}>Collapse all</button>
       <button onClick={() => window.print()}>Print / Save as PDF</button>
       <SavePicture />
+      <SummaryButton file={file} />
       {file.exportedAt && (
         <span className="snapshot">
           Read-only snapshot, {new Date(file.exportedAt).toLocaleDateString()}
         </span>
       )}
     </div>
+  );
+}
+
+/** Opens the workbook summary, when it says more than the one sheet on screen does. */
+function SummaryButton({ file }: { file: FlowbookFile }) {
+  const [open, setOpen] = useState(false);
+  const useful = useMemo(
+    () => file.sheets.length > 1 || openQuestionsOf(file).length > 0 || assetsOf(file).length > 0,
+    [file],
+  );
+  if (!useful) return null;
+  return (
+    <>
+      <button onClick={() => setOpen(true)}>Summary</button>
+      {open && (
+        <SummaryDialog
+          file={file}
+          onOpen={useViewer.getState().goTo}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </>
   );
 }
 
@@ -214,6 +239,12 @@ function Details({ id }: { id: string }) {
         </button>
       </div>
       <h2>{node.label || 'Untitled'}</h2>
+      {node.openQuestion && (
+        <p className="question">
+          <strong>Open question</strong>
+          {node.openQuestion}
+        </p>
+      )}
       {node.details && <p className="notes">{node.details}</p>}
       {fields.length > 0 && (
         <dl className="fields">
