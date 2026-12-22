@@ -1,5 +1,5 @@
 import { useViewportStore } from '@xyflow/react';
-import { ALargeSmall, Group, Link2, NotebookPen, Tag, Trash2, Ungroup } from 'lucide-react';
+import { ALargeSmall, Group, Link2, NotebookPen, Plus, Tag, Trash2, Ungroup } from 'lucide-react';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { FlowEdgeData, FlowNodeData, PaletteColor, SheetData } from '../format';
@@ -18,6 +18,7 @@ import { Choice, ToolMenu } from './ToolMenu';
 import {
   deleteSelection,
   groupSelection,
+  insertOnConnector,
   linkTitleFor,
   linkToNewSheet,
   openDetails,
@@ -406,6 +407,14 @@ export function ConnectorToolbar({ edge, x, y }: { edge: FlowEdgeData; x: number
   return createPortal(
     <SelectionAnchor sheet={sheet} middle={{ x, y }}>
       <Toolbar label="Connector">
+        <button
+          title="Add a step on this connector"
+          tabIndex={-1}
+          onClick={() => insertOnConnector(edge.id)}
+        >
+          <Plus size={ICON} aria-hidden />
+          Add step
+        </button>
         <button title="Edit label (F2)" tabIndex={-1} onClick={() => startEditingEdge(edge.id)}>
           <Tag size={ICON} aria-hidden />
           {edge.label ? 'Edit label' : 'Add label'}

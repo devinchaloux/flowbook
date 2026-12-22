@@ -41,7 +41,7 @@ Every pull request runs these checks. Each push to `main` deploys to GitHub Page
 | `src/format/`    | The `.flowbook` file format: schema, version upgrades, read and write           |
 | `src/files/`     | Opening, saving, autosave and crash recovery, recent files                      |
 | `src/model/`     | Graph edits: add, connect, delete, align, copy and paste                        |
-| `src/store/`     | Editor state with undo and redo                                                 |
+| `src/store/`     | Editor state with undo and redo, and each person's own settings                 |
 | `src/layout/`    | Automatic layout with ELK                                                       |
 | `src/editor/`    | The canvas, shapes, connectors, toolbars, details, settings, find and shortcuts |
 | `src/app/`       | Top bar, start screen, diagnostics, installing and updating the app             |
@@ -52,6 +52,8 @@ Every pull request runs these checks. Each push to `main` deploys to GitHub Page
 | `src/templates/` | Built-in templates and starting from a team template                            |
 | `e2e/`           | Playwright browser tests                                                        |
 | `samples/`       | Made-up example workbooks (the only `.flowbook` files allowed in the repo)      |
+
+Folders build on each other in one direction, and `npm run lint` checks it: the file format and the diagram logic never import the editor or its state, and neither does the client viewer.
 
 ## Stack
 

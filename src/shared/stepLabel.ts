@@ -1,6 +1,7 @@
 import type { FlowNodeData } from '../format';
 import { hubspotSubline } from './hubspot';
 import { nodeTypeInfo } from './theme';
+import { webLinkName } from './webLink';
 
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -32,5 +33,6 @@ export function stepAriaLabel(
   if (node.openQuestion) parts.push('has an open question');
   if (node.details) parts.push('has notes');
   if (around.linkTitle) parts.push(`continues on the sheet “${around.linkTitle}”`);
+  if (node.url) parts.push(`links to ${webLinkName(node.url)}`);
   return parts.join(', ');
 }

@@ -79,6 +79,8 @@ interface UiState extends ViewPrefs {
   detailsOpen: boolean;
   /** The find bar (Ctrl/⌘+F). */
   findOpen: boolean;
+  /** The find bar's second row, for replacing. */
+  replaceOpen: boolean;
   contextMenu: ContextMenuState | null;
   diagnosticsOpen: boolean;
   shortcutsOpen: boolean;
@@ -94,20 +96,28 @@ interface UiState extends ViewPrefs {
   error: string | null;
   conflict: FileChangedError | null;
   deletion: DeletionNotice | null;
+  /** A short message about something just done. It goes away by itself. */
+  notice: string | null;
   autosave: boolean;
   /** A new version of the app has downloaded and loads on reload. */
   updateReady: boolean;
   /** The browser offers to install Flowbook as an app. */
   installable: boolean;
-  set(patch: Partial<Omit<UiState, 'set' | 'setAutosave' | 'setView'>>): void;
+  set(patch: Partial<Omit<UiState, 'set' | 'notify' | 'setAutosave' | 'setView'>>): void;
+  notify(notice: string): void;
   setAutosave(on: boolean): void;
   setView(patch: Partial<ViewPrefs>): void;
 }
+
+/** How long a notice stays: enough to read a sentence. */
+const NOTICE_MS = 5000;
+let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
 export const useUi = create<UiState>()((set, get) => ({
   typeMenuOpen: false,
   detailsOpen: false,
   findOpen: false,
+  replaceOpen: false,
   contextMenu: null,
   diagnosticsOpen: false,
   ...readView(),
@@ -122,10 +132,16 @@ export const useUi = create<UiState>()((set, get) => ({
   error: null,
   conflict: null,
   deletion: null,
+  notice: null,
   updateReady: false,
   installable: false,
   autosave: readAutosave(),
   set: (patch) => set(patch),
+  notify(notice) {
+    clearTimeout(noticeTimer);
+    set({ notice });
+    noticeTimer = setTimeout(() => set({ notice: null }), NOTICE_MS);
+  },
   setAutosave(on) {
     try {
       localStorage.setItem(AUTOSAVE_KEY, on ? 'on' : 'off');

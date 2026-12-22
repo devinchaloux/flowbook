@@ -7,7 +7,7 @@ import {
   type FlowbookFile,
 } from '../format';
 import { isDirty, useEditor, whenLayoutSettled, type OpenDoc } from '../store/editorStore';
-import { readDefaultBrand } from '../editor/brandDefault';
+import { readDefaultBrand } from '../store/brandDefault';
 import { useUi } from '../store/uiStore';
 import {
   FileChangedError,

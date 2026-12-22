@@ -7,6 +7,7 @@ import {
   addSibling,
   childrenOf,
   insertBefore,
+  insertOnEdge,
   makeNode,
   parentsOf,
   reconnectEdge,
@@ -41,6 +42,20 @@ describe('the "+" on each side of a step', () => {
     expect(parentsOf(sheet, yes)).toEqual([added]);
     expect(sheet.edges.find((e) => e.target === added)?.label).toBe('Yes');
     expect(sheet.edges.find((e) => e.source === added)?.label).toBeUndefined();
+  });
+
+  it('adds a step on one connector, leaving the others to the same step alone', () => {
+    const { sheet, ask, yes, no } = decisionSheet();
+    sheet.edges.push({ id: 'merge', source: no, target: yes });
+    const edge = sheet.edges.find((e) => e.source === ask && e.target === yes)!;
+    edge.style = { line: 'dashed' };
+    const added = insertOnEdge(sheet, edge.id);
+    expect(childrenOf(sheet, ask)).toEqual([added, no]);
+    expect(parentsOf(sheet, yes)).toEqual([no, added]);
+    expect(edge.label).toBe('Yes');
+    const onward = sheet.edges.find((e) => e.source === added)!;
+    expect(onward.label).toBeUndefined();
+    expect(onward.style).toEqual({ line: 'dashed' });
   });
 
   it('puts a step beside another on the chosen side, in file order', () => {

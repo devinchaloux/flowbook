@@ -6,7 +6,7 @@ import {
   type FlowbookFile,
   type SheetData,
 } from '../format';
-import { readDefaultBrand } from '../editor/brandDefault';
+import { readDefaultBrand } from '../store/brandDefault';
 import type { OpenedFile } from '../files/fileAccess';
 import { confirmDiscard, describeError, userMessage } from '../files/fileActions';
 import { measureSteps } from '../export/sheetDrawing';

@@ -10,6 +10,7 @@ import { showsLegend } from '../shared/legendEntries';
 import { SummaryDialog } from '../shared/SummaryDialog';
 import { assetsOf, openQuestionsOf } from '../shared/workbookSummary';
 import { nodeTypeInfo } from '../shared/theme';
+import { webLinkName } from '../shared/webLink';
 import { ViewerCanvas } from './ViewerCanvas';
 import { goBack, openWithHistory } from './sheetHistory';
 import { activeSheet, useLegendOpen, useViewer } from './viewerStore';
@@ -254,7 +255,7 @@ function Details({ id }: { id: string }) {
   if (!node) return null;
   const linked = file.sheets.find((s) => s.id === node.linkToSheetId);
   const fields = hubspotEntries(node);
-  const nothing = !node.openQuestion && !node.details && !fields.length && !linked;
+  const nothing = !node.openQuestion && !node.details && !fields.length && !node.url && !linked;
   return (
     <aside className="viewer-details" aria-label="Step details">
       <div className="details-head">
@@ -282,6 +283,13 @@ function Details({ id }: { id: string }) {
         </dl>
       )}
       {nothing && <p className="nothing">Nothing more is noted on this step.</p>}
+      {node.url && (
+        <p className="web-link">
+          <a href={node.url} target="_blank" rel="noreferrer noopener" title={node.url}>
+            Open in {webLinkName(node.url)}
+          </a>
+        </p>
+      )}
       {linked && (
         <button className="primary" onClick={() => followLink(node.id)}>
           Open “{linked.title}”

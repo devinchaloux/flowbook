@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { produce } from 'immer';
 import { describe, expect, it } from 'vitest';
 import {
   CURRENT_VERSION,
@@ -51,6 +52,27 @@ describe('parseFlowbook', () => {
     const back = parseFlowbook(serializeFlowbook(file));
     expect(back.sheets[0]!.nodes[0]!.hubspot).toEqual(older);
     expect(back.sheets[0]!.nodes[1]!.hubspot).toEqual(newer);
+  });
+
+  it('keeps fields from a newer Flowbook through opening, editing and saving', () => {
+    const file = parseFlowbook(
+      sampleWith((d) => {
+        d.workbook.future = { a: [1, 2] };
+        d.sheets[0].nodes[0].future = 'step';
+        d.sheets[0].nodes[0].hubspot.future = true;
+        d.sheets[1].edges[0].future = null;
+      }),
+    );
+    const edited = produce(file, (d) => {
+      d.sheets[0]!.nodes[0]!.label = 'Renamed';
+      d.sheets[0]!.nodes.reverse();
+    });
+    const saved = JSON.parse(serializeFlowbook(edited));
+    const step = saved.sheets[0].nodes.at(-1);
+    expect(step).toMatchObject({ label: 'Renamed', future: 'step', hubspot: { future: true } });
+    expect(saved.workbook.future).toEqual({ a: [1, 2] });
+    expect(saved.sheets[1].edges[0].future).toBeNull();
+    expect(saved.sheets[0].nodes[0]).not.toHaveProperty('future');
   });
 
   it('rejects text that is not JSON', () => {

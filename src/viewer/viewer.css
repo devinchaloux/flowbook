@@ -317,6 +317,9 @@
   font-size: 12px;
   color: var(--orange-text);
 }
+.viewer-details .web-link a {
+  color: var(--accent-text);
+}
 .viewer-details .fields {
   margin: 12px 0;
 }

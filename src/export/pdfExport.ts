@@ -5,6 +5,7 @@ import { svg2pdf } from 'svg2pdf.js';
 import type { FlowbookFile, PaletteColor, SheetData } from '../format';
 import { DEFAULT_PRIMARY, inkOn } from '../shared/brand';
 import { legendEntries, showsLegend } from '../shared/legendEntries';
+import { webLinkName } from '../shared/webLink';
 import { describeStep, stepsWithDetails } from './appendix';
 import { itemsIn, toSvg } from './drawing';
 import { exportStyle, sheetTitles } from './imageExport';
@@ -626,6 +627,13 @@ class Pdf {
           gap: 2,
           onNewPage: top,
         });
+        if (node.url) {
+          this.font(9, false, this.accent);
+          this.doc.textWithLink(`Open in ${webLinkName(node.url)}`, MARGIN, this.y + 9, {
+            url: node.url,
+          });
+          this.y += 14;
+        }
         if (node.openQuestion) {
           this.paragraph(`Open question: ${node.openQuestion}`, {
             size: 9.5,

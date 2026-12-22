@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { BrandThemeData, WorkbookData } from '../format';
 import { BrandFont, HeaderStyle } from '../format';
 import { brandStyle, fontNames } from '../shared/brand';
-import { emptyBrand, readDefaultBrand, saveDefaultBrand } from './brandDefault';
+import { emptyBrand, readDefaultBrand, saveDefaultBrand } from '../store/brandDefault';
 import { useActiveSheet, useEditor } from '../store/editorStore';
 import { useUi, type SettingsTab } from '../store/uiStore';
 import { SheetSettings } from './SheetSettings';

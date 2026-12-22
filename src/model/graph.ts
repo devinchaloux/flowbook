@@ -18,6 +18,15 @@ export interface Size {
 }
 export type Sizes = Record<string, Size | undefined>;
 
+/** Where a layout puts a step. Groups and lanes get a size as well. */
+export interface Placement {
+  x: number;
+  y: number;
+  width?: number;
+  height?: number;
+}
+export type Positions = Record<string, Placement>;
+
 export const DEFAULT_SIZE: Size = { width: 160, height: 48 };
 const LAYER_GAP = 80;
 const SIBLING_GAP = 40;
@@ -215,6 +224,33 @@ export function insertBefore(sheet: SheetData, nodeId: string, options: AddOptio
   sheet.nodes.splice(sheet.nodes.indexOf(node), 0, fresh);
   for (const edge of sheet.edges) if (edge.target === nodeId) edge.target = fresh.id;
   connect(sheet, fresh.id, nodeId);
+  return fresh.id;
+}
+
+/**
+ * Add a step in the middle of one connector. The connector's label (such as "Yes") stays on
+ * the way in, and any other connectors to the same step are left alone. Returns the new id.
+ */
+export function insertOnEdge(sheet: SheetData, edgeId: string, options: AddOptions = {}): string {
+  const edge = sheet.edges.find((e) => e.id === edgeId);
+  const source = edge && findNode(sheet, edge.source);
+  const target = edge && findNode(sheet, edge.target);
+  if (!edge || !source || !target) throw new Error(`No connector ${edgeId}`);
+  const middle = (axis: 'x' | 'y', side: 'width' | 'height') => {
+    const center = (n: FlowNodeData) =>
+      n.position[axis] + sizeOf(options.sizes ?? {}, n.id)[side] / 2;
+    return Math.round((center(source) + center(target)) / 2 - DEFAULT_SIZE[side] / 2);
+  };
+  const fresh = makeNode(
+    options.type ?? childType(source, sheet.kind),
+    options.label ?? '',
+    options.position ?? { x: middle('x', 'width'), y: middle('y', 'height') },
+  );
+  if (source.parentId && source.parentId === target.parentId) fresh.parentId = source.parentId;
+  sheet.nodes.splice(sheet.nodes.indexOf(target), 0, fresh);
+  edge.target = fresh.id;
+  const onward = connect(sheet, fresh.id, target.id);
+  if (onward && edge.style) onward.style = { ...edge.style };
   return fresh.id;
 }
 
