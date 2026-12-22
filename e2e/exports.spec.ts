@@ -72,7 +72,7 @@ test.describe('PDF and pictures', () => {
     await (
       await openDetails(page)
     )
-      .getByLabel('Notes')
+      .getByRole('textbox', { name: 'Notes', exact: true })
       .fill('Hand these to the client success team.');
 
     await page.getByRole('button', { name: 'Export…' }).click();

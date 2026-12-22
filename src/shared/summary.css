@@ -1,0 +1,140 @@
+/* The workbook summary, shown in the editor and in client copies. */
+.summary-dialog {
+  width: min(880px, 94vw);
+  max-height: 88vh;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--panel);
+  box-shadow: 0 16px 48px rgb(16 24 40 / 24%);
+}
+.summary-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.summary-dialog::backdrop {
+  background: rgb(16 24 40 / 30%);
+}
+.summary-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.summary-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.summary-head p {
+  flex: 1;
+  margin: 0;
+  text-align: right;
+  font-size: 13px;
+  color: var(--muted);
+}
+.summary-body {
+  overflow-y: auto;
+  padding: 4px 20px 20px;
+}
+.summary-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 18px 0 6px;
+}
+.summary-section-head h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.summary-section-head .count,
+.summary-note {
+  font-weight: 400;
+  color: var(--muted);
+}
+.summary-note {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+.summary-dialog table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.summary-dialog table + table {
+  margin-top: 14px;
+}
+.summary-dialog th {
+  padding: 6px 12px 6px 0;
+  text-align: left;
+  font-weight: 600;
+  color: var(--muted);
+}
+.summary-dialog td {
+  padding: 8px 12px 8px 0;
+  vertical-align: top;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.summary-dialog td.name,
+.summary-dialog td.question {
+  width: 40%;
+}
+.summary-dialog td.name {
+  font-weight: 600;
+}
+.summary-dialog td.question {
+  white-space: pre-wrap;
+}
+.summary-dialog td.date {
+  white-space: nowrap;
+}
+.summary-dialog .where {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+}
+.summary-dialog .status {
+  white-space: nowrap;
+}
+.summary-dialog li .where {
+  display: inline;
+  margin-left: 8px;
+}
+.summary-dialog ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+.summary-dialog button.link {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--accent-text);
+  cursor: pointer;
+}
+.summary-dialog button.link:hover {
+  text-decoration: underline;
+}
+
+/* Phones: tables keep the columns that matter. */
+@media (max-width: 700px) {
+  .summary-head,
+  .summary-body {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .summary-dialog li .where {
+    display: block;
+    margin-left: 0;
+  }
+  .summary-sheets .where,
+  .summary-sheets :is(th, td):nth-child(n + 4) {
+    display: none;
+  }
+}

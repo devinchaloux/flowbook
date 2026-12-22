@@ -132,3 +132,130 @@ test.describe('Fixes from the second UX review', () => {
     expect(Math.abs(after.y - before.y)).toBeLessThan(3);
   });
 });
+
+test.describe('Editor polish', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  const toolbarBox = async (page: Page) => (await stepToolbar(page).boundingBox())!;
+  const covers = (
+    a: { x: number; y: number; width: number; height: number },
+    b: { x: number; y: number; width: number; height: number },
+  ) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+  test('the step toolbar covers no step or connector label, at any zoom', async ({
+    page,
+    files,
+  }) => {
+    await openSample(page, files);
+    for (const zoom of ['Control+0', 'Shift+Digit1']) {
+      for (const label of ['Company size?', 'Rotate to Enterprise team']) {
+        await node(page, label).click();
+        await page.keyboard.press(zoom);
+        await settled(page);
+        await expect
+          .poll(async () => {
+            const bar = await toolbarBox(page);
+            const others = [
+              ...(await nodes(page).all()),
+              ...(await page.locator('.edge-label').all()),
+            ];
+            const boxes = await Promise.all(others.map((o) => o.boundingBox()));
+            return boxes.filter((b) => b && covers(bar, b)).length;
+          })
+          .toBe(0);
+      }
+    }
+  });
+
+  test('every type picker lists the types in the same order', async ({ page }) => {
+    await newWorkbook(page);
+    await page.getByRole('button', { name: 'Start with a trigger' }).click();
+    await typeLabel(page, 'Form submitted');
+    const inOrder = async (items: Locator) => {
+      const names = await items.allInnerTexts();
+      return ['Enrollment trigger', 'Action', 'Delay', 'Branch', 'Goal / unenrollment', 'End'].map(
+        (t) => names.findIndex((n) => n.replace('✓', '').trim().split('\n')[0] === t),
+      );
+    };
+    const check = async (items: Locator) => {
+      await expect(items.first()).toBeVisible();
+      const at = await inOrder(items);
+      expect(at[0]).toBeGreaterThanOrEqual(0);
+      expect(at).toEqual(at.map((_, i) => at[0]! + i));
+    };
+    await stepToolbar(page).getByRole('button', { name: /^Type/ }).click();
+    await check(page.getByRole('menuitemradio'));
+    await page.keyboard.press('Escape');
+    await page.getByRole('menubar').getByRole('menuitem', { name: 'Insert', exact: true }).click();
+    await check(page.locator('.app-menu [role="menuitem"]'));
+    await page.keyboard.press('Escape');
+    await node(page, 'Form submitted').click();
+    await page.keyboard.press('/');
+    await check(page.getByRole('option'));
+  });
+
+  test('an empty sheet offers ways to start, then says how to go on', async ({ page }) => {
+    await newWorkbook(page);
+    await page.getByRole('button', { name: 'Start with a trigger' }).click();
+    await typeLabel(page, 'Form submitted');
+    await expect(nodes(page)).toHaveAttribute('data-node-type', 'hubspot.trigger');
+    const hint = page.getByText('adds the next step');
+    await expect(hint).toBeVisible();
+    await page.keyboard.press('Enter');
+    await typeLabel(page, 'Set lead status');
+    await expect(hint).toHaveCount(0);
+  });
+
+  test('a template fills the empty sheet instead of adding another, and undoes', async ({
+    page,
+  }) => {
+    await newWorkbook(page);
+    await page.getByRole('button', { name: 'Use a template…' }).click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: /^Lead routing/ })
+      .click();
+    await expect(node(page, 'Company size')).toBeVisible();
+    await expect(page.locator('.sheet-tabs .tab-name')).toHaveText(['Lead routing']);
+    await settled(page);
+    await page.locator('.canvas').focus();
+    await page.keyboard.press('Control+z');
+    await expect(nodes(page)).toHaveCount(0);
+  });
+
+  test('Escape takes back a new step after typing, and only that step', async ({ page }) => {
+    await newWorkbook(page);
+    await page.keyboard.press('Enter');
+    await typeLabel(page, 'Start');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Oops');
+    await page.keyboard.press('Escape');
+    await expect(nodes(page)).toHaveCount(1);
+    await expect(node(page, 'Start')).toBeVisible();
+  });
+
+  test('the notes marker opens the notes', async ({ page, files }) => {
+    await openSample(page, files);
+    const marker = nodes(page).getByRole('button', { name: 'Notes' }).first();
+    await marker.click();
+    await expect(
+      page
+        .getByRole('complementary', { name: 'Details' })
+        .getByRole('textbox', { name: 'Notes', exact: true }),
+    ).toBeVisible();
+  });
+
+  test('the shortcuts list opens at its top', async ({ page }) => {
+    await newWorkbook(page);
+    await page.locator('.canvas').focus();
+    await page.keyboard.press('?');
+    const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    await expect(dialog.getByRole('heading', { name: 'Build' })).toBeInViewport();
+    expect(await dialog.evaluate((d) => d.scrollTop)).toBe(0);
+  });
+
+  test('with no workbook open, only File and Help show', async ({ page }) => {
+    await page.goto('./');
+    await expect(page.getByRole('menubar').getByRole('menuitem')).toHaveText(['File', 'Help']);
+  });
+});

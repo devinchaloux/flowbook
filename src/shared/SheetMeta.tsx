@@ -1,11 +1,5 @@
 import type { SheetData } from '../format';
-
-const statusLabels = {
-  live: 'Live',
-  draft: 'Draft',
-  proposed: 'Proposed',
-  deprecated: 'Deprecated',
-} as const;
+import { statusLabels } from './theme';
 
 /** A sheet's title and metadata, as readers see it in the editor and the viewer. */
 export function SheetMeta({

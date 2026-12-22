@@ -23,6 +23,8 @@ import {
 import { getActiveSheet, useEditor } from '../store/editorStore';
 import { showsMinimap, useUi } from '../store/uiStore';
 import { modKey } from '../shared/useCanvasZoom';
+import { typeIcon, type IconName } from '../shared/iconPaths';
+import { stepTypeGroups } from '../shared/stepTypes';
 import { nodeTypeInfo } from '../shared/theme';
 
 const TEAM_GUIDE = 'https://github.com/devinchaloux/flowbook/blob/main/docs/TEAM_GUIDE.md';
@@ -36,6 +38,8 @@ export interface MenuCommand {
   disabled?: boolean;
   /** For on/off settings: shown with a check mark. */
   checked?: boolean;
+  /** A step type's icon. */
+  icon?: IconName | null;
 }
 export interface MenuLink {
   kind: 'link';
@@ -55,7 +59,7 @@ const sep = { kind: 'separator' } as const;
 const cmd = (
   label: string,
   run: () => unknown,
-  options: { keys?: string; disabled?: boolean; checked?: boolean } = {},
+  options: Omit<MenuCommand, 'kind' | 'label' | 'run'> = {},
 ): MenuCommand => ({ kind: 'command', label, run, ...options });
 
 const editor = () => useEditor.getState();
@@ -179,6 +183,10 @@ export function appMenus(openFallback: () => void): MenuDef[] {
             disabled: !zoom || !selected.length,
           }),
           sep,
+          cmd('Workbook summary…', () => ui().set({ summaryOpen: true }), {
+            disabled: !editor().doc,
+          }),
+          sep,
           cmd('Overview map', () => ui().setView({ minimap: mapShown ? 'off' : 'on' }), {
             checked: mapShown,
             disabled: !zoom,
@@ -195,8 +203,8 @@ export function appMenus(openFallback: () => void): MenuDef[] {
       items: () => {
         const noDoc = !editor().doc;
         const one = editor().selection.nodes.length === 1;
-        const type = (t: NodeType, keys?: string) =>
-          cmd(nodeTypeInfo[t].label, () => insert(t), { keys, disabled: noDoc });
+        const type = (t: NodeType) =>
+          cmd(nodeTypeInfo[t].label, () => insert(t), { disabled: noDoc, icon: typeIcon(t) });
         return [
           ...(one
             ? [
@@ -206,17 +214,10 @@ export function appMenus(openFallback: () => void): MenuDef[] {
               ]
             : []),
           { kind: 'heading', label: one ? 'After the selected step' : 'In the middle of the view' },
-          type('process'),
-          type('decision'),
-          type('terminal'),
-          type('note'),
-          { kind: 'heading', label: 'HubSpot' },
-          type('hubspot.trigger'),
-          type('hubspot.action'),
-          type('hubspot.delay'),
-          type('hubspot.branch'),
-          type('hubspot.goal'),
-          type('hubspot.end'),
+          ...stepTypeGroups(getActiveSheet()?.kind).flatMap((group, i) => [
+            ...(i > 0 ? [{ kind: 'heading', label: group.name } as const] : []),
+            ...group.types.map((t) => type(t)),
+          ]),
           sep,
           cmd('Steps from a list…', () => ui().set({ outlineOpen: true }), { disabled: noDoc }),
           cmd('Sheet from a template…', () => ui().set({ templatesOpen: 'sheet' }), {

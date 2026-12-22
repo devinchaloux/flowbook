@@ -1,53 +1,86 @@
+import { X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useUi } from '../store/uiStore';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 const mod = isMac ? '⌘' : 'Ctrl';
 
-const shortcuts: [string, string][] = [
-  ['Enter', 'Add the next step (or the first one). After a decision: Yes and No'],
-  ['Tab', 'Add a branch beside the selected step'],
-  [`${mod}+arrow`, 'Add a connected step in that direction'],
-  ['Shift+Tab', 'Select the step before'],
-  ['Type any letter', 'Replace the selected step’s label'],
-  ['F2 or double-click', 'Edit the label'],
-  ['Enter (while editing)', 'Finish editing'],
-  ['Tab (while editing)', 'Next ___ blank, or finish and add the next step'],
-  ['Shift+Enter (while editing)', 'New line in the label'],
-  ['Esc (while editing)', 'Cancel'],
-  ['Arrow keys', 'Move between steps'],
-  ['/', 'Change the type of the selected steps'],
-  ['Delete', 'Delete the selection'],
-  ['Alt+Enter', 'Notes and details of the selected step'],
-  ['Esc', 'Close the details, then clear the selection'],
-  [`${mod}+F`, 'Find steps on every sheet'],
-  [`${mod}+Z / ${mod}+Shift+Z`, 'Undo / redo'],
-  [`${mod}+C / ${mod}+X / ${mod}+V`, 'Copy / cut / paste (works between files)'],
-  [`${mod}+D`, 'Duplicate'],
-  [`${mod}+G`, 'Put the selected steps in a group'],
-  [`${mod}+Shift+G`, 'Ungroup'],
-  ['Enter (on a group)', 'Add a step inside it'],
-  ['Paste a list', 'Each line becomes a step; indentation makes branches'],
-  [`${mod}+A`, 'Select everything'],
-  [`${mod}+S / ${mod}+Shift+S`, 'Save / save as'],
-  [`${mod}+O`, 'Open a workbook'],
-  ['F10', 'Go to the menu bar (File, Edit, View…)'],
-  ['Drag on empty space', 'Select an area'],
-  [`Shift+click or ${mod}+click`, 'Add a step to the selection'],
-  ['Esc (in a menu or toolbar)', 'Back to the canvas'],
-  ['Scroll, Space+drag or middle-drag', 'Move around'],
-  [`${mod}+scroll or pinch`, 'Zoom'],
-  [`${mod}+= / ${mod}+−`, 'Zoom in / out'],
-  [`${mod}+0`, 'Zoom to 100%'],
-  ['Shift+1 / Shift+2', 'Fit the whole sheet / the selection'],
-  ['Right-click', 'Actions for a step, connector or the canvas'],
-  ['A label ending in ?', 'Makes the step a decision with Yes and No'],
-  ['?', 'Show or hide this list'],
+const groups: { name: string; shortcuts: [string, string][] }[] = [
+  {
+    name: 'Build',
+    shortcuts: [
+      ['Enter', 'Add the next step (or the first one). After a decision: Yes and No'],
+      ['Tab', 'Add a branch beside the selected step'],
+      [`${mod}+arrow`, 'Add a connected step in that direction'],
+      ['Enter (on a group)', 'Add a step inside it'],
+      ['A label ending in ?', 'Makes the step a decision with Yes and No'],
+      ['Paste a list', 'Each line becomes a step; indentation makes branches'],
+    ],
+  },
+  {
+    name: 'Label',
+    shortcuts: [
+      ['F2 or double-click', 'Edit the label'],
+      ['Type any letter', 'Replace the selected step’s label'],
+      ['Enter', 'Finish editing'],
+      ['Shift+Enter', 'New line'],
+      ['Tab', 'Next ___ blank, or finish and add the next step'],
+      ['Esc', 'Cancel'],
+    ],
+  },
+  {
+    name: 'Change',
+    shortcuts: [
+      ['/', 'Change the type of the selected steps'],
+      ['Alt+Enter', 'Notes and details of the selected step'],
+      ['Delete', 'Delete the selection'],
+      [`${mod}+D`, 'Duplicate'],
+      [`${mod}+C / ${mod}+X / ${mod}+V`, 'Copy / cut / paste (works between files)'],
+      [`${mod}+G / ${mod}+Shift+G`, 'Group / ungroup'],
+      [`${mod}+Z / ${mod}+Shift+Z`, 'Undo / redo'],
+    ],
+  },
+  {
+    name: 'Select',
+    shortcuts: [
+      ['Arrow keys', 'Move between steps'],
+      ['Shift+Tab', 'Select the step before'],
+      [`Shift+click or ${mod}+click`, 'Add a step to the selection'],
+      ['Drag on empty space', 'Select an area'],
+      [`${mod}+A`, 'Select everything'],
+      ['Esc', 'Close the details, then clear the selection'],
+    ],
+  },
+  {
+    name: 'Move around',
+    shortcuts: [
+      ['Scroll or Space+drag', 'Move around (the middle button drags too)'],
+      [`${mod}+scroll or pinch`, 'Zoom'],
+      [`${mod}+= / ${mod}+−`, 'Zoom in / out'],
+      [`${mod}+0`, 'Zoom to 100%'],
+      ['Shift+1 / Shift+2', 'Fit the whole sheet / the selection'],
+      [`${mod}+F`, 'Find steps on every sheet'],
+    ],
+  },
+  {
+    name: 'Workbook and menus',
+    shortcuts: [
+      [`${mod}+S / ${mod}+Shift+S`, 'Save / save as'],
+      [`${mod}+O`, 'Open a workbook'],
+      ['Right-click', 'Actions for a step, connector or the canvas'],
+      ['F10', 'Go to the menu bar (File, Edit, View…)'],
+      ['Esc (in a menu)', 'Back to the canvas'],
+      ['?', 'Show or hide this list'],
+    ],
+  },
 ];
 
 export function ShortcutsHelp() {
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => dialog.current?.showModal(), []);
+  useEffect(() => {
+    dialog.current?.showModal();
+    dialog.current?.querySelector('h2')?.focus();
+  }, []);
   return (
     <dialog
       ref={dialog}
@@ -55,23 +88,31 @@ export function ShortcutsHelp() {
       onClose={() => useUi.getState().set({ shortcutsOpen: false })}
       aria-label="Keyboard shortcuts"
     >
-      <h2>Keyboard shortcuts</h2>
-      <table>
-        <tbody>
-          {shortcuts.map(([keys, what]) => (
-            <tr key={keys}>
-              <th>
-                <kbd>{keys}</kbd>
-              </th>
-              <td>{what}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="actions end">
-        <button className="primary" onClick={() => dialog.current?.close()}>
-          Close
+      <div className="shortcuts-head">
+        {/* Focus starts here, so the list opens at its top. */}
+        <h2 tabIndex={-1}>Keyboard shortcuts</h2>
+        <button className="icon-button" aria-label="Close" onClick={() => dialog.current?.close()}>
+          <X size={18} aria-hidden />
         </button>
+      </div>
+      <div className="shortcuts-groups">
+        {groups.map((group) => (
+          <section key={group.name}>
+            <h3 id={`shortcuts-${group.name.replaceAll(' ', '-')}`}>{group.name}</h3>
+            <table aria-labelledby={`shortcuts-${group.name.replaceAll(' ', '-')}`}>
+              <tbody>
+                {group.shortcuts.map(([keys, what]) => (
+                  <tr key={keys}>
+                    <th>
+                      <kbd>{keys}</kbd>
+                    </th>
+                    <td>{what}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        ))}
       </div>
     </dialog>
   );

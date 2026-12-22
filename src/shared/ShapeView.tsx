@@ -1,3 +1,4 @@
+import { LockKeyhole } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { FlowNodeData } from '../format';
 import { hubspotSubline } from './hubspot';
@@ -8,19 +9,25 @@ import { defaultColor, nodeTypeInfo, shapeOf } from './theme';
 /**
  * How a step looks, shared by the editor and the client viewer so both always match.
  * `label` replaces the label text (the editor puts its text box there); `children` go last.
- * With `onOpenLink`, the link to another sheet is a button that opens it.
+ * With `onOpenLink`, the link to another sheet is a button that opens it;
+ * with `onOpenNotes`, so is the notes marker.
  */
 export function ShapeView({
   node,
   linkTitle,
+  internal = false,
   onOpenLink,
+  onOpenNotes,
   className = '',
   label,
   children,
 }: {
   node: FlowNodeData;
   linkTitle?: string;
+  /** The editor marks steps with internal notes; nothing a client sees does. */
+  internal?: boolean;
   onOpenLink?: () => void;
+  onOpenNotes?: () => void;
   className?: string;
   label?: ReactNode;
   children?: ReactNode;
@@ -57,7 +64,23 @@ export function ShapeView({
       )}
       {(node.details || linkTitle) && (
         <div className="shape-meta">
-          {node.details && <span title="Has notes">Notes</span>}
+          {node.details &&
+            (onOpenNotes ? (
+              <button
+                className="notes-link nodrag"
+                title="Open the notes"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenNotes();
+                }}
+                onDoubleClick={(e) => e.stopPropagation()}
+              >
+                <Icon name="note" />
+                Notes
+              </button>
+            ) : (
+              <span title="Has notes">Notes</span>
+            ))}
           {linkTitle &&
             (onOpenLink ? (
               <button
@@ -74,6 +97,20 @@ export function ShapeView({
             ) : (
               <span title={`Links to sheet: ${linkTitle}`}>→ {linkTitle}</span>
             ))}
+        </div>
+      )}
+      {(node.openQuestion || internal) && (
+        <div className="shape-flags">
+          {internal && (
+            <span className="flag-internal" title="Has internal notes. Clients never get them">
+              <LockKeyhole size={10} aria-hidden />
+            </span>
+          )}
+          {node.openQuestion && (
+            <span className="flag-question" title={`Open question: ${node.openQuestion}`}>
+              ?
+            </span>
+          )}
         </div>
       )}
       {children}

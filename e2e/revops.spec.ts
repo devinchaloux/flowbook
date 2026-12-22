@@ -99,7 +99,9 @@ test.describe('RevOps kit and faster building', () => {
     await expect(node(page, 'Owner responded')).toHaveAttribute('data-node-type', 'hubspot.branch');
     await node(page, 'Rotate owner to the backup queue').click();
     await ensureDetails(page);
-    await expect(details(page).getByLabel('Notes')).toHaveValue('Backup queue is the team lead');
+    await expect(details(page).getByRole('textbox', { name: 'Notes', exact: true })).toHaveValue(
+      'Backup queue is the team lead',
+    );
     await expect(details(page).getByRole('combobox', { name: 'Action', exact: true })).toHaveValue(
       'Rotate owner',
     );

@@ -33,6 +33,8 @@ interface ViewerState {
   /** Follow a step's link to another sheet. */
   followLink(nodeId: string): void;
   goBack(): void;
+  /** Go to a sheet, or to a step on it, opening branches as needed. */
+  goTo(sheetId: string, nodeId?: string): void;
   /** Return to a sheet as the browser's Back or Forward left it. */
   revisit(sheetId: string, visit: { step?: string; back?: ViewerState['back'] }): void;
   toggle(nodeId: string): void;
@@ -111,6 +113,13 @@ export const useViewer = create<ViewerState>()((set, get) => {
       if (!back || !sheet) return;
       get().showSheet(sheet.id);
       showNode(sheet, back.nodeId);
+    },
+
+    goTo(sheetId, nodeId) {
+      const sheet = get().file?.sheets.find((s) => s.id === sheetId);
+      if (!sheet) return;
+      if (activeSheet(get())?.id !== sheetId) get().showSheet(sheetId);
+      if (nodeId) showNode(sheet, nodeId);
     },
 
     revisit(sheetId, { step, back }) {

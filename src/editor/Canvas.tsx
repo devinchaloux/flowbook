@@ -11,6 +11,7 @@ import {
   type NodeChangeset,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import { LayoutTemplate, ListTree, Zap } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FlowNodeData, SheetData } from '../format';
 import { applyPositions, computeLayout, preloadLayout, type Positions } from '../layout/elkLayout';
@@ -58,8 +59,8 @@ const shapeCache = new WeakMap<FlowNodeData, ShapeFlowNode>();
 const nodeTypes = { shape: ShapeNode, container: ContainerNode };
 const edgeTypes = { labeled: LabeledEdge };
 const GRID = 20;
-/** Keeps fitted diagrams clear of the toolbar along the top of the canvas. */
-const INSETS: Insets = { top: 72, right: 40, bottom: 40, left: 40 };
+/** Keeps fitted diagrams clear of the toolbar along the top and the zoom bar at the bottom. */
+const INSETS: Insets = { top: 72, right: 40, bottom: 64, left: 40 };
 
 /** Keys that add a clicked step to the selection. */
 const MULTI_SELECT_KEYS = ['Shift', 'Meta', 'Control'];
@@ -84,6 +85,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
   const minimap = useUi((s) => s.minimap);
   const showLegend = useUi((s) => s.editorLegend);
   const contextMenu = useUi((s) => s.contextMenu);
+  const editing = useEditor((s) => s.editing !== null);
   const flow = useReactFlow<EditorFlowNode, LabeledFlowEdge>();
   const wrapper = useRef<HTMLDivElement>(null);
   const freeform = sheet.layoutMode === 'freeform';
@@ -438,7 +440,32 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         )}
         {sheet.nodes.length === 0 && (
           <Panel position="top-center" className="empty-hint">
-            Press <kbd>Enter</kbd> or double-click to add the first step.
+            <p>
+              Press <kbd>Enter</kbd> or double-click to add the first step.
+            </p>
+            <div className="actions">
+              <button onClick={() => addFreeNode(center(), 'hubspot.trigger')}>
+                <Zap size={15} aria-hidden />
+                Start with a trigger
+              </button>
+              <button onClick={() => useUi.getState().set({ outlineOpen: true })}>
+                <ListTree size={15} aria-hidden />
+                Paste a list…
+              </button>
+              <button onClick={() => useUi.getState().set({ templatesOpen: 'sheet' })}>
+                <LayoutTemplate size={15} aria-hidden />
+                Use a template…
+              </button>
+            </div>
+          </Panel>
+        )}
+        {sheet.nodes.length === 1 && !editing && (
+          <Panel position="bottom-center" className="build-hint">
+            <kbd>Enter</kbd> adds the next step
+            <span aria-hidden>·</span>
+            <kbd>Tab</kbd> adds a branch
+            <span aria-hidden>·</span>
+            <kbd>?</kbd> shows every shortcut
           </Panel>
         )}
         <StepToolbar />
@@ -671,7 +698,8 @@ function useFitWhenAsked(zoom: CanvasZoom) {
 /**
  * Pan just enough to bring the selected or edited step on screen, e.g. after Enter adds one
  * below the fold. Waits for layout to land, so it never chases a step's first, rough
- * position, and leaves the view alone while the step is already in sight.
+ * position, and leaves the view alone while the step is already in sight. A match from Find
+ * that is out of sight goes to the middle of the view instead, with its neighbors around it.
  */
 function useKeepSelectionVisible(wrapper: React.RefObject<HTMLDivElement | null>) {
   const flow = useReactFlow();
@@ -704,7 +732,14 @@ function useKeepSelectionVisible(wrapper: React.RefObject<HTMLDivElement | null>
     // Clear of the toolbar at the top and the zoom bar at the bottom.
     const dx = shift(MARGIN.left, rect.width - MARGIN.right, box.left, box.right);
     const dy = shift(MARGIN.top, rect.height - MARGIN.bottom, box.top, box.bottom);
-    if (dx || dy) void flow.setViewport({ x: x + dx, y: y + dy, zoom }, { duration: 200 });
+    if (!dx && !dy) return;
+    const to = useUi.getState().findOpen
+      ? {
+          x: rect.width / 2 - (p.x + size.width / 2) * zoom,
+          y: rect.height / 2 - (p.y + size.height / 2) * zoom,
+        }
+      : { x: x + dx, y: y + dy };
+    void flow.setViewport({ ...to, zoom }, { duration: 200 });
   }, [settled, focusId, position, sizes, flow, wrapper]);
 }
 

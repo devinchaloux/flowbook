@@ -39,7 +39,7 @@ Flowbook/
 
 A deliverable doesn't change when the workbook does. After changes, make it again and send the new one. The **Version** box on the PDF cover helps clients tell versions apart.
 
-**Before you share, check what goes out.** A step's **notes** and **HubSpot fields** are part of what the client sees: in the viewer's step details and in the PDF's "Step details" pages. Keep internal comments out of notes on sheets you share, or leave those sheets out when you share. Also set each shared sheet's status (Draft, Proposed, Live), owner and last-reviewed date. They show at the top of the sheet.
+**Before you share, check what goes out.** A step's **notes**, **open question** and **HubSpot fields** are part of what the client sees: in the viewer's step details and in the PDF's "Step details" pages. Put anything meant only for the team in **Internal notes**: they stay in the working file and are taken out of everything you share. Also set each shared sheet's status (Draft, Proposed, Live), owner and last-reviewed date. They show at the top of the sheet.
 
 ## What to send clients
 
@@ -61,9 +61,12 @@ Clients don't need an account, Box access to the working file, or Flowbook insta
 - **Getting around.** Scroll (or two-finger swipe) to move around; hold **Ctrl** (Windows) or **Cmd** (Mac) while scrolling, or pinch, to zoom. Drag on empty space to select several steps; hold **Space** and drag to move the view. The zoom bar at the bottom right has **Fit** to see the whole sheet (**Shift+1**). The overview map and the color legend are under **View**.
 - **Building with the mouse.** Hover a step to see a **+** on each side. Click the one that points along the flow to add the next step, the one on the other side to put a step in before, or one at the side to add a step beside it. Drag a **+** onto another step to connect them, or onto empty space to choose what to add (a shape or a HubSpot action). To move a connector, click it, then drag either end onto another step.
 - **Moving steps.** On a Tidy sheet (the default), drag a step onto another step to move it there, along with everything after it. Drag it along its row to change the order. Anywhere else, it slides back. On a Freeform sheet, steps stay wherever you drop them.
-- **Changing a step.** Click a step and a toolbar appears above it: type, color, large text, link to another sheet, group and delete. Click a connector for its label, line (solid, dashed, dotted) and shape.
+- **Changing a step.** Click a step and a toolbar appears beside it (or at the top of the canvas when space is tight): type, color, large text, link to another sheet, group and delete. Click a connector for its label, line (solid, dashed, dotted) and shape.
 - **Deleting a step.** The step before it connects to the step after it. If several steps followed, as after a decision, they stay on the sheet unconnected, and a message offers **Undo** or **Delete them too**.
 - **Notes and HubSpot fields.** Click **Details** on the toolbar, or press **Alt+Enter**. **Esc** closes the panel.
+- **Open questions.** In a step's **Details**, write what still needs an answer under **Open question**. The step gets an orange **?**, in client copies too. Clear the text once it's answered.
+- **Internal notes.** Also in **Details**, for the team only. A small lock marks the step in the editor; clients never get the note or the lock.
+- **Workbook summary.** **View → Workbook summary…** lists every open question, every sheet with its status, owner and trigger, and every property, list, email, team and workflow the HubSpot steps name, with the steps that use each one. Check it before changing a property, or to see what a client still owes you. **Copy table** pastes into Google Sheets or Excel. Clients have the same summary in the HTML file and the link.
 - **HubSpot actions.** On an Action step, click **Choose action** and pick one, such as Set property. Its pattern goes in the label ("Set property: ___ = ___"): type over each blank, press **Tab** for the next one, and the fields fill in from the label. **Details** shows the fields that fit the action, such as Title, Assigned to and Due for Create task.
 - **Settings.** The **Settings** button in the top bar has tabs for the workbook, the current sheet and branding. Click the sheet's title to go straight to its settings.
 - **Finding a step.** **Ctrl+F** (Windows) or **Cmd+F** (Mac) searches every sheet by label, notes and fields. **Enter** goes to the next match.

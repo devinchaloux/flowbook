@@ -9,7 +9,7 @@ import {
 import { readDefaultBrand } from '../editor/brandDefault';
 import type { OpenedFile } from '../files/fileAccess';
 import { confirmDiscard, describeError, userMessage } from '../files/fileActions';
-import { useEditor } from '../store/editorStore';
+import { getActiveSheet, useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
 import { sheetFromTemplate, type Template } from './builtIn';
 
@@ -43,7 +43,15 @@ export function newWorkbookFromTemplate(template: Template) {
 
 export function addSheetFromTemplate(template: Template) {
   const sheet = sheetFromTemplate(template);
-  editor().edit((f) => void f.sheets.push(sheet));
+  // An empty sheet is filled rather than left behind. It keeps its id, so links to it work.
+  const current = getActiveSheet();
+  if (current?.nodes.length === 0) {
+    sheet.id = current.id;
+    if (!/^Sheet \d+$/.test(current.title)) sheet.title = current.title;
+    editor().edit((f) => {
+      f.sheets[f.sheets.findIndex((s) => s.id === current.id)] = sheet;
+    });
+  } else editor().edit((f) => void f.sheets.push(sheet));
   editor().setActiveSheet(sheet.id);
   editor().requestLayout(null, { fit: true });
   useUi.getState().set({ templatesOpen: false });

@@ -114,11 +114,8 @@ test.describe('building with the keyboard', () => {
     await typeLabel(page, 'Start', 'Tab');
     await typeLabel(page, 'Next');
     await expect(nodes(page)).toHaveCount(2);
-    await page.keyboard.press('Control+z'); // label "Next"
-    expect(await nodeLabels(page)).toEqual(['Start', 'Untitled']);
-    await page.keyboard.press('Control+z'); // the new step
+    await page.keyboard.press('Control+z'); // the new step, with its label
     await expect(nodes(page)).toHaveCount(1);
-    await page.keyboard.press('Control+Shift+z');
     await page.keyboard.press('Control+Shift+z');
     expect(await nodeLabels(page)).toEqual(['Start', 'Next']);
   });
@@ -292,8 +289,10 @@ test.describe('sheets and details', () => {
     await expect(page.getByRole('complementary', { name: 'Details' })).toHaveCount(0);
 
     const details = await openDetails(page);
-    await expect(details.getByLabel('Notes')).toBeFocused();
-    await details.getByLabel('Notes').fill('Only for contacts from paid ads.');
+    await expect(details.getByRole('textbox', { name: 'Notes', exact: true })).toBeFocused();
+    await details
+      .getByRole('textbox', { name: 'Notes', exact: true })
+      .fill('Only for contacts from paid ads.');
     await details.getByLabel('Property').fill('lifecyclestage');
     await expect(step.getByText('Notes')).toBeVisible();
     await page.keyboard.press('Escape');

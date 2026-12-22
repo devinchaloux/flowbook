@@ -39,6 +39,7 @@ export function stepsWithDetails(sheet: SheetData): FlowNodeData[] {
   return [...steps, ...groups].filter(
     (n) =>
       n.details.trim() ||
+      n.openQuestion?.trim() ||
       n.linkToSheetId ||
       hubspotEntries(n).some(([, v]) => !n.label.toLowerCase().includes(v.toLowerCase())),
   );
