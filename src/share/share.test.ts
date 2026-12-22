@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { createSheet, parseFlowbook, type SheetData } from '../format';
+import { createSheet, parseFlowbook, serializeFlowbook, type SheetData } from '../format';
 import { connect, makeNode } from '../model/graph';
 import {
   allCollapsible,
@@ -151,6 +151,15 @@ describe('sharing', () => {
     expect(both.sheets.map((s) => s.id)).toEqual([routing.id, nurture.id]); // workbook order
     expect(both.sheets[0]!.nodes.some((n) => n.linkToSheetId === nurture.id)).toBe(true);
     expect(() => makeDeliverable(sample, [], { includeLogos: true })).toThrow(/at least one/);
+  });
+
+  it('leaves out fields it does not know, which could be internal', () => {
+    const newer = JSON.parse(serializeFlowbook(sample));
+    newer.sheets[0].nodes[0].teamOnly = 'private';
+    const file = parseFlowbook(JSON.stringify(newer));
+    expect(JSON.stringify(file)).toContain('teamOnly');
+    const copy = makeDeliverable(file, [routing.id], { includeLogos: true });
+    expect(JSON.stringify(copy)).not.toContain('teamOnly');
   });
 
   it('can leave logos out', () => {

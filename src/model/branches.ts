@@ -1,5 +1,5 @@
 import type { FlowEdgeData, FlowNodeData, SheetData } from '../format';
-import type { Positions } from '../layout/elkLayout';
+import type { Positions } from './graph';
 import { computeVisibility, graphOf, reach, reveal, startsOf } from './visibility';
 
 /**

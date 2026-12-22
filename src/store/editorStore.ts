@@ -1,7 +1,6 @@
 import { produce, type Draft } from 'immer';
 import { create } from 'zustand';
 import type { FlowbookFile, SheetData } from '../format';
-import type { Positions } from '../layout/elkLayout';
 import {
   changedSteps,
   collapsibleSteps,
@@ -12,7 +11,7 @@ import {
   type ShownSheet,
 } from '../model/branches';
 import { containersFirst, growContainers, isContainer } from '../model/containers';
-import type { Size } from '../model/graph';
+import type { Positions, Size } from '../model/graph';
 
 /**
  * All editor state lives here. Workbook edits go through `edit`, which records undo history:

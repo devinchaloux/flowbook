@@ -17,6 +17,22 @@ export function newId(): string {
   return crypto.randomUUID();
 }
 
+/**
+ * Put back the fields that checking a document against the schema took out because this
+ * version doesn't know them. Someone still running an older Flowbook can then save a newer
+ * file without wiping what a teammate added. Changes `checked` and returns it.
+ */
+function keepUnknownFields<T>(checked: T, raw: unknown): T {
+  if (typeof checked !== 'object' || checked === null) return checked;
+  if (typeof raw !== 'object' || raw === null) return checked;
+  const to = checked as Record<string, unknown>;
+  for (const [key, value] of Object.entries(raw)) {
+    if (Object.hasOwn(to, key)) keepUnknownFields(to[key], value);
+    else if (key !== '__proto__') to[key] = value;
+  }
+  return checked;
+}
+
 /** Parse the text of a .flowbook file, upgrading older versions. Throws FlowbookFormatError. */
 export function parseFlowbook(text: string): FlowbookFile {
   let raw: unknown;
@@ -32,13 +48,13 @@ export function parseFlowbook(text: string): FlowbookFile {
       `This Flowbook file is damaged:\n${z.prettifyError(result.error)}`,
     );
   }
-  return result.data;
+  return keepUnknownFields(result.data, upgraded);
 }
 
 /** Serialize for saving. Stable two-space JSON keeps files readable and diffs small. */
 export function serializeFlowbook(file: FlowbookFile): string {
   // Validate on the way out too, so a bug can never write a file we can't read back.
-  const checked = FlowbookFileV1.parse(file);
+  const checked = keepUnknownFields(FlowbookFileV1.parse(file), file);
   return JSON.stringify(checked, null, 2) + '\n';
 }
 

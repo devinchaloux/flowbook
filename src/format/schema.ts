@@ -4,8 +4,10 @@ import { z } from 'zod';
  * The .flowbook file format, version 1.
  *
  * A .flowbook file is a JSON document holding one workbook and all of its sheets.
- * Any change to this shape needs a new version number and an upgrade step in migrate.ts,
- * so that older files and older view-only links keep opening.
+ * A new optional field can be added as is: a Flowbook that doesn't know it yet keeps it when it
+ * saves (see parseFlowbook) and leaves it out of client copies. Any other change, including a
+ * new value for an existing field, needs a new version number and an upgrade step in
+ * migrate.ts, so that older files and older view-only links keep opening.
  */
 export const FORMAT_ID = 'flowbook';
 export const CURRENT_VERSION = 1;

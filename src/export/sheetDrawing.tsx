@@ -1,9 +1,9 @@
 import { Position } from '@xyflow/react';
 import type { CSSProperties } from 'react';
 import type { FlowNodeData, SheetData } from '../format';
-import { computeLayout, type Positions } from '../layout/elkLayout';
+import { computeLayout } from '../layout/elkLayout';
 import { containerRects, isContainer, type Rect } from '../model/containers';
-import { DEFAULT_SIZE, type Sizes } from '../model/graph';
+import { DEFAULT_SIZE, type Positions, type Sizes } from '../model/graph';
 import { defaultCollapsed, hasChildren, readerView } from '../model/visibility';
 import { ContainerView } from '../shared/ContainerView';
 import { dashFor, edgeGeometry } from '../shared/edgeGeometry';
