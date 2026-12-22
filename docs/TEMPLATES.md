@@ -18,7 +18,7 @@ To change a template later, open the file itself with **File → Open…** (not 
 
 ## Use a template
 
-- **A new workbook:** on the start screen choose **New from a template…**, then **Open a team template…**, and pick the file in the Templates folder.
+- **A new workbook:** on the start screen choose **Open a team template…**, and pick the file in the Templates folder.
 - **Sheets in the workbook you have open:** choose **From template…** next to the sheet tabs, then **Open a team template…**. Every sheet in the template is added as a copy. (A built-in template fills the sheet you're on instead, if it's empty.)
 
 Either way, Flowbook reads the template once and works on a copy. The new workbook is unsaved, so **Save** asks where to put it, and the template file is never changed. The file picker remembers the Templates folder, so next time it opens there.

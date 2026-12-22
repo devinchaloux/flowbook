@@ -10,6 +10,7 @@ import {
 import { listDrafts, type RecoveryDraft } from '../files/recovery';
 import { useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
+import { TeamTemplateButton, TemplateGallery } from '../templates/TemplateGallery';
 import { installApp } from './installedApp';
 
 export function StartScreen({ onNeedFileInput }: { onNeedFileInput: () => void }) {
@@ -37,9 +38,6 @@ export function StartScreen({ onNeedFileInput }: { onNeedFileInput: () => void }
       <div className="actions">
         <button className="primary" onClick={newWorkbook}>
           New workbook
-        </button>
-        <button onClick={() => useUi.getState().set({ templatesOpen: 'workbook' })}>
-          New from a template…
         </button>
         <button onClick={() => void openFile().then((ok) => ok || onNeedFileInput())}>
           Open a file…
@@ -103,6 +101,14 @@ export function StartScreen({ onNeedFileInput }: { onNeedFileInput: () => void }
           </ul>
         </>
       )}
+      <h2>Start from a template</h2>
+      <TemplateGallery />
+      <div className="muted team-templates">
+        <span>
+          Your team’s own templates are in the Box <strong>Templates</strong> folder.
+        </span>
+        <TeamTemplateButton />
+      </div>
       <StartLog />
     </section>
   );

@@ -17,6 +17,7 @@ import type { FlowNodeData, SheetData } from '../format';
 import { applyPositions, computeLayout, preloadLayout, type Positions } from '../layout/elkLayout';
 import { containerRects, isContainer, updateMembership } from '../model/containers';
 import { DEFAULT_SIZE, findNode } from '../model/graph';
+import type { Guide } from '../model/guides';
 import { getActiveSheet, historyMoveCount, useActiveSheet, useEditor } from '../store/editorStore';
 import { showsMinimap, useUi } from '../store/uiStore';
 import { setCanvasHandle } from './canvasHandle';
@@ -39,6 +40,8 @@ import { resizing } from './resizeState';
 import { OutlineDialog } from './OutlineDialog';
 import { DeletionNotice } from './DeletionNotice';
 import { FindBar } from './FindBar';
+import { AlignmentGuides } from './AlignmentGuides';
+import { snapDrag } from './snapDrag';
 import { StepToolbar } from './SelectionToolbar';
 import { TypeMenu } from './TypeMenu';
 import { useEditorKeyboard } from './useEditorKeyboard';
@@ -176,6 +179,8 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
 
   const dragSession = useRef(0);
   const reconnecting = useRef(false);
+  // The lines that show what a dragged step lines up with (Freeform only).
+  const [guides, setGuides] = useState<Guide[]>([]);
 
   function onNodesChange(changes: NodeChangeset<EditorFlowNode>) {
     const store = useEditor.getState();
@@ -192,12 +197,26 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
     if (moves.length && current && !resizing.current) {
       const rects = containerRects(current, store.sizes);
       const moved = new Set(moves.map((c) => c.id));
+      let snap = { dx: 0, dy: 0 };
+      if (freeform) {
+        const found = snapDrag(
+          current,
+          store.sizes,
+          moves.map((c) => ({ id: c.id, ...c.position! })),
+          { grid: GRID, zoom: flow.getZoom(), view: visibleArea(wrapper.current, flow) },
+        );
+        snap = found;
+        setGuides(moves.some((c) => c.dragging) ? found.guides : []);
+      }
       store.editSheet(
         (s) => {
           for (const c of moves) {
             const node = findNode(s, c.id);
             if (!node || !c.position) continue;
-            const p = { x: Math.round(c.position.x), y: Math.round(c.position.y) };
+            const p = {
+              x: Math.round(c.position.x + snap.dx),
+              y: Math.round(c.position.y + snap.dy),
+            };
             const rect = rects.get(node.id);
             if (!rect) {
               node.position = p;
@@ -295,6 +314,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
           showDropTarget(dragged.length === 1 ? dropTargetOf(event, node.id) : null);
         }}
         onNodeDragStop={(event, node, dragged) => {
+          setGuides([]);
           const store = useEditor.getState();
           const merge = `drag:${dragSession.current}`;
           // Dropped inside a container: join it. Dropped outside its own: leave it.
@@ -388,13 +408,12 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         deleteKeyCode={null}
         disableKeyboardA11y
         zoomOnDoubleClick={false}
-        snapToGrid={freeform}
-        snapGrid={[GRID, GRID]}
         minZoom={0.1}
         maxZoom={2.5}
         proOptions={{ hideAttribution: true }}
       >
         <Background gap={GRID} size={1} />
+        <AlignmentGuides guides={guides} />
         {minimapShown && <MiniMap pannable zoomable ariaLabel="Overview" position="bottom-left" />}
         <ZoomControl zoom={zoom} />
         <DeletionNotice />
@@ -494,6 +513,18 @@ function dropTarget(event: MouseEvent | TouchEvent) {
   // Steps only: groups and lanes don't take connectors.
   const onto = under?.closest<HTMLElement>('.react-flow__node-shape')?.dataset.id;
   return { point, under, onto };
+}
+
+/** The part of the sheet on screen, in its own coordinates. */
+function visibleArea(
+  el: HTMLElement | null,
+  flow: { screenToFlowPosition: (p: { x: number; y: number }) => { x: number; y: number } },
+) {
+  const rect = el?.getBoundingClientRect();
+  if (!rect) return undefined;
+  const a = flow.screenToFlowPosition({ x: rect.left, y: rect.top });
+  const b = flow.screenToFlowPosition({ x: rect.right, y: rect.bottom });
+  return { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y };
 }
 
 function centerOf(
@@ -620,24 +651,27 @@ const OPEN_SETTLE_MS = 3000;
 /**
  * Show the sheet readably once its steps are measured and laid out, when it first opens.
  * Steps can still change size just after (when web fonts arrive) and be laid out again:
- * until the person moves the view or edits, that shows the sheet readably again too.
+ * until the person moves the view, picks a step or edits, that shows the sheet readably again too.
  * Returns the handler for React Flow's onMoveStart.
  */
 function useOpenView(sheet: SheetData, zoom: CanvasZoom) {
-  const opened = useRef<{ at: number; history: number } | null>(null);
+  const opened = useRef<{ at: number; history: number; selection: unknown } | null>(null);
   const moved = useRef(false);
   const settled = useEditor((s) => !s.layoutPending && !s.layoutRunning);
   const sizes = useEditor((s) => s.sizes);
   const measured = sheet.nodes.every((n) => sizes[n.id] || isContainer(n));
   useEffect(() => {
     if (!settled || !measured || moved.current) return;
-    const history = useEditor.getState().past.length;
+    const { past, selection, editing } = useEditor.getState();
+    const history = past.length;
     if (!opened.current) {
-      opened.current = { at: performance.now(), history };
+      opened.current = { at: performance.now(), history, selection };
       // An empty sheet stays where it is, so adding the first steps doesn't move the view.
       if (sheet.nodes.length === 0) moved.current = true;
     } else if (
       history !== opened.current.history ||
+      selection !== opened.current.selection ||
+      editing !== null ||
       performance.now() - opened.current.at > OPEN_SETTLE_MS
     ) {
       moved.current = true;
