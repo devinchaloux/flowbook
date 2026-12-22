@@ -35,7 +35,7 @@ Flowbook/
 | Who it's for   | The team                                                         | The client                                                |
 | Can be edited  | Yes, in Flowbook                                                 | No. It's a read-only snapshot                             |
 | What's in it   | Every sheet: drafts, internal notes, everything                  | Only the sheets you choose when you share                 |
-| When it's made | You save it (autosave saves a moment after each change, when on) | **Share…** in the top bar, each time you want to send one |
+| When it's made | You save it (autosave saves a moment after each change, when on) | **Share…** or **Export…**, each time you want to send one |
 
 A deliverable doesn't change when the workbook does. After changes, make it again and send the new one. The **Version** box on the PDF cover helps clients tell versions apart.
 
@@ -45,10 +45,10 @@ A deliverable doesn't change when the workbook does. After changes, make it agai
 
 | The client needs…                       | Send                                | How                                                                                                                                                                                        |
 | --------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| A document to read, print or sign off   | **PDF**                             | Share → **Save PDF…** into the client's Box folder. Box previews it without a download.                                                                                                    |
+| A document to read, print or sign off   | **PDF**                             | Export → **Save PDF…** into the client's Box folder. Box previews it without a download.                                                                                                   |
 | To explore: search, open/close branches | **HTML file**                       | Share → **Save HTML file…** into the client's Box folder. Box's preview doesn't run it, so the client downloads it and opens it in their browser. It works offline and contacts no server. |
 | A quick look, without a file            | **View-only link**                  | Share → copy the link. The diagram is inside the link itself, so **anyone with the link can open it, and it can't be taken back.** Use a PDF or HTML file in Box for anything sensitive.   |
-| A picture for a slide or a doc          | **PNG** (or SVG for crisp resizing) | Share → **Picture of this sheet**. The viewer's **Save picture** button does the same for what's on screen.                                                                                |
+| A picture for a slide or a doc          | **PNG** (or SVG for crisp resizing) | Export → **PNG** or **SVG**. The viewer's **Save picture** button does the same for what's on screen.                                                                                      |
 
 Clients don't need an account, Box access to the working file, or Flowbook installed for any of these.
 

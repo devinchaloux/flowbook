@@ -51,8 +51,11 @@ test.describe('open questions, internal notes and the summary', () => {
     const html = await files.read(await files.lastSuggested());
     expect(html).toContain('Is 200 still the cutoff?');
     expect(html).not.toContain('disagrees');
-    await dialog.getByRole('button', { name: 'Save SVG…' }).click();
-    await expect(dialog.getByRole('status')).toContainText('.svg');
+    await dialog.getByRole('button', { name: /Export a PDF or picture/ }).click();
+    const exporting = page.getByRole('dialog', { name: 'Export' });
+    await exporting.getByRole('radio', { name: 'SVG' }).check();
+    await exporting.getByRole('button', { name: 'Save SVG…' }).click();
+    await expect(exporting.getByRole('status')).toContainText('.svg');
     const svg = await files.read(await files.lastSuggested());
     expect(svg).toMatch(/>\s*\?\s*</);
     expect(svg).not.toMatch(/internal|disagrees/i);

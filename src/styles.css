@@ -27,7 +27,21 @@
   padding: 8px 12px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
-  flex-wrap: wrap;
+}
+/* One row, so nothing below moves when the save status changes: a long name shortens first. */
+.topbar > * {
+  flex: none;
+}
+.topbar > .workbook-title {
+  flex: 0 1 auto;
+}
+.topbar > .spacer {
+  flex: 1 0 0;
+}
+@media (max-width: 1040px) {
+  .topbar {
+    flex-wrap: wrap;
+  }
 }
 .app-name {
   font-weight: 700;
@@ -39,6 +53,7 @@
 .workbook-name {
   border-color: transparent;
   max-width: 360px;
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -285,8 +300,16 @@ label.check {
   padding: 16px;
 }
 .start {
-  max-width: 640px;
+  max-width: 760px;
   margin: 48px auto;
+}
+.team-templates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 16px;
 }
 .start h1 {
   font-size: 24px;
@@ -753,7 +776,7 @@ dialog h2 {
   margin: 4px 0 0;
   font-size: 15px;
 }
-.share .sheet-choices {
+.sheet-choices {
   padding-left: 24px;
   display: flex;
   flex-direction: column;
@@ -764,34 +787,137 @@ dialog h2 {
   font-size: 12px;
   color: var(--muted);
 }
-.share .pdf-options {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.share .pdf-options label,
-.share .version-label {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: 13px;
-  color: var(--muted);
-}
-.share .pdf-options select {
-  width: auto;
-}
-.share .version-label {
-  width: min(320px, 100%);
-}
-.share .choice-row {
-  display: flex;
-  gap: 16px;
-  flex-wrap: wrap;
-}
 .share-status {
   background: var(--accent-soft);
   border-radius: 6px;
   padding: 8px 10px;
+}
+.share .to-export {
+  margin-right: auto;
+}
+
+/* Export dialog: options on the left, what you'll get on the right */
+.settings.export {
+  width: min(960px, 94vw);
+  height: min(720px, 90vh);
+  overflow: hidden;
+}
+.export h2,
+.export p {
+  margin: 0;
+}
+.export-columns {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  gap: 20px;
+}
+.export-options {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  /* Room for focus rings, which the scrolling edge would cut off. */
+  padding: 3px;
+}
+.export-extras {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.format-choice {
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 3px;
+  gap: 3px;
+}
+.settings .format-choice label {
+  position: relative;
+  flex: 1;
+  align-items: center;
+  padding: 5px 0;
+  border-radius: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.settings .format-choice label.on {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.format-choice label:focus-within:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+}
+.format-choice input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.export-preview {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+  background: #eceff4;
+  border-radius: var(--radius);
+}
+.export-preview > img,
+.preview-page canvas {
+  background: #fff;
+  box-shadow: 0 1px 6px rgb(16 24 40 / 18%);
+  transition: opacity 0.15s;
+}
+.export-preview.drawing > img,
+.export-preview.drawing canvas {
+  opacity: 0.5;
+}
+.export-preview > img {
+  max-width: 100%;
+  max-height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.preview-page {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.preview-pages {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.settings.export .actions {
+  flex-wrap: nowrap;
+  margin-top: 0;
+}
+.export-status {
+  flex: 1;
+  font-size: 13px;
+}
+@media (max-width: 760px) {
+  .settings.export {
+    height: auto;
+    overflow: auto;
+  }
+  .export-columns {
+    grid-template-columns: 1fr;
+  }
+  .export-preview {
+    height: 420px;
+  }
 }
 
 .legend-names {
@@ -858,13 +984,31 @@ dialog h2 {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
   text-align: left;
-  padding: 12px;
+  padding: 0;
+  overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--panel);
   cursor: pointer;
+}
+.template-picture {
+  width: 100%;
+  aspect-ratio: 15 / 8;
+  flex: none;
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+}
+.template-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.template-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px 12px;
 }
 .template-card:hover,
 .template-card:focus-visible {
@@ -1218,4 +1362,20 @@ dialog.settings[aria-label='Settings'] {
 .canvas .branch-toggle:not(.closed):hover {
   background: var(--accent);
   color: #fff;
+}
+
+/* Alignment guides while dragging on a Freeform sheet */
+.alignment-guides {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 5;
+}
+.alignment-guides path {
+  fill: none;
+  stroke: #d6336c;
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
 }

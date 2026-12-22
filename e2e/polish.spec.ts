@@ -107,6 +107,16 @@ test.describe('Fixes from the second UX review', () => {
     expect(await files.read('Example.flowbook')).toBe(sample);
   });
 
+  test('the top bar stays one row when there are changes to save', async ({ page, files }) => {
+    await openSample(page, files);
+    await settled(page);
+    const bar = page.locator('.topbar');
+    const before = (await bar.boundingBox())!.height;
+    await page.getByRole('button', { name: 'Add sheet' }).click();
+    await expect(page.getByText('Unsaved changes')).toBeVisible();
+    expect((await bar.boundingBox())!.height).toBe(before);
+  });
+
   test('renaming a step keeps it where it is', async ({ page, files }) => {
     await openSample(page, files);
     await settled(page);
