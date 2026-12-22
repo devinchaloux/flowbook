@@ -1018,7 +1018,9 @@ dialog.settings[aria-label='Settings'] {
   top: calc(100% + 6px);
   left: 0;
   z-index: 10;
+  width: max-content;
   min-width: 180px;
+  max-width: 300px;
   max-height: 340px;
   overflow: auto;
   padding: 4px;

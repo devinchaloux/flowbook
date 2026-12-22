@@ -19,7 +19,7 @@ const base = {
 
 describe('placeToolbar', () => {
   it('sits centered just above the selection, clear of its "+"', () => {
-    expect(placeToolbar(base)).toEqual({ x: 450, y: 348, docked: false });
+    expect(placeToolbar(base)).toEqual({ x: 450, y: 341, docked: false });
   });
 
   it('goes past the label of the connector leading in', () => {
@@ -28,12 +28,12 @@ describe('placeToolbar', () => {
   });
 
   it('goes below when a step is in the way above, or the top is too near', () => {
-    expect(placeToolbar({ ...base, steps: [box(500, 300, 200, 60)] }).y).toBe(498);
-    expect(placeToolbar({ ...base, target: box(500, 20, 200, 80) }).y).toBe(118);
+    expect(placeToolbar({ ...base, steps: [box(500, 300, 200, 60)] }).y).toBe(505);
+    expect(placeToolbar({ ...base, target: box(500, 20, 200, 80) }).y).toBe(125);
   });
 
   it('docks at the top when both sides are taken, or the steps are small', () => {
-    const steps = [box(500, 300, 200, 60), box(500, 510, 200, 60)];
+    const steps = [box(500, 300, 200, 60), box(500, 515, 200, 60)];
     expect(placeToolbar({ ...base, steps })).toEqual({ x: 490, y: 12, docked: true });
     expect(placeToolbar({ ...base, zoom: 0.4 })).toEqual({ x: 490, y: 12, docked: true });
   });

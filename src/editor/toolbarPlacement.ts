@@ -19,7 +19,7 @@ const DOCK_BELOW_ZOOM = 0.6;
 const EDGE = 8;
 const DOCK_TOP = 12;
 /** How far a step's "+" buttons reach past its sides, at 100%. */
-const HANDLE = 10;
+const HANDLE = 24;
 
 const overlaps = (a: Box, b: Box) =>
   a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
@@ -63,7 +63,7 @@ export function placeToolbar({
   const canvas = { left: 0, top: 0, right: view.width, bottom: view.height };
   if (zoom >= DOCK_BELOW_ZOOM && overlaps(target, canvas)) {
     const x = within((target.left + target.right - size.width) / 2);
-    const gap = HANDLE * zoom + EDGE;
+    const gap = HANDLE * zoom + 1;
     const above = target.top - gap - size.height;
     const below = target.bottom + gap;
     // A label in the way: go past it, on the same side of the step.

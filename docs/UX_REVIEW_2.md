@@ -8,6 +8,8 @@ Fixed on the `claude/fix-sprint-ux2` branch (after the Phase 6.4 keys and icons)
 
 Fixed next, in what clients receive: **M5** steps sit centered over their branches and straight chains stay straight, **M10** PDFs split a sheet across pages when fitting it on one would print its steps under 8 pt, **M11** the browser's Back returns to the previous sheet, and a link can open on a given sheet.
 
+Fixed next, in the editor: **H5** the step toolbar sits where it covers no step, label or panel, and docks at the top of the canvas when there is no room or the zoom is under 60%, **M2** one list of step types with icons in every picker, **M4** each HubSpot type has its own default color, **M14** an empty sheet offers a trigger, a list or a template, then shows the keys that build, **L1** adding and naming a step undo together, **L2** only the step being pointed at shows its "+", **L3** the shortcuts list is grouped and opens at its top, **L4** finer zoom steps, and Fit keeps clear of the zoom bar, **L5** Find brings a match that is out of sight to the middle, **L7** the notes marker opens the notes, **L8** only File and Help show with no workbook open.
+
 ## Verdict
 
 Phases 6.1–6.4 fixed the structure. Scrolling, quick-add "+", context menus, the toolbar on the selection, the details panel that opens on demand, find and the menu bar all work. For someone who knows the keys, Flowbook is now fast: a 10-step HubSpot flow takes **1 click and 25 key presses** plus the step names.
