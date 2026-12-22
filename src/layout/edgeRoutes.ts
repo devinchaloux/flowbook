@@ -1,0 +1,488 @@
+import type { FlowEdgeData, LayoutDirection } from '../format';
+
+/**
+ * Keeps connectors honest. A connector normally takes the plain route: out of its step, across
+ * halfway, and into the next one. Where branches rejoin, skip ahead or loop back, that route can
+ * run behind other steps or along another connector, and the diagram then says something untrue.
+ * Those connectors, and only those, get a route of their own through the gaps between steps.
+ *
+ * Routes come from where the steps are, not from the layout engine, so they work the same on
+ * Tidy and Freeform sheets, while dragging, in files saved before this existed, and in every
+ * client copy. Nothing is stored, and no step moves.
+ */
+
+export interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Out of the step to `out`, across to `lane`, along it to `into`, then across to the target. */
+export interface Bends {
+  out: number;
+  lane: number;
+  into: number;
+}
+
+export interface EdgeRoute {
+  /** Missing when the plain route is fine and only the label moves. */
+  bends?: Bends;
+  /** Where the label goes, when the usual place would sit on another connector. */
+  label?: { x: number; y: number };
+}
+
+/** The label's usual place: this far before the step it leads to. */
+export const LABEL_BEFORE_DOWN = 26;
+export const LABEL_BEFORE_RIGHT = 44;
+
+/** Room to keep between a rerouted connector and other steps; less if there is no other way. */
+const CLEARANCES = [8, 3];
+/** A plain connector this close to a step's edge seems to touch it. */
+const GRAZE = 6;
+/** Shortest first and last stretch, so the arrowhead has room. */
+const STUB = 16;
+/** Places to turn, measured from the step a connector leaves or enters. */
+const TURNS = [20, 28, 36, 44, 52];
+/** Places to pass a step, measured from its side. 20 is the middle of the usual gap. */
+const PASSES = [20, 12, 28, 36];
+/** Two connectors closer than this, side by side, look like one. */
+const APART = 6;
+/** Sharing a line for less than this is only a touch. */
+const TOUCH = 8;
+/** Centers this close count as lined up (see ALIGNED in edgeGeometry). */
+const ALIGNED = 4;
+/** Stop looking once this many more places to pass haven't bettered the best. */
+const ENOUGH = 40;
+/**
+ * Either side is often as good. Steps measure a hair differently in the editor, a client copy and
+ * a PDF, so without a preference the same loop could go left in one and right in another.
+ */
+const FIRST_SIDE_COST = 12;
+/** A sidestep this small looks like a mistake; a wider one is worth a little extra length. */
+const SMALL_STEP = 12;
+const SMALL_STEP_COST = 40;
+const OVERLAP_COST = 400;
+const CROSSING_COST = 25;
+const BEND_COST = 30;
+
+/**
+ * Everything below works in one frame, with the flow going down. A left-to-right sheet is
+ * turned on its side first: `a` runs across the flow and `b` along it.
+ */
+interface Rect {
+  a1: number;
+  a2: number;
+  b1: number;
+  b2: number;
+}
+
+interface Drawn {
+  edge: FlowEdgeData;
+  parts: Rect[];
+  bends?: Bends;
+}
+
+const toRect = (box: Box, down: boolean): Rect =>
+  down
+    ? { a1: box.x, a2: box.x + box.width, b1: box.y, b2: box.y + box.height }
+    : { a1: box.y, a2: box.y + box.height, b1: box.x, b2: box.x + box.width };
+
+const middle = (r: Rect) => (r.a1 + r.a2) / 2;
+
+/** The straight stretches through these points, leaving out any of no length. */
+function partsOf(points: [number, number][]): Rect[] {
+  const parts: Rect[] = [];
+  for (let i = 1; i < points.length; i++) {
+    const [a, b] = points[i - 1]!;
+    const [c, d] = points[i]!;
+    if (a === c && b === d) continue;
+    parts.push({ a1: Math.min(a, c), a2: Math.max(a, c), b1: Math.min(b, d), b2: Math.max(b, d) });
+  }
+  return parts;
+}
+
+const partsVia = (from: Rect, to: Rect, { out, lane, into }: Bends) =>
+  partsOf([
+    [middle(from), from.b2],
+    [middle(from), out],
+    [lane, out],
+    [lane, into],
+    [middle(to), into],
+    [middle(to), to.b1],
+  ]);
+
+/** The route a connector takes by itself, or null where the target isn't further along. */
+function plainParts(from: Rect, to: Rect): Rect[] | null {
+  if (to.b1 - from.b2 < 2 * STUB) return null;
+  const start = middle(from);
+  const end = middle(to);
+  if (Math.abs(start - end) <= ALIGNED) {
+    return partsOf([
+      [end, from.b2],
+      [end, to.b1],
+    ]);
+  }
+  const half = (from.b2 + to.b1) / 2;
+  return partsVia(from, to, { out: half, lane: end, into: half });
+}
+
+const covers = (part: Rect, box: Rect, room: number) =>
+  part.a1 < box.a2 + room &&
+  part.a2 > box.a1 - room &&
+  part.b1 < box.b2 + room &&
+  part.b2 > box.b1 - room;
+
+/** How far two stretches run along the same line. */
+function shared(p: Rect, q: Rect): number {
+  const pAcross = p.b1 === p.b2;
+  if (pAcross !== (q.b1 === q.b2)) return 0;
+  if (pAcross) {
+    if (Math.abs(p.b1 - q.b1) >= APART) return 0;
+    return Math.min(p.a2, q.a2) - Math.max(p.a1, q.a1);
+  }
+  if (Math.abs(p.a1 - q.a1) >= APART) return 0;
+  return Math.min(p.b2, q.b2) - Math.max(p.b1, q.b1);
+}
+
+/** Connectors from one step, or into one step, may share a line: that reads correctly. */
+const related = (e: FlowEdgeData, f: FlowEdgeData) =>
+  e.source === f.source || e.target === f.target;
+
+/** What a straight stretch at one place could run into. */
+interface Track {
+  /** Steps in the way, as stretches of the track. */
+  blocks: [number, number][];
+  /** Where other connectors cross it. */
+  crossed: number[];
+  /** Other connectors that run along it. */
+  beside: [number, number][];
+}
+
+/**
+ * What is where, filed by position both ways, so that looking along one line of a sheet of
+ * hundreds of steps doesn't mean looking at all of them.
+ */
+class Places {
+  private columns = new Map<number, Filed[]>();
+  private rows = new Map<number, Filed[]>();
+
+  add(rect: Rect, edge?: FlowEdgeData) {
+    const item = { rect, edge };
+    file(this.columns, rect.a1, rect.a2, item);
+    file(this.rows, rect.b1, rect.b2, item);
+  }
+  /** Everything a line at `at` could meet or come close to. */
+  near(at: number, along: boolean): Filed[] {
+    return (along ? this.columns : this.rows).get(Math.floor(at / CELL)) ?? [];
+  }
+}
+
+/** A step, or a stretch of a connector. */
+interface Filed {
+  rect: Rect;
+  edge: FlowEdgeData | undefined;
+}
+
+const CELL = 128;
+function file(map: Map<number, Filed[]>, low: number, high: number, item: Filed) {
+  const last = Math.floor((high + CLEARANCES[0]!) / CELL);
+  for (let i = Math.floor((low - CLEARANCES[0]!) / CELL); i <= last; i++) {
+    const cell = map.get(i);
+    if (cell) cell.push(item);
+    else map.set(i, [item]);
+  }
+}
+
+interface Surroundings {
+  places: Places;
+  /** Places to pass between steps, in order. */
+  lanes: number[];
+  from: Rect;
+  to: Rect;
+  room: number;
+}
+
+/** Everything met by a line across the flow at `b`, or (`along`) one running with it at `a`. */
+function trackAt(at: number, along: boolean, edge: FlowEdgeData, near: Surroundings): Track {
+  const { places, from, to, room } = near;
+  const track: Track = { blocks: [], crossed: [], beside: [] };
+  for (const { rect, edge: other } of places.near(at, along)) {
+    const [low, high, start, end] = along
+      ? [rect.a1, rect.a2, rect.b1, rect.b2]
+      : [rect.b1, rect.b2, rect.a1, rect.a2];
+    if (!other) {
+      // The connector touches its own two steps, but may not run through them either.
+      const space = rect === from || rect === to ? 0 : room;
+      if (at > low - space && at < high + space) track.blocks.push([start - space, end + space]);
+    } else if (related(other, edge)) continue;
+    else if (start === end) {
+      if (at > low && at < high) track.crossed.push(start);
+    } else if (Math.abs(at - low) < APART) track.beside.push([start, end]);
+  }
+  return track;
+}
+
+/** What it costs to follow a track between two places. Infinity when a step is in the way. */
+function costOf(track: Track, p: number, q: number): number {
+  const low = Math.min(p, q);
+  const high = Math.max(p, q);
+  if (low === high) return 0;
+  if (track.blocks.some(([start, end]) => low < end && high > start)) return Infinity;
+  let cost = 0;
+  for (const at of track.crossed) if (at > low && at < high) cost += CROSSING_COST;
+  for (const [start, end] of track.beside)
+    if (Math.min(high, end) - Math.max(low, start) > TOUCH) cost += OVERLAP_COST;
+  return cost;
+}
+
+/** Every place to pass a step on either side, in order. */
+function lanesBetween(boxes: Rect[]): number[] {
+  const lanes = new Set<number>();
+  for (const box of boxes) {
+    for (const pass of PASSES) {
+      lanes.add(Math.round(box.a1 - pass));
+      lanes.add(Math.round(box.a2 + pass));
+    }
+  }
+  return [...lanes].sort((a, b) => a - b);
+}
+
+/** Lanes by how far out of the way they are: the two ends, those between, then outward. */
+function* nearestFirst(lanes: number[], start: number, end: number): Generator<number> {
+  yield start;
+  if (end !== start) yield end;
+  const low = Math.min(start, end);
+  const high = Math.max(start, end);
+  let right = 0;
+  for (let size = lanes.length; right < size;) {
+    const mid = (right + size) >> 1;
+    if (lanes[mid]! < low) right = mid + 1;
+    else size = mid;
+  }
+  let left = right - 1;
+  for (; right < lanes.length && lanes[right]! <= high; right++) yield lanes[right]!;
+  while (left >= 0 || right < lanes.length) {
+    const before = left >= 0 ? low - lanes[left]! : Infinity;
+    const after = right < lanes.length ? lanes[right]! - high : Infinity;
+    yield before <= after ? lanes[left--]! : lanes[right++]!;
+  }
+}
+
+/** The cheapest clear way round: short, with few turns, not along or across others. */
+function wayRound(edge: FlowEdgeData, near: Surroundings): Drawn | null {
+  const { from, to } = near;
+  const start = middle(from);
+  const end = middle(to);
+  const half = (from.b2 + to.b1) / 2;
+  const roomy = to.b1 - from.b2 >= 2 * STUB;
+  const first = trackAt(start, true, edge, near);
+  const last = trackAt(end, true, edge, near);
+  // Places to turn that can be reached at all, with what it costs to get there.
+  const turns = (places: number[], stub: Track, edgeOfStep: number) =>
+    [...(roomy ? [half] : []), ...places]
+      .map((at) => ({
+        at,
+        cost: costOf(stub, edgeOfStep, at),
+        track: trackAt(at, false, edge, near),
+      }))
+      .filter(({ cost }) => cost < Infinity);
+  const outs = turns(
+    TURNS.map((t) => from.b2 + t),
+    first,
+    from.b2,
+  );
+  const intos = turns(
+    TURNS.map((t) => to.b1 - t),
+    last,
+    to.b1,
+  );
+  const reach = (lane: number) => Math.abs(lane - start) + Math.abs(lane - end);
+
+  let best: Bends | null = null;
+  let bestCost = Infinity;
+  let since = 0;
+  for (const lane of nearestFirst(near.lanes, start, end)) {
+    if (reach(lane) >= bestCost || (best && ++since > ENOUGH)) break;
+    const leave = outs
+      .map((o) => ({ at: o.at, cost: o.cost + costOf(o.track, start, lane) }))
+      .filter(({ cost }) => cost < Infinity);
+    if (!leave.length) continue;
+    const enter = intos
+      .map((i) => ({ at: i.at, cost: i.cost + costOf(i.track, lane, end) }))
+      .filter(({ cost }) => cost < Infinity);
+    if (!enter.length) continue;
+    // Not worth a closer look if even its cheapest turns cost more than what's been found.
+    const least =
+      reach(lane) + Math.min(...leave.map((o) => o.cost)) + Math.min(...enter.map((i) => i.cost));
+    if (least >= bestCost) continue;
+    const aside = Math.min(...[start, end].map((at) => Math.abs(lane - at) || Infinity));
+    const side =
+      (lane < Math.min(start, end) - ALIGNED ? FIRST_SIDE_COST : 0) +
+      (aside < SMALL_STEP ? SMALL_STEP_COST : 0);
+    const track = trackAt(lane, true, edge, near);
+    const bends = (lane === start ? 0 : BEND_COST) + (lane === end ? 0 : BEND_COST);
+    for (const out of leave) {
+      for (const into of enter) {
+        const cost =
+          side +
+          reach(lane) +
+          Math.abs(into.at - out.at) +
+          bends +
+          (out.at === into.at ? 0 : BEND_COST) +
+          (out.at - from.b2) / 8 +
+          out.cost +
+          into.cost;
+        if (cost >= bestCost) continue;
+        const total = cost + costOf(track, out.at, into.at);
+        if (total >= bestCost) continue;
+        bestCost = total;
+        since = 0;
+        best = { out: out.at, lane, into: into.at };
+      }
+    }
+  }
+  return best && { edge, parts: partsVia(from, to, best), bends: best };
+}
+
+const LABEL_HEIGHT = 20;
+const labelWidth = (text: string) => Math.min(220, text.length * 7 + 16);
+
+/**
+ * Somewhere on the connector's own line for its label, if the usual place is on a line that
+ * another connector shares: there, "No" would seem to belong to the wrong one.
+ */
+function labelPlace(
+  line: Drawn,
+  to: Rect,
+  drawn: Drawn[],
+  boxes: Rect[],
+  taken: Rect[],
+  down: boolean,
+): { a: number; b: number } | null {
+  const usual = {
+    a: middle(to),
+    b: to.b1 - (down ? LABEL_BEFORE_DOWN : LABEL_BEFORE_RIGHT),
+  };
+  const others = drawn.filter((d) => d !== line);
+  const around = ({ a, b }: { a: number; b: number }, wide: number, tall: number): Rect => ({
+    a1: a - wide / 2,
+    a2: a + wide / 2,
+    b1: b - tall / 2,
+    b2: b + tall / 2,
+  });
+  const onOther = (area: Rect) => others.some((d) => d.parts.some((p) => covers(p, area, 0)));
+  const width = labelWidth(line.edge.label ?? '');
+  const [wide, tall] = down ? [width, LABEL_HEIGHT] : [LABEL_HEIGHT, width];
+  const ownsUsual = line.parts.some((p) => covers(p, around(usual, 2, 2), 0));
+  // Where another connector joins just here, the label would cover the join.
+  const joins = others.some(
+    (d) =>
+      d.edge.target === line.edge.target &&
+      d.parts.some((p) => covers(p, around(usual, 4, tall), 0)),
+  );
+  if (ownsUsual && !joins && !onOther(around(usual, 4, 4))) {
+    taken.push(around(usual, wide, tall));
+    return null;
+  }
+  // Longest stretches first, each tried in the middle and then nearer its ends.
+  const size = (p: Rect) => p.a2 - p.a1 + p.b2 - p.b1;
+  for (const part of [...line.parts].sort((p, q) => size(q) - size(p))) {
+    for (const at of [0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9]) {
+      const point = {
+        a: part.a1 + (part.a2 - part.a1) * at,
+        b: part.b1 + (part.b2 - part.b1) * at,
+      };
+      const area = around(point, wide, tall);
+      if (onOther(area) || boxes.some((b) => covers(area, b, 2))) continue;
+      if (taken.some((t) => covers(area, t, 2))) continue;
+      taken.push(area);
+      return point;
+    }
+  }
+  return null;
+}
+
+/**
+ * Routes for the connectors that need one. `boxes` holds the steps as drawn, by id; leave out
+ * open groups and lanes, which connectors may cross.
+ */
+export function routeEdges(
+  edges: readonly FlowEdgeData[],
+  boxes: ReadonlyMap<string, Box>,
+  direction: LayoutDirection,
+): Map<string, EdgeRoute> {
+  const down = direction !== 'right';
+  const rects = new Map([...boxes].map(([id, box]) => [id, toRect(box, down)]));
+  const all = [...rects.values()];
+  const places = new Places();
+  for (const rect of all) places.add(rect);
+  const drawn: Drawn[] = [];
+  const draw = (line: Drawn) => {
+    drawn.push(line);
+    for (const part of line.parts) places.add(part, line.edge);
+  };
+  const blocked: { edge: FlowEdgeData; from: Rect; to: Rect }[] = [];
+
+  for (const edge of edges) {
+    const from = rects.get(edge.source);
+    const to = rects.get(edge.target);
+    // Straight and curved connectors are the author's choice, and stay as they are.
+    if (!from || !to || from === to || (edge.style?.shape ?? 'orthogonal') !== 'orthogonal')
+      continue;
+    const parts = plainParts(from, to);
+    const fine =
+      parts &&
+      !parts.some((part) => {
+        const along = part.a1 === part.a2;
+        return places.near(along ? part.a1 : part.b1, along).some(({ rect, edge: other }) => {
+          if (other) return !related(other, edge) && shared(part, rect) > TOUCH;
+          return rect !== from && rect !== to && covers(part, rect, GRAZE);
+        });
+      });
+    if (fine) draw({ edge, parts });
+    else blocked.push({ edge, from, to });
+  }
+
+  const lanes = blocked.length ? lanesBetween(all) : [];
+  // Short ones first: they have the fewest ways round.
+  const span = ({ from, to }: { from: Rect; to: Rect }) =>
+    Math.abs(middle(from) - middle(to)) + Math.abs(to.b1 - from.b2);
+  for (const { edge, from, to } of blocked.sort((p, q) => span(p) - span(q))) {
+    let found: Drawn | null = null;
+    for (const room of CLEARANCES) found ??= wayRound(edge, { places, lanes, from, to, room });
+    if (found) draw(found);
+    else {
+      const parts = plainParts(from, to);
+      if (parts) draw({ edge, parts });
+    }
+  }
+
+  const routes = new Map<string, EdgeRoute>();
+  const taken: Rect[] = [];
+  for (const line of drawn) {
+    const label = line.edge.label
+      ? labelPlace(line, rects.get(line.edge.target)!, drawn, all, taken, down)
+      : null;
+    if (!line.bends && !label) continue;
+    routes.set(line.edge.id, {
+      ...(line.bends ? { bends: line.bends } : {}),
+      ...(label ? { label: down ? { x: label.a, y: label.b } : { x: label.b, y: label.a } } : {}),
+    });
+  }
+  return routes;
+}
+
+/** Are these the same route? Lets a canvas keep the connectors that didn't change. */
+export function sameRoute(a: EdgeRoute | undefined, b: EdgeRoute | undefined): boolean {
+  return (
+    a === b ||
+    (!!a &&
+      !!b &&
+      a.bends?.out === b.bends?.out &&
+      a.bends?.lane === b.bends?.lane &&
+      a.bends?.into === b.bends?.into &&
+      a.label?.x === b.label?.x &&
+      a.label?.y === b.label?.y)
+  );
+}

@@ -19,6 +19,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { FlowEdgeData, FlowNodeData, LayoutDirection, SheetData } from '../format';
+import { routeEdges, type EdgeRoute } from '../layout/edgeRoutes';
 import { computeLayout } from '../layout/elkLayout';
 import {
   childrenOf,
@@ -58,7 +59,13 @@ type ViewNodeData = {
   match: boolean;
 };
 type ViewFlowNode = Node<ViewNodeData, 'view'>;
-type ViewEdgeData = { edge: FlowEdgeData; dim: boolean; route: boolean };
+type ViewEdgeData = {
+  edge: FlowEdgeData;
+  dim: boolean;
+  route: boolean;
+  /** Its way round other steps, if it needs one. */
+  way?: EdgeRoute;
+};
 type ViewFlowEdge = Edge<ViewEdgeData, 'view'>;
 
 const ViewNode = memo(function ViewNode({ data, selected }: NodeProps<ViewFlowNode>) {
@@ -98,7 +105,7 @@ const ViewNode = memo(function ViewNode({ data, selected }: NodeProps<ViewFlowNo
 const ViewEdge = memo(function ViewEdge(props: EdgeProps<ViewFlowEdge>) {
   const { id, data, markerEnd } = props;
   const edge = data?.edge;
-  const { path, labelX, labelY } = edgeGeometry(props, edge);
+  const { path, labelX, labelY } = edgeGeometry(props, edge, data?.way);
   const state = data?.route ? ' route' : data?.dim ? ' dim' : '';
   return (
     <>
@@ -331,31 +338,42 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
     sheet.layoutDirection,
   ]);
 
+  const shownEdges = useMemo(
+    () =>
+      view.sheet.edges.filter(
+        (e) =>
+          visible.has(e.source) &&
+          visible.has(e.target) &&
+          (!collapsed.has(e.source) || closed.has(e.source)),
+      ),
+    [view.sheet.edges, visible, collapsed, closed],
+  );
+  const ways = useMemo(() => {
+    const steps = nodes
+      .filter((n) => n.type === 'view' || (n.type === 'container' && n.data.closed !== null))
+      .map((n) => [n.id, { ...n.position, ...(sizes[n.id] ?? DEFAULT_SIZE) }] as const);
+    return routeEdges(shownEdges, new Map(steps), sheet.layoutDirection);
+  }, [nodes, sizes, shownEdges, sheet.layoutDirection]);
+
   const edges = useMemo(
     (): ViewFlowEdge[] =>
-      view.sheet.edges
-        .filter(
-          (e) =>
-            visible.has(e.source) &&
-            visible.has(e.target) &&
-            (!collapsed.has(e.source) || closed.has(e.source)),
-        )
-        .map((edge) => ({
-          id: edge.id,
-          type: 'view',
-          source: edge.source,
-          target: edge.target,
-          sourceHandle: down ? 'b' : 'r',
-          targetHandle: down ? 't' : 'l',
-          data: {
-            edge,
-            route: !!route?.edges.has(edge.id),
-            dim: !!route && !route.edges.has(edge.id),
-          },
-          markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18 },
-          focusable: false,
-        })),
-    [view.sheet.edges, visible, collapsed, closed, down, route],
+      shownEdges.map((edge) => ({
+        id: edge.id,
+        type: 'view',
+        source: edge.source,
+        target: edge.target,
+        sourceHandle: down ? 'b' : 'r',
+        targetHandle: down ? 't' : 'l',
+        data: {
+          edge,
+          way: ways.get(edge.id),
+          route: !!route?.edges.has(edge.id),
+          dim: !!route && !route.edges.has(edge.id),
+        },
+        markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18 },
+        focusable: false,
+      })),
+    [shownEdges, ways, down, route],
   );
 
   function onNodesChange(changes: NodeChangeset<ViewFlowNode | ViewContainerNode>) {

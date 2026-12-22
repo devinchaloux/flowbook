@@ -1,6 +1,7 @@
 import { Position } from '@xyflow/react';
 import type { CSSProperties } from 'react';
 import type { FlowNodeData, SheetData } from '../format';
+import { routeEdges } from '../layout/edgeRoutes';
 import { computeLayout } from '../layout/elkLayout';
 import { containerRects, isContainer, type Rect } from '../model/containers';
 import { DEFAULT_SIZE, type Positions, type Sizes } from '../model/graph';
@@ -192,6 +193,8 @@ export async function drawSheet(
 
   const down = sheet.layoutDirection !== 'right';
   const labels: { shape: Captured | undefined; x: number; y: number }[] = [];
+  const steps = new Map([...rects].filter(([id]) => !groups.some((g) => g.id === id)));
+  const ways = routeEdges(edges, steps, sheet.layoutDirection);
   for (const edge of edges) {
     const s = rects.get(edge.source);
     const t = rects.get(edge.target);
@@ -213,7 +216,7 @@ export async function drawSheet(
           sourcePosition: Position.Right,
           targetPosition: Position.Left,
         };
-    const { path, labelX, labelY } = edgeGeometry(ends, edge);
+    const { path, labelX, labelY } = edgeGeometry(ends, edge, ways.get(edge.id));
     const dash = dashFor[edge.style?.line ?? 'solid'];
     const area = pathArea(path);
     items.push({
@@ -223,12 +226,7 @@ export async function drawSheet(
       stroke: { color: EDGE_COLOR, width: 1.5, ...(dash ? { dash } : {}) },
     });
     items.push({ ...arrowhead(ends.targetX, ends.targetY, down), area });
-    bounds.add({
-      x: Math.min(ends.sourceX, ends.targetX),
-      y: Math.min(ends.sourceY, ends.targetY),
-      width: Math.abs(ends.targetX - ends.sourceX),
-      height: Math.abs(ends.targetY - ends.sourceY),
-    });
+    bounds.add(area);
     if (edge.label) {
       const shape = captured.get(`label:${edge.id}`);
       if (shape) labels.push({ shape, x: labelX - shape.width / 2, y: labelY - shape.height / 2 });
