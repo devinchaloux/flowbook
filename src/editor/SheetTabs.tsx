@@ -1,5 +1,5 @@
 import { Ellipsis, Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createSheet, newId, type SheetData } from '../format';
 import { useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
@@ -12,6 +12,38 @@ export function SheetTabs() {
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const store = useEditor.getState;
+  const menu = useRef<HTMLUListElement>(null);
+
+  // Start on the menu's first item, and close it on a click anywhere else.
+  useEffect(() => {
+    if (!menuFor) return;
+    menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const outside = (e: Event) => {
+      const el = e.target as HTMLElement;
+      if (!menu.current?.contains(el) && !el.closest?.('.tab-more')) setMenuFor(null);
+    };
+    document.addEventListener('pointerdown', outside, true);
+    return () => document.removeEventListener('pointerdown', outside, true);
+  }, [menuFor]);
+
+  function onMenuKey(e: React.KeyboardEvent) {
+    const items = [
+      ...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? []),
+    ];
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    const focus = (to: number) => items[(to + items.length) % items.length]?.focus();
+    if (e.key === 'ArrowDown') focus(at + 1);
+    else if (e.key === 'ArrowUp') focus(at - 1);
+    else if (e.key === 'Home') focus(0);
+    else if (e.key === 'End') focus(-1);
+    else if (e.key === 'Escape' || e.key === 'Tab') {
+      const more = menu.current?.closest('.tab')?.querySelector<HTMLElement>('.tab-more');
+      setMenuFor(null);
+      more?.focus();
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
 
   function addSheet() {
     const sheet = createSheet(`Sheet ${sheets.length + 1}`);
@@ -64,6 +96,12 @@ export function SheetTabs() {
           <div
             key={sheet.id}
             className={`tab${active ? ' active' : ''}${dragging === sheet.id ? ' dragging' : ''}`}
+            onContextMenu={(e) => {
+              if (renaming) return;
+              e.preventDefault();
+              store().setActiveSheet(sheet.id);
+              setMenuFor(sheet.id);
+            }}
             draggable={renaming !== sheet.id}
             onDragStart={(e) => {
               setDragging(sheet.id);
@@ -113,6 +151,8 @@ export function SheetTabs() {
             {active && renaming !== sheet.id && (
               <button
                 className="tab-more"
+                aria-haspopup="menu"
+                aria-expanded={menuFor === sheet.id}
                 aria-label={`More actions for ${sheet.title}`}
                 onClick={() => setMenuFor(menuFor ? null : sheet.id)}
               >
@@ -120,7 +160,13 @@ export function SheetTabs() {
               </button>
             )}
             {menuFor === sheet.id && (
-              <ul className="tab-menu" role="menu" onMouseLeave={() => setMenuFor(null)}>
+              <ul
+                className="tab-menu"
+                role="menu"
+                aria-label={`Actions for ${sheet.title}`}
+                ref={menu}
+                onKeyDown={onMenuKey}
+              >
                 {[
                   ['Rename', () => setRenaming(sheet.id)],
                   ['Sheet settings…', () => useUi.getState().set({ settingsOpen: 'sheet' })],
@@ -129,9 +175,10 @@ export function SheetTabs() {
                   ['Move right', () => move(sheet.id, Math.min(sheets.length - 1, index + 1))],
                   ['Delete', () => remove(sheet)],
                 ].map(([label, action]) => (
-                  <li key={label as string}>
+                  <li key={label as string} role="none">
                     <button
                       role="menuitem"
+                      tabIndex={-1}
                       disabled={label === 'Delete' && sheets.length <= 1}
                       onClick={() => {
                         setMenuFor(null);

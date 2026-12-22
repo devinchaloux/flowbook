@@ -43,6 +43,15 @@ describe('placeToolbar', () => {
     expect(placeToolbar({ ...base, target: box(-300, 400, 200, 80) }).docked).toBe(true);
   });
 
+  it('sits beside a connector, on the side with room', () => {
+    // The middle of a connector in the gap between two steps.
+    const steps = [box(500, 300, 200, 60), box(500, 422, 200, 60)];
+    const edge = { ...base, connector: true, target: box(600, 391, 0, 0), steps };
+    expect(placeToolbar(edge)).toEqual({ x: 614, y: 374, docked: false });
+    const right = [...steps, box(720, 360, 200, 60)];
+    expect(placeToolbar({ ...edge, steps: right })).toEqual({ x: 286, y: 374, docked: false });
+  });
+
   it('docks under a panel that is already at the top, such as Find', () => {
     const panels = [box(480, 15, 320, 42)];
     expect(placeToolbar({ ...base, zoom: 0.4, panels }).y).toBe(65);

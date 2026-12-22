@@ -249,26 +249,31 @@ export function appMenus(openFallback: () => void): MenuDef[] {
         const n = editor().selection.nodes.length;
         const freeform = sheet?.layoutMode === 'freeform';
         const align = (label: string, mode: Parameters<typeof alignSelection>[0]) =>
-          cmd(label, () => alignSelection(mode), { disabled: !freeform || n < 2 });
+          cmd(label, () => alignSelection(mode), { disabled: n < 2 });
         return [
           cmd('Group', () => groupSelection(), { keys: `${modKey}+G`, disabled: !n }),
           cmd('Swimlane', () => groupSelection('lane'), { disabled: !n }),
           cmd('Ungroup', ungroupSelection, { keys: `${modKey}+Shift+G`, disabled: !n }),
           sep,
           cmd('Tidy up', tidyUp, { disabled: !sheet }),
-          { kind: 'heading', label: freeform ? 'Align' : 'Align (Freeform sheets)' },
-          align('Align left', 'left'),
-          align('Align centers', 'center'),
-          align('Align right', 'right'),
-          align('Align tops', 'top'),
-          align('Align middles', 'middle'),
-          align('Align bottoms', 'bottom'),
-          cmd('Space evenly across', () => distributeSelection('horizontal'), {
-            disabled: !freeform || n < 3,
-          }),
-          cmd('Space evenly down', () => distributeSelection('vertical'), {
-            disabled: !freeform || n < 3,
-          }),
+          // Tidy sheets place steps themselves.
+          ...(freeform
+            ? [
+                { kind: 'heading', label: 'Align' } as const,
+                align('Align left', 'left'),
+                align('Align centers', 'center'),
+                align('Align right', 'right'),
+                align('Align tops', 'top'),
+                align('Align middles', 'middle'),
+                align('Align bottoms', 'bottom'),
+                cmd('Space evenly across', () => distributeSelection('horizontal'), {
+                  disabled: n < 3,
+                }),
+                cmd('Space evenly down', () => distributeSelection('vertical'), {
+                  disabled: n < 3,
+                }),
+              ]
+            : []),
         ];
       },
     },

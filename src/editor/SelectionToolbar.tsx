@@ -1,6 +1,7 @@
-import { EdgeToolbar, useViewportStore } from '@xyflow/react';
+import { useViewportStore } from '@xyflow/react';
 import { ALargeSmall, Group, Link2, NotebookPen, Tag, Trash2, Ungroup } from 'lucide-react';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { FlowEdgeData, FlowNodeData, PaletteColor, SheetData } from '../format';
 import { containerRects, isContainer } from '../model/containers';
 import { findNode } from '../model/graph';
@@ -88,10 +89,14 @@ function shared<T>(nodes: FlowNodeData[], get: (n: FlowNodeData) => T): T | unde
 function SelectionAnchor({
   sheet,
   ids,
+  middle,
   children,
 }: {
   sheet: SheetData;
-  ids: string[];
+  /** The selected steps. */
+  ids?: string[];
+  /** Or the selected connector's middle, in the sheet's coordinates. */
+  middle?: { x: number; y: number };
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -108,6 +113,17 @@ function SelectionAnchor({
       const [x, y, zoom] = transform;
       const rects = containerRects(sheet, sizes);
       const selected = new Set(ids);
+      const origin = canvas.getBoundingClientRect();
+      const boxesOf = (selector: string) =>
+        [...canvas.querySelectorAll(selector)]
+          .map((e) => e.getBoundingClientRect())
+          .filter((r) => r.width > 0 && r.height > 0)
+          .map((r) => ({
+            left: r.left - origin.left,
+            top: r.top - origin.top,
+            right: r.right - origin.left,
+            bottom: r.bottom - origin.top,
+          }));
       const targets: Box[] = [];
       const steps: Box[] = [];
       for (const node of sheet.nodes) {
@@ -126,6 +142,12 @@ function SelectionAnchor({
           bottom: top + size.height * zoom,
         });
       }
+      if (middle) {
+        // Its label, or the point where one would go.
+        const at = { x: middle.x * zoom + x, y: middle.y * zoom + y };
+        const [label] = boxesOf('.edge-label.selected');
+        targets.push(label ?? { left: at.x, top: at.y, right: at.x, bottom: at.y });
+      }
       // Not measured yet: a new step takes a frame.
       el.style.visibility = targets.length ? 'visible' : 'hidden';
       if (!targets.length) return;
@@ -135,19 +157,9 @@ function SelectionAnchor({
         right: Math.max(...targets.map((t) => t.right)),
         bottom: Math.max(...targets.map((t) => t.bottom)),
       };
-      const origin = canvas.getBoundingClientRect();
-      const boxesOf = (selector: string) =>
-        [...canvas.querySelectorAll(selector)]
-          .map((e) => e.getBoundingClientRect())
-          .filter((r) => r.width > 0 && r.height > 0)
-          .map((r) => ({
-            left: r.left - origin.left,
-            top: r.top - origin.top,
-            right: r.right - origin.left,
-            bottom: r.bottom - origin.top,
-          }));
       const spot = placeToolbar({
         target,
+        connector: !!middle,
         size: { width: el.offsetWidth, height: el.offsetHeight },
         view: { width, height },
         zoom,
@@ -369,7 +381,7 @@ export function StepToolbar() {
   );
 }
 
-/** Floats at the middle of the selected connector: its label, line and shape. */
+/** Floats beside the selected connector: its label, line and shape. */
 export function ConnectorToolbar({ edge, x, y }: { edge: FlowEdgeData; x: number; y: number }) {
   const only = useEditor(
     (s) =>
@@ -378,6 +390,7 @@ export function ConnectorToolbar({ edge, x, y }: { edge: FlowEdgeData; x: number
       s.selection.edges.length === 1 &&
       s.selection.edges[0] === edge.id,
   );
+  const sheet = useActiveSheet();
   const menuOpen = useUi((s) => s.contextMenu !== null);
   const line = edge.style?.line ?? 'solid';
   const shape = edge.style?.shape ?? 'orthogonal';
@@ -387,9 +400,11 @@ export function ConnectorToolbar({ edge, x, y }: { edge: FlowEdgeData; x: number
     straight: 'Straight',
     curved: 'Curved',
   } as const;
-  if (!only || menuOpen) return null;
-  return (
-    <EdgeToolbar edgeId={edge.id} x={x} y={y - 26} isVisible alignY="bottom">
+  // Edges are drawn inside the panned and zoomed layer; the toolbar floats over the canvas.
+  const canvas = only && !menuOpen ? document.querySelector('.canvas > .react-flow') : null;
+  if (!canvas || !sheet) return null;
+  return createPortal(
+    <SelectionAnchor sheet={sheet} middle={{ x, y }}>
       <Toolbar label="Connector">
         <button title="Edit label (F2)" tabIndex={-1} onClick={() => startEditingEdge(edge.id)}>
           <Tag size={ICON} aria-hidden />
@@ -435,6 +450,7 @@ export function ConnectorToolbar({ edge, x, y }: { edge: FlowEdgeData; x: number
           <Trash2 size={ICON} aria-hidden />
         </button>
       </Toolbar>
-    </EdgeToolbar>
+    </SelectionAnchor>,
+    canvas,
   );
 }
