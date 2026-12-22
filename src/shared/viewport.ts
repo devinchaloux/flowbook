@@ -24,7 +24,7 @@ export interface Insets {
 export const READABLE_ZOOM = 0.75;
 
 /** Zoom levels the zoom buttons and Ctrl/⌘+= and − step through. */
-export const ZOOM_STEPS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5];
+export const ZOOM_STEPS = [0.1, 0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 2, 2.5];
 
 export function nextZoom(current: number, direction: 1 | -1, min = 0.1, max = 2.5): number {
   const steps = ZOOM_STEPS.filter((z) => z >= min && z <= max);

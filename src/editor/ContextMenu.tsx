@@ -1,7 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
-import type { NodeType, PaletteColor, SheetKind } from '../format';
+import type { PaletteColor } from '../format';
 import { isContainer } from '../model/containers';
 import { findNode } from '../model/graph';
+import { typeIcon, type IconName } from '../shared/iconPaths';
+import { Icon } from '../shared/icons';
+import { stepTypeGroups } from '../shared/stepTypes';
 import { defaultColor, nodeTypeInfo, paletteColors, paletteNames } from '../shared/theme';
 import { modKey, type CanvasZoom } from '../shared/useCanvasZoom';
 import { useActiveSheet, useEditor } from '../store/editorStore';
@@ -43,11 +46,13 @@ function Item({
   keys,
   onSelect,
   danger,
+  icon,
 }: {
   label: string;
   keys?: string;
   onSelect: () => unknown;
   danger?: boolean;
+  icon?: IconName | null;
 }) {
   return (
     <button
@@ -57,6 +62,7 @@ function Item({
       aria-keyshortcuts={keys}
       tabIndex={-1}
     >
+      {icon && <Icon name={icon} />}
       <span>{label}</span>
       {keys && (
         <kbd className="menu-key" aria-hidden>
@@ -68,22 +74,6 @@ function Item({
 }
 
 const Separator = () => <div role="separator" className="menu-separator" />;
-
-const shapes: NodeType[] = ['process', 'decision', 'terminal', 'note'];
-const hubspot: NodeType[] = [
-  'hubspot.action',
-  'hubspot.branch',
-  'hubspot.delay',
-  'hubspot.goal',
-  'hubspot.end',
-];
-
-/** The picker's choices, the sheet's own kit first. */
-function pickerGroups(kind: SheetKind): { name: string; types: NodeType[] }[] {
-  const general = { name: 'Shapes', types: shapes };
-  const kit = { name: 'HubSpot', types: hubspot };
-  return kind === 'hubspotWorkflow' ? [kit, general] : [general, kit];
-}
 
 /** The right-click menu for steps, connectors and empty canvas. */
 export function CanvasContextMenu({ menu, zoom }: { menu: ContextMenuState; zoom: CanvasZoom }) {
@@ -142,7 +132,7 @@ export function CanvasContextMenu({ menu, zoom }: { menu: ContextMenuState; zoom
     const from = menu.from;
     content = (
       <>
-        {pickerGroups(sheet.kind).map((group, i) => (
+        {stepTypeGroups(sheet.kind).map((group, i) => (
           <div key={group.name} role="group" aria-label={group.name}>
             {i > 0 && <Separator />}
             <div className="menu-heading" aria-hidden>
@@ -151,6 +141,7 @@ export function CanvasContextMenu({ menu, zoom }: { menu: ContextMenuState; zoom
             {group.types.map((type) => (
               <Item
                 key={type}
+                icon={typeIcon(type)}
                 label={nodeTypeInfo[type].label}
                 onSelect={() => from && addConnectedAt(from, type, menu.at)}
               />

@@ -59,12 +59,15 @@ export const paletteNames: Record<PaletteColor, string> = {
   teal: 'Teal',
 };
 
-/** Default color per type when the author hasn't picked one. */
+/**
+ * Default color per type when the author hasn't picked one. Each HubSpot type has its own, so
+ * a wait doesn't look like an action and the legend can name every color.
+ */
 export function defaultColor(type: NodeType): PaletteColor {
-  if (type === 'note') return 'yellow';
-  if (type === 'container') return 'neutral';
-  if (type === 'terminal' || type === 'hubspot.trigger' || type === 'hubspot.end') return 'teal';
+  if (type === 'note' || type === 'hubspot.goal') return 'yellow';
+  if (type === 'container' || type === 'hubspot.end') return 'neutral';
+  if (type === 'terminal' || type === 'hubspot.trigger') return 'teal';
   if (type === 'decision' || type === 'hubspot.branch') return 'purple';
-  if (type.startsWith('hubspot.')) return 'orange';
+  if (type === 'hubspot.action') return 'orange';
   return 'blue';
 }

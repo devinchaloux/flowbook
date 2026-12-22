@@ -1,4 +1,6 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import type { IconName } from '../shared/iconPaths';
+import { Icon } from '../shared/icons';
 import { focusCanvas } from './canvasHandle';
 
 /** A toolbar button that opens a menu below it. */
@@ -26,6 +28,20 @@ export function ToolMenu({
     setOpen(false);
     if (refocus) document.getElementById(id)?.focus();
   };
+
+  // Open upwards, or from the right edge, where the canvas ends below or beside the menu.
+  useLayoutEffect(() => {
+    const menu = open && box.current?.querySelector<HTMLElement>(':scope > .tool-menu');
+    const canvas = box.current?.closest('.canvas')?.getBoundingClientRect();
+    if (!menu || !canvas) return;
+    const tool = box.current!.getBoundingClientRect();
+    const { width, height } = menu.getBoundingClientRect();
+    menu.classList.toggle(
+      'opens-up',
+      tool.bottom + height + 8 > canvas.bottom && tool.top - height - 8 > canvas.top,
+    );
+    menu.classList.toggle('from-right', tool.left + width + 8 > canvas.right);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -99,10 +115,12 @@ export function ToolMenu({
 export function Choice({
   checked,
   label,
+  icon,
   onSelect,
 }: {
   checked: boolean;
   label: string;
+  icon?: IconName | null;
   onSelect: () => void;
 }) {
   return (
@@ -110,6 +128,7 @@ export function Choice({
       <span className="menu-check" aria-hidden>
         {checked ? '✓' : ''}
       </span>
+      {icon && <Icon name={icon} />}
       {label}
     </button>
   );

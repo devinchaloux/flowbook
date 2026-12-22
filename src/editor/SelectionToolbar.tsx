@@ -1,13 +1,16 @@
-import { EdgeToolbar, NodeToolbar, Position } from '@xyflow/react';
+import { EdgeToolbar, useViewportStore } from '@xyflow/react';
 import { ALargeSmall, Group, Link2, NotebookPen, Tag, Trash2, Ungroup } from 'lucide-react';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
-import type { FlowEdgeData, FlowNodeData, NodeType, PaletteColor } from '../format';
-import { isContainer } from '../model/containers';
+import type { FlowEdgeData, FlowNodeData, PaletteColor, SheetData } from '../format';
+import { containerRects, isContainer } from '../model/containers';
 import { findNode } from '../model/graph';
+import { typeIcon } from '../shared/iconPaths';
+import { stepTypeGroups } from '../shared/stepTypes';
 import { defaultColor, nodeTypeInfo, paletteColors, paletteNames } from '../shared/theme';
 import { modKey } from '../shared/useCanvasZoom';
 import { useActiveSheet, useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
+import { placeToolbar, type Box } from './toolbarPlacement';
 import { ActionPicker } from './ActionPicker';
 import { focusCanvas } from './canvasHandle';
 import { Choice, ToolMenu } from './ToolMenu';
@@ -27,16 +30,6 @@ import {
   startEditingEdge,
   ungroupSelection,
 } from './commands';
-
-const shapes: NodeType[] = ['process', 'decision', 'terminal', 'note'];
-const hubspot: NodeType[] = [
-  'hubspot.trigger',
-  'hubspot.action',
-  'hubspot.branch',
-  'hubspot.delay',
-  'hubspot.goal',
-  'hubspot.end',
-];
 
 /** Toolbar icon size, in pixels. */
 const ICON = 16;
@@ -89,7 +82,96 @@ function shared<T>(nodes: FlowNodeData[], get: (n: FlowNodeData) => T): T | unde
 }
 
 /**
- * Floats just above the selected steps: everything about how they look, without a trip to
+ * Keeps the toolbar beside the selected steps, where it covers nothing people are reading (see
+ * placeToolbar), as they move, the view pans and zooms, or the canvas changes size.
+ */
+function SelectionAnchor({
+  sheet,
+  ids,
+  children,
+}: {
+  sheet: SheetData;
+  ids: string[];
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const sizes = useEditor((s) => s.sizes);
+  const transform = useViewportStore((s) => s.transform);
+  const width = useViewportStore((s) => s.width);
+  const height = useViewportStore((s) => s.height);
+
+  useLayoutEffect(() => {
+    const place = () => {
+      const el = ref.current;
+      const canvas = el?.closest('.canvas');
+      if (!el || !canvas) return;
+      const [x, y, zoom] = transform;
+      const rects = containerRects(sheet, sizes);
+      const selected = new Set(ids);
+      const targets: Box[] = [];
+      const steps: Box[] = [];
+      for (const node of sheet.nodes) {
+        const chosen = selected.has(node.id);
+        const rect = rects.get(node.id);
+        const size = rect ?? sizes[node.id];
+        // A group's box is mostly empty space: only its steps count as in the way.
+        if (!size || (rect && !chosen)) continue;
+        const at = rect ?? node.position;
+        const left = at.x * zoom + x;
+        const top = at.y * zoom + y;
+        (chosen ? targets : steps).push({
+          left,
+          top,
+          right: left + size.width * zoom,
+          bottom: top + size.height * zoom,
+        });
+      }
+      // Not measured yet: a new step takes a frame.
+      el.style.visibility = targets.length ? 'visible' : 'hidden';
+      if (!targets.length) return;
+      const target = {
+        left: Math.min(...targets.map((t) => t.left)),
+        top: Math.min(...targets.map((t) => t.top)),
+        right: Math.max(...targets.map((t) => t.right)),
+        bottom: Math.max(...targets.map((t) => t.bottom)),
+      };
+      const origin = canvas.getBoundingClientRect();
+      const boxesOf = (selector: string) =>
+        [...canvas.querySelectorAll(selector)]
+          .map((e) => e.getBoundingClientRect())
+          .filter((r) => r.width > 0 && r.height > 0)
+          .map((r) => ({
+            left: r.left - origin.left,
+            top: r.top - origin.top,
+            right: r.right - origin.left,
+            bottom: r.bottom - origin.top,
+          }));
+      const spot = placeToolbar({
+        target,
+        size: { width: el.offsetWidth, height: el.offsetHeight },
+        view: { width, height },
+        zoom,
+        steps,
+        labels: boxesOf('.edge-label'),
+        panels: boxesOf('.react-flow__panel'),
+      });
+      el.style.transform = `translate(${Math.round(spot.x)}px, ${Math.round(spot.y)}px)`;
+    };
+    place();
+    // Again a frame later: connector labels follow their steps a moment after.
+    const frame = requestAnimationFrame(place);
+    return () => cancelAnimationFrame(frame);
+  });
+
+  return (
+    <div ref={ref} className="step-toolbar">
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Floats beside the selected steps: everything about how they look, without a trip to
  * the side panel. Works for one step or many.
  */
 export function StepToolbar() {
@@ -110,18 +192,10 @@ export function StepToolbar() {
   const type = steps.length ? shared(steps, (n) => n.type) : undefined;
   const color = shared(nodes, (n) => n.style?.color ?? defaultColor(n.type));
   const large = steps.length > 0 && steps.every((n) => n.style?.textSize === 'large');
-  const groups = (sheet.kind === 'hubspotWorkflow' ? [hubspot, shapes] : [shapes, hubspot]).map(
-    (types) => ({ name: nodeTypeInfo[types[0]!].group, types }),
-  );
+  const groups = stepTypeGroups(sheet.kind);
 
   return (
-    <NodeToolbar
-      nodeId={nodes.map((n) => n.id)}
-      isVisible
-      position={Position.Top}
-      offset={30}
-      className="toolbar-anchor"
-    >
+    <SelectionAnchor sheet={sheet} ids={nodes.map((n) => n.id)}>
       <Toolbar label={one ? 'Step' : `${nodes.length} selected`}>
         {steps.length > 0 && (
           <ToolMenu
@@ -140,6 +214,7 @@ export function StepToolbar() {
                       key={t}
                       checked={t === type}
                       label={nodeTypeInfo[t].label}
+                      icon={typeIcon(t)}
                       onSelect={() => {
                         setTypeOfSelection(t);
                         close();
@@ -288,7 +363,7 @@ export function StepToolbar() {
           <Trash2 size={ICON} aria-hidden />
         </button>
       </Toolbar>
-    </NodeToolbar>
+    </SelectionAnchor>
   );
 }
 

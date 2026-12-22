@@ -74,10 +74,10 @@ describe('the start of a flow', () => {
 
 describe('zoom steps', () => {
   it('step through fixed levels within the limits', () => {
-    expect(nextZoom(1, 1)).toBe(1.25);
-    expect(nextZoom(1, -1)).toBe(0.75);
+    expect(nextZoom(1, 1)).toBe(1.1);
+    expect(nextZoom(1, -1)).toBe(0.9);
     expect(nextZoom(0.38, 1)).toBe(0.5);
-    expect(nextZoom(0.999, 1)).toBe(1.25);
+    expect(nextZoom(0.999, 1)).toBe(1.1);
     expect(nextZoom(2, 1, 0.1, 2)).toBe(2);
     expect(nextZoom(0.1, -1)).toBe(0.1);
   });
