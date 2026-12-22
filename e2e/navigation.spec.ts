@@ -55,7 +55,6 @@ async function allInView(page: Page) {
 
 async function leadRouting(page: Page) {
   await page.goto('./');
-  await page.getByRole('button', { name: 'New from a template…' }).click();
   await page.getByRole('button', { name: /Lead routing/ }).click();
   await expect(page.locator('.canvas')).toHaveAttribute('data-layout', 'idle');
 }

@@ -40,7 +40,6 @@ function pngSize(data: Buffer) {
 
 async function fiveSheets(page: Page) {
   await page.goto('./');
-  await page.getByRole('button', { name: 'New from a template…' }).click();
   await page.getByRole('button', { name: /Lead routing/ }).click();
   for (const name of [/Lifecycle/, /Deal stage/, /MQL/, /Decision tree/]) {
     await page.getByRole('button', { name: 'From template…' }).click();

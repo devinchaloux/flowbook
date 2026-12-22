@@ -37,7 +37,6 @@ test.describe('Installed app', () => {
     // No internet: the app, templates, layout, PDF export and the viewer all still work.
     await context.setOffline(true);
     await page.reload();
-    await page.getByRole('button', { name: 'New from a template…' }).click();
     await page.getByRole('button', { name: /Lead routing/ }).click();
     await expect(sheetTab(page, 'Lead routing')).toBeVisible();
     await expect(nodes(page)).toHaveCount(17);

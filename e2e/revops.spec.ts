@@ -40,7 +40,6 @@ async function ensureDetails(page: Page) {
 
 async function fromTemplate(page: Page, name: RegExp) {
   await page.goto('./');
-  await page.getByRole('button', { name: 'New from a template…' }).click();
   await page.getByRole('button', { name }).click();
 }
 
@@ -316,11 +315,24 @@ test.describe('RevOps kit and faster building', () => {
     await expect(legend).toHaveCount(0);
   });
 
+  test('templates show a picture of what they make, on the start screen and in the dialog', async ({
+    page,
+  }) => {
+    await page.goto('./');
+    const pictures = page.locator('.template-picture img');
+    await expect(pictures).toHaveCount(5);
+    for (const img of await pictures.all())
+      expect(await img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
+    await page.getByRole('button', { name: /Decision tree/ }).click();
+    await page.getByRole('button', { name: 'From template…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add a sheet from a template' });
+    await expect(dialog.locator('.template-picture img')).toHaveCount(5);
+  });
+
   test('a team template opens as a new copy and never changes', async ({ page, files }) => {
     await page.goto('./');
     await files.write('Team template.flowbook', sample);
     await files.pick('Team template.flowbook');
-    await page.getByRole('button', { name: 'New from a template…' }).click();
     await page.getByRole('button', { name: 'Open a team template…' }).click();
     await expect(sheetTab(page, 'Inbound lead routing')).toBeVisible();
     await expect(page.getByText('Not saved yet')).toBeVisible();

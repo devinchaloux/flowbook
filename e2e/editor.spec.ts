@@ -339,6 +339,45 @@ test.describe('sheets and details', () => {
     expect(Math.abs((await two.boundingBox())!.x - one.x)).toBeLessThan(2);
   });
 
+  test('on a Freeform sheet, a dragged step snaps into line with the others and shows guides', async ({
+    page,
+    files,
+  }) => {
+    const step = (id: string, x: number, y: number) => ({
+      id,
+      type: 'process',
+      label: id,
+      details: '',
+      position: { x, y },
+    });
+    const file = JSON.parse(routingWorkbook());
+    Object.assign(file.sheets[0], {
+      layoutMode: 'freeform',
+      nodes: [step('One', 7, 3), step('Two', 260, 200), step('Three', 320, 400)],
+      edges: [],
+    });
+    await openSample(page, files, 'Guides.flowbook', JSON.stringify(file), 'Lead routing');
+    const box = async (label: string) => (await node(page, label).boundingBox())!;
+    const guides = page.getByTestId('guides');
+    const [one, two] = [await box('One'), await box('Two')];
+
+    // Bring Two to about under One: 4 pixels off, and off the grid.
+    const at = { x: two.x + 20, y: two.y + 12 };
+    const dx = one.x - two.x + 4;
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x + dx / 2, at.y + 10, { steps: 4 });
+    await page.mouse.move(at.x + dx, at.y + 10, { steps: 4 });
+    await expect(guides.locator('.line').first()).toBeAttached();
+    await page.mouse.up();
+    await expect(guides).toHaveCount(0);
+    expect(Math.abs((await box('Two')).x - one.x)).toBeLessThan(0.6);
+
+    // One Undo puts it back.
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(async () => Math.abs((await box('Two')).x - two.x)).toBeLessThan(0.6);
+  });
+
   test('workbook settings take a client logo', async ({ page }) => {
     await newWorkbook(page);
     const dialog = await openSettings(page, 'Workbook');
