@@ -19,8 +19,8 @@ import {
 import '@xyflow/react/dist/style.css';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { FlowEdgeData, FlowNodeData, LayoutDirection, SheetData } from '../format';
-import { computeLayout, type Positions } from '../layout/elkLayout';
-import { DEFAULT_SIZE, type Sizes } from '../model/graph';
+import { computeLayout, type Placement, type Positions } from '../layout/elkLayout';
+import { DEFAULT_SIZE, stepsOverlap, type Sizes } from '../model/graph';
 import { containerRects, isContainer } from '../model/containers';
 import {
   hasChildren,
@@ -353,7 +353,10 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
       // An open container's size is its box; only steps (and closed containers) are measured.
       if (c.dimensions && !openContainer(c.id)) next[c.id] = c.dimensions;
     }
-    if (Object.keys(next).length) setSizes((s) => ({ ...s, ...next }));
+    // Steps shown again usually measure the same: then nothing needs laying out again.
+    const same = (s: Sizes, id: string) =>
+      s[id]?.width === next[id]!.width && s[id]?.height === next[id]!.height;
+    setSizes((s) => (Object.keys(next).every((id) => same(s, id)) ? s : { ...s, ...next }));
   }
 
   const flow = useReactFlow<ViewFlowNode | ViewContainerNode>();
@@ -437,11 +440,34 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
   );
 }
 
+/** The author's positions, moved together so that `anchor` stays where the reader sees it. */
+function savedPositions(
+  sheet: SheetData,
+  closed: ReaderView['closed'],
+  anchor?: string | null,
+  shown?: Positions,
+): Positions {
+  const node = sheet.nodes.find((n) => n.id === anchor && shown?.[n.id]);
+  const at = node && shown![node.id];
+  const dx = at ? at.x - node.position.x : 0;
+  const dy = at ? at.y - node.position.y : 0;
+  return Object.fromEntries(
+    sheet.nodes.map((n): [string, Placement] => [
+      n.id,
+      {
+        x: n.position.x + dx,
+        y: n.position.y + dy,
+        ...(n.size && !closed.has(n.id) ? n.size : {}),
+      },
+    ]),
+  );
+}
+
 /**
- * Where steps go. With everything open, a sheet appears exactly as its author left it. Once
- * a Tidy sheet has branches or containers closed, ELK lays out what's left so there are no
- * gaps, keeping the step that was just opened or closed in place. Null while the first layout
- * runs.
+ * Where steps go. With everything open, a sheet appears as its author left it. Once a Tidy
+ * sheet has branches or containers closed, ELK lays out what's left so there are no gaps.
+ * Either way the step that was just opened or closed stays in place. Null while the first
+ * layout runs.
  */
 function useLayoutPositions(
   view: ReaderView,
@@ -462,6 +488,15 @@ function useLayoutPositions(
   useEffect(() => {
     if (useSaved || !measured || laidOut?.key === key) return;
     let cancelled = false;
+    // The author's layout is this one: working it out again would freeze a big offline copy.
+    // Unless steps have outgrown it, as when a newer Flowbook draws them larger.
+    if (everything && !stepsOverlap(sheet, sizes)) {
+      const positions = savedPositions(sheet, closed, toggled, laidOut?.positions);
+      void Promise.resolve().then(() => cancelled || setLaidOut({ key, positions }));
+      return () => {
+        cancelled = true;
+      };
+    }
     const nodes = sheet.nodes
       .filter((n) => visible.has(n.id))
       .map((n) => {
@@ -480,16 +515,10 @@ function useLayoutPositions(
     return () => {
       cancelled = true;
     };
-  }, [useSaved, measured, key, laidOut, sheet, visible, closed, sizes, toggled]);
+  }, [useSaved, everything, measured, key, laidOut, sheet, visible, closed, sizes, toggled]);
 
   if (useSaved) {
-    const saved = Object.fromEntries(
-      sheet.nodes.map((n) => [
-        n.id,
-        { x: n.position.x, y: n.position.y, ...(n.size && !closed.has(n.id) ? n.size : {}) },
-      ]),
-    );
-    return [saved, true];
+    return [savedPositions(sheet, closed), true];
   }
   if (laidOut?.key === key) return [laidOut.positions, true];
   if (laidOut) {

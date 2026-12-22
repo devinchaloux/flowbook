@@ -6,7 +6,7 @@ import type { FlowbookFile, PaletteColor, SheetData } from '../format';
 import { DEFAULT_PRIMARY, inkOn } from '../shared/brand';
 import { legendEntries, showsLegend } from '../shared/legendEntries';
 import { describeStep, stepsWithDetails } from './appendix';
-import { toSvg } from './drawing';
+import { itemsIn, toSvg } from './drawing';
 import { exportStyle, sheetTitles } from './imageExport';
 import { drawSheet, type ExportState, type SheetDrawing } from './sheetDrawing';
 import { splitPlan, type Tile } from './tiles';
@@ -133,6 +133,27 @@ async function logoPicture(src: string | undefined): Promise<Picture | null> {
   } catch {
     return null;
   }
+}
+
+/** How long to draw before letting the page respond, in milliseconds. */
+const BREATHER_MS = 50;
+let lastBreather = 0;
+
+/**
+ * Let clicks and "Saving…" through during a long PDF. A message, not a timer: browsers slow
+ * timers right down in a tab left in the background.
+ */
+async function breathe(): Promise<void> {
+  if (performance.now() - lastBreather < BREATHER_MS) return;
+  await new Promise<void>((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      resolve();
+    };
+    port2.postMessage(null);
+  });
+  lastBreather = performance.now();
 }
 
 function fitBox(p: Picture, maxW: number, maxH: number) {
@@ -528,12 +549,9 @@ class Pdf {
 
   /** One piece of a split drawing: its own steps whole, connectors cut at its edge. */
   private async drawPiece(drawing: SheetDrawing, piece: Tile, x: number, y: number, scale: number) {
+    await breathe();
     const { extent } = piece;
-    const owned = new Set(piece.owned);
-    const part = {
-      ...drawing,
-      items: drawing.items.filter((item) => item.owner === undefined || owned.has(item.owner)),
-    };
+    const part = { ...drawing, items: itemsIn(drawing.items, new Set(piece.owned), extent) };
     const svg = toSvg(part, { fontFamily: FONT, boldAt: 550 });
     this.doc.saveGraphicsState();
     this.doc.rect(x, y, extent.width * scale, extent.height * scale, null);

@@ -11,7 +11,7 @@ import { Legend } from '../shared/Legend';
 import { showsLegend } from '../shared/legendEntries';
 import { ShapeView } from '../shared/ShapeView';
 import { captureAll, type Captured, type CaptureRequest } from './capture';
-import { translate, type Drawing, type Item } from './drawing';
+import { pathArea, translate, type Drawing, type Item } from './drawing';
 
 /** Which steps an export shows. */
 export type ExportState =
@@ -178,8 +178,9 @@ export async function drawSheet(
     if (!shape) return;
     const owner = box ? boxes.length : undefined;
     const moved = translate({ width: 0, height: 0, items: shape.items }, x, y).items;
-    items.push(...(owner === undefined ? moved : moved.map((item) => ({ ...item, owner }))));
     const rect = { x, y, width: shape.width, height: shape.height };
+    const belongs = owner === undefined ? { area: rect } : { owner };
+    items.push(...moved.map((item) => ({ ...item, ...belongs })));
     bounds.add(rect);
     if (box) boxes.push(rect);
   };
@@ -214,12 +215,14 @@ export async function drawSheet(
         };
     const { path, labelX, labelY } = edgeGeometry(ends, edge);
     const dash = dashFor[edge.style?.line ?? 'solid'];
+    const area = pathArea(path);
     items.push({
+      area,
       kind: 'path',
       d: path,
       stroke: { color: EDGE_COLOR, width: 1.5, ...(dash ? { dash } : {}) },
     });
-    items.push(arrowhead(ends.targetX, ends.targetY, down));
+    items.push({ ...arrowhead(ends.targetX, ends.targetY, down), area });
     bounds.add({
       x: Math.min(ends.sourceX, ends.targetX),
       y: Math.min(ends.sourceY, ends.targetY),

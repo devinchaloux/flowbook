@@ -1,3 +1,5 @@
+import type { Rect } from '../model/containers';
+
 /**
  * A sheet as plain vector shapes: boxes, polygons, paths and lines of text, in one coordinate
  * space. The SVG and PNG exports write it out as SVG, and the PDF draws the same SVG, so all
@@ -10,8 +12,12 @@ export interface Stroke {
   dash?: string;
 }
 
-/** `owner`: the step or label a shape belongs to (an index into the drawing's boxes). */
-export type Item = ItemShape & { owner?: number };
+/**
+ * `owner`: the step or label a shape belongs to (an index into the drawing's boxes).
+ * `area`: for shapes with no owner (connectors, group outlines), the space they take up, so a
+ * page can leave out the ones that aren't on it.
+ */
+export type Item = ItemShape & { owner?: number; area?: Rect };
 
 type ItemShape =
   | {
@@ -129,9 +135,43 @@ export function toSvg(
   ].join('\n');
 }
 
+/** The box around an absolute path of lines and curves (their control points hold them in). */
+export function pathArea(d: string): Rect {
+  const n = (d.match(/-?\d*\.?\d+(?:e-?\d+)?/gi) ?? []).map(Number);
+  const xs = n.filter((_, i) => i % 2 === 0);
+  const ys = n.filter((_, i) => i % 2 === 1);
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+}
+
+/** Room for a connector's line width and arrowhead around its path. */
+const AREA_SLACK = 8;
+
+/**
+ * The shapes to draw for one piece of a drawing: the steps and labels it owns, and only the
+ * connectors and group outlines that reach into it.
+ */
+export function itemsIn(items: Item[], owned: ReadonlySet<number>, extent: Rect): Item[] {
+  return items.filter(({ owner, area }) => {
+    if (owner !== undefined) return owned.has(owner);
+    return (
+      !area ||
+      (area.x - AREA_SLACK <= extent.x + extent.width &&
+        area.x + area.width + AREA_SLACK >= extent.x &&
+        area.y - AREA_SLACK <= extent.y + extent.height &&
+        area.y + area.height + AREA_SLACK >= extent.y)
+    );
+  });
+}
+
 /** Move every item, e.g. to leave a margin. */
 export function translate(drawing: Drawing, dx: number, dy: number): Drawing {
   const move = (item: Item): Item => {
+    const area = item.area && { ...item.area, x: item.area.x + dx, y: item.area.y + dy };
+    return { ...moveShape(item), ...(area ? { area } : {}) };
+  };
+  const moveShape = (item: Item): Item => {
     switch (item.kind) {
       case 'rect':
       case 'text':

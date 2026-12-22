@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSheet, type FlowNodeData, type SheetData } from '../format';
 import { describeStep, stepsWithDetails } from './appendix';
-import { toSvg, translate, type Drawing } from './drawing';
+import { itemsIn, pathArea, toSvg, translate, type Drawing, type Item } from './drawing';
 import { cuts, packStrips, splitPlan, tiles } from './tiles';
 
 const step = (id: string, label: string, extra: Partial<FlowNodeData> = {}): FlowNodeData => ({
@@ -226,5 +226,42 @@ describe('export file names', () => {
       'Acme RevOps - Lead routing.png',
     );
     expect(exportFileName(['', ' '], 'svg')).toBe('Flowbook.svg');
+  });
+});
+
+describe('Shapes on a piece of a split drawing', () => {
+  const line = (d: string): Item => ({ kind: 'path', d, area: pathArea(d) });
+  const page = { x: 0, y: 100, width: 100, height: 100 };
+
+  it('finds the box around a connector, bends included', () => {
+    expect(pathArea('M50,10 L50,30 Q50,40 40,40 L-20.5,40')).toEqual({
+      x: -20.5,
+      y: 10,
+      width: 70.5,
+      height: 30,
+    });
+  });
+
+  it('keeps connectors that reach the page, even just passing through, and drops the rest', () => {
+    const crossing = line('M50,0 L50,300');
+    const touching = line('M50,205 L50,300');
+    const elsewhere = line('M50,220 L50,300');
+    const beside = line('M150,100 L150,200');
+    expect(itemsIn([crossing, touching, elsewhere, beside], new Set(), page)).toEqual([
+      crossing,
+      touching,
+    ]);
+  });
+
+  it('draws only its own steps, and anything whose place is unknown', () => {
+    const mine: Item = { kind: 'path', d: 'M0,0', owner: 1 };
+    const other: Item = { kind: 'path', d: 'M0,0', owner: 2 };
+    const unknown: Item = { kind: 'path', d: 'M0,0' };
+    expect(itemsIn([mine, other, unknown], new Set([1]), page)).toEqual([mine, unknown]);
+  });
+
+  it('moves a connector and its box together', () => {
+    const moved = translate({ width: 0, height: 0, items: [line('M0,0 L10,20')] }, 5, 7);
+    expect(moved.items[0]!.area).toEqual({ x: 5, y: 7, width: 10, height: 20 });
   });
 });
