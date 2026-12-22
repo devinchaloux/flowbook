@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { PaletteColor } from '../format';
+import { collapsibleSteps } from '../model/branches';
 import { isContainer } from '../model/containers';
 import { findNode } from '../model/graph';
 import { typeIcon, type IconName } from '../shared/iconPaths';
@@ -7,16 +8,19 @@ import { Icon } from '../shared/icons';
 import { stepTypeGroups } from '../shared/stepTypes';
 import { defaultColor, nodeTypeInfo, paletteColors, paletteNames } from '../shared/theme';
 import { modKey, type CanvasZoom } from '../shared/useCanvasZoom';
-import { useActiveSheet, useEditor } from '../store/editorStore';
+import { getCollapsed, useActiveSheet, useEditor } from '../store/editorStore';
 import { useUi, type ContextMenuState } from '../store/uiStore';
 import {
   addConnectedAt,
   addChildOfSelection,
   addFreeNode,
   addSiblingOfSelection,
+  branchAction,
+  collapseAll,
   copySelectionToClipboard,
   deleteSelection,
   duplicateSelection,
+  expandAll,
   groupSelection,
   linkToNewSheet,
   openDetails,
@@ -28,6 +32,7 @@ import {
   startEditingEdge,
   startEditingNode,
   tidyUp,
+  toggleBranches,
   ungroupSelection,
 } from './commands';
 
@@ -125,7 +130,10 @@ export function CanvasContextMenu({ menu, zoom }: { menu: ContextMenuState; zoom
   if (!sheet) return null;
   const nodes = selection.nodes;
   const one = nodes.length === 1 ? findNode(sheet, nodes[0]!) : undefined;
+  const branch = menu.kind === 'node' ? branchAction(nodes) : null;
   const hasContainer = nodes.some((id) => isContainer(findNode(sheet, id)));
+  const collapsed = getCollapsed();
+  const canCollapse = collapsibleSteps(sheet).size > collapsed.size;
   let content: ReactNode;
 
   if (menu.kind === 'add') {
@@ -160,6 +168,9 @@ export function CanvasContextMenu({ menu, zoom }: { menu: ContextMenuState; zoom
         <Item label="Select all" keys={`${modKey}+A`} onSelect={selectAll} />
         <Item label="Tidy up" onSelect={tidyUp} />
         <Item label="Fit to screen" keys="Shift+1" onSelect={() => zoom.fitAll()} />
+        {(canCollapse || collapsed.size > 0) && <Separator />}
+        {canCollapse && <Item label="Collapse all branches" onSelect={collapseAll} />}
+        {collapsed.size > 0 && <Item label="Expand all branches" onSelect={expandAll} />}
       </>
     );
   } else if (menu.kind === 'edge') {
@@ -212,6 +223,16 @@ export function CanvasContextMenu({ menu, zoom }: { menu: ContextMenuState; zoom
             <Item label="Add next step" keys="Enter" onSelect={() => addChildOfSelection()} />
             <Item label="Add decision after" onSelect={() => addChildOfSelection('decision')} />
             <Item label="Add a branch beside" keys="Tab" onSelect={addSiblingOfSelection} />
+          </>
+        )}
+        {branch && (
+          <>
+            <Separator />
+            <Item
+              label={branch === 'expand' ? 'Expand branch' : 'Collapse branch'}
+              keys={`${modKey}+.`}
+              onSelect={() => toggleBranches()}
+            />
           </>
         )}
         <Separator />

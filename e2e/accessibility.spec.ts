@@ -26,6 +26,14 @@ async function expectAccessible(page: Page, where: string) {
 const focused = (page: Page) => page.locator(':focus');
 
 test.describe('Accessibility', () => {
+  test('collapsed branches in the editor pass an automated check', async ({ page, files }) => {
+    await openSample(page, files, 'Routing.flowbook', routingWorkbook(), 'Lead routing');
+    await node(page, 'EMEA queue').click();
+    await page.keyboard.press('ControlOrMeta+.');
+    await expect(page.getByRole('button', { name: /more steps? under EMEA queue/ })).toBeVisible();
+    await expectAccessible(page, 'collapsed branch');
+  });
+
   test('the editor, its dialogs and the viewer pass an automated check', async ({
     page,
     files,

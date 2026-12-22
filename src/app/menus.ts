@@ -7,10 +7,13 @@ import {
   addFreeNode,
   addSiblingOfSelection,
   alignSelection,
+  branchAction,
+  collapseAll,
   copySelectionText,
   deleteSelection,
   distributeSelection,
   duplicateSelection,
+  expandAll,
   groupSelection,
   openDetails,
   pasteFromClipboard,
@@ -18,9 +21,11 @@ import {
   startEditingEdge,
   startEditingNode,
   tidyUp,
+  toggleBranches,
   ungroupSelection,
 } from '../editor/commands';
-import { getActiveSheet, useEditor } from '../store/editorStore';
+import { collapsibleSteps } from '../model/branches';
+import { getActiveSheet, getCollapsed, useEditor } from '../store/editorStore';
 import { showsMinimap, useUi } from '../store/uiStore';
 import { modKey } from '../shared/useCanvasZoom';
 import { typeIcon, type IconName } from '../shared/iconPaths';
@@ -168,7 +173,11 @@ export function appMenus(openFallback: () => void): MenuDef[] {
       items: () => {
         const zoom = canvasHandle()?.zoom;
         const { minimap, editorLegend } = ui();
-        const steps = getActiveSheet()?.nodes.length ?? 0;
+        const sheet = getActiveSheet();
+        const steps = sheet?.nodes.length ?? 0;
+        const branch = branchAction();
+        const collapsed = getCollapsed().size;
+        const canCollapse = !!sheet && collapsibleSteps(sheet).size > collapsed;
         const mapShown = showsMinimap(minimap, steps);
         const selected = editor().selection.nodes;
         return [
@@ -180,6 +189,13 @@ export function appMenus(openFallback: () => void): MenuDef[] {
             keys: 'Shift+2',
             disabled: !zoom || !selected.length,
           }),
+          sep,
+          cmd(branch === 'expand' ? 'Expand branch' : 'Collapse branch', () => toggleBranches(), {
+            keys: `${modKey}+.`,
+            disabled: !branch,
+          }),
+          cmd('Collapse all branches', collapseAll, { disabled: !canCollapse }),
+          cmd('Expand all branches', expandAll, { disabled: !collapsed }),
           sep,
           cmd('Workbook summary…', () => ui().set({ summaryOpen: true }), {
             disabled: !editor().doc,

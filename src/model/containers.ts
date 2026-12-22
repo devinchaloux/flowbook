@@ -176,17 +176,24 @@ function contains(r: Rect, x: number, y: number) {
 /**
  * After dragging steps: a step dropped inside a container joins it, and a step dropped
  * outside its container's saved box leaves it. The smallest container under a step wins.
- * Returns true if anything changed.
+ * `drawn` is the sheet as it is on screen, where that differs. Returns true if anything
+ * changed.
  */
-export function updateMembership(sheet: SheetData, movedIds: string[], sizes: Sizes): boolean {
-  const containers = sheet.nodes.filter(isContainer);
+export function updateMembership(
+  sheet: SheetData,
+  movedIds: string[],
+  sizes: Sizes,
+  drawn: SheetData = sheet,
+): boolean {
+  const containers = drawn.nodes.filter(isContainer);
   let changed = false;
   for (const id of movedIds) {
     const node = sheet.nodes.find((n) => n.id === id);
     if (!node || isContainer(node)) continue;
     const s = sizeOf(sizes, id);
-    const cx = node.position.x + s.width / 2;
-    const cy = node.position.y + s.height / 2;
+    const at = (drawn.nodes.find((n) => n.id === id) ?? node).position;
+    const cx = at.x + s.width / 2;
+    const cy = at.y + s.height / 2;
     const target = containers
       .map((c) => ({ id: c.id, rect: storedRect(c) }))
       .filter((c) => contains(c.rect, cx, cy))

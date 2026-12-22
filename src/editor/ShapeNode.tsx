@@ -1,7 +1,9 @@
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { memo } from 'react';
 import type { FlowNodeData } from '../format';
+import { BranchToggle } from '../shared/BranchToggle';
 import { ShapeView } from '../shared/ShapeView';
+import { modKey } from '../shared/useCanvasZoom';
 import { useEditor } from '../store/editorStore';
 import {
   openDetails,
@@ -9,11 +11,17 @@ import {
   quickAdd,
   quickAddAction,
   quickAddTitles,
+  toggleBranches,
   type Side,
 } from './commands';
 import { LabelEditor } from './LabelEditor';
 
-export type ShapeNodeData = { node: FlowNodeData; linkTitle?: string };
+export type ShapeNodeData = {
+  node: FlowNodeData;
+  linkTitle?: string;
+  /** Steps hidden in this one's branch: 0 while it's open, undefined if it has none. */
+  hidden?: number;
+};
 export type ShapeFlowNode = Node<ShapeNodeData, 'shape'>;
 
 const sides: [Side, Position][] = [
@@ -30,7 +38,7 @@ export const ShapeNode = memo(function ShapeNode({ id, data, selected }: NodePro
       (s.doc?.file.sheets.find((x) => x.id === s.activeSheetId) ?? s.doc?.file.sheets[0])
         ?.layoutDirection ?? 'down',
   );
-  const { node, linkTitle } = data;
+  const { node, linkTitle, hidden } = data;
   return (
     <ShapeView
       node={node}
@@ -57,6 +65,8 @@ export const ShapeNode = memo(function ShapeNode({ id, data, selected }: NodePro
       {!editing &&
         sides.map(([side, position]) => {
           const action = quickAddAction(side, direction);
+          // A collapsed step shows how much it hides here instead.
+          if (hidden && action === 'next') return null;
           return (
             <Handle
               key={side}
@@ -75,6 +85,16 @@ export const ShapeNode = memo(function ShapeNode({ id, data, selected }: NodePro
             </Handle>
           );
         })}
+      {!editing && hidden !== undefined && (
+        <BranchToggle
+          label={node.label || 'Untitled'}
+          hidden={hidden}
+          collapsed={hidden > 0}
+          className={direction === 'right' ? 'to-right' : ''}
+          title={`${hidden ? 'Expand' : 'Collapse'} this branch (${modKey}+.)`}
+          onToggle={() => toggleBranches([id])}
+        />
+      )}
     </ShapeView>
   );
 });

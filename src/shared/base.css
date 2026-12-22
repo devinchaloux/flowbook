@@ -697,3 +697,28 @@ kbd {
   outline: 2px dashed var(--accent);
   outline-offset: 4px;
 }
+
+/* Collapse or expand the branch after a step. */
+.branch-toggle {
+  position: absolute;
+  left: 50%;
+  bottom: -11px;
+  transform: translateX(-50%);
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  justify-content: center;
+  border-radius: 11px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  background: var(--panel);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  z-index: 1;
+}
+.branch-toggle.closed {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}

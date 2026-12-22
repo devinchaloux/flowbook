@@ -8,7 +8,7 @@ import { typeIcon } from '../shared/iconPaths';
 import { stepTypeGroups } from '../shared/stepTypes';
 import { defaultColor, nodeTypeInfo, paletteColors, paletteNames } from '../shared/theme';
 import { modKey } from '../shared/useCanvasZoom';
-import { useActiveSheet, useEditor } from '../store/editorStore';
+import { useActiveSheet, useEditor, useShownSheet } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
 import { placeToolbar, type Box } from './toolbarPlacement';
 import { ActionPicker } from './ActionPicker';
@@ -180,7 +180,9 @@ export function StepToolbar() {
   const editing = useEditor((s) => s.editing !== null);
   const menuOpen = useUi((s) => s.contextMenu !== null || s.typeMenuOpen);
   const sheets = useEditor((s) => s.doc?.file.sheets ?? []);
-  if (!sheet || editing || menuOpen || selection.nodes.length === 0) return null;
+  // Drawn places: with branches collapsed, steps aren't where the sheet has them.
+  const shown = useShownSheet(sheet);
+  if (!sheet || !shown || editing || menuOpen || selection.nodes.length === 0) return null;
   const nodes = selection.nodes
     .map((id) => findNode(sheet, id))
     .filter((n): n is FlowNodeData => !!n);
@@ -195,7 +197,7 @@ export function StepToolbar() {
   const groups = stepTypeGroups(sheet.kind);
 
   return (
-    <SelectionAnchor sheet={sheet} ids={nodes.map((n) => n.id)}>
+    <SelectionAnchor sheet={shown.sheet} ids={nodes.map((n) => n.id)}>
       <Toolbar label={one ? 'Step' : `${nodes.length} selected`}>
         {steps.length > 0 && (
           <ToolMenu

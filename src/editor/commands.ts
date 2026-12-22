@@ -25,11 +25,18 @@ import {
   sizeOf,
   DEFAULT_SIZE,
 } from '../model/graph';
+import { collapsibleSteps, hiddenAfter } from '../model/branches';
 import { deleteElements, type Deletion } from '../model/deleteSteps';
 import { nearestInDirection, type Direction } from '../model/navigation';
 import { addOutline, parseOutline } from '../model/outline';
 import { groupNodes, isContainer, setContainer, ungroup } from '../model/containers';
-import { getActiveSheet, nextEditSession, useEditor } from '../store/editorStore';
+import {
+  getActiveSheet,
+  getCollapsed,
+  getShownSheet,
+  nextEditSession,
+  useEditor,
+} from '../store/editorStore';
 import { useUi } from '../store/uiStore';
 import {
   actionPatterns,
@@ -398,6 +405,7 @@ export function addConnectedAt(fromId: string, type: NodeType, at: { x: number; 
 
 /** A connector's end dragged onto another step. */
 export function reconnect(edgeId: string, source: string, target: string) {
+  openBranch(source);
   store().editSheet((s) => void reconnectEdge(s, edgeId, source, target), {
     layout: true,
     anchor: target,
@@ -405,6 +413,7 @@ export function reconnect(edgeId: string, source: string, target: string) {
 }
 
 export function connectNodes(source: string, target: string) {
+  openBranch(source);
   store().editSheet((s) => void connect(s, source, target), { layout: true, anchor: source });
 }
 
@@ -416,8 +425,9 @@ export function deleteSelection() {
   const { nodes, edges } = store().selection;
   if (nodes.length === 0 && edges.length === 0) return;
   const sheet = getActiveSheet()!;
+  const shown = getShownSheet()!.sheet;
   const removed = new Set(nodes);
-  const nextSelected = nodes.flatMap((n) => parentsOf(sheet, n)).find((p) => !removed.has(p));
+  const nextSelected = nodes.flatMap((n) => parentsOf(shown, n)).find((p) => !removed.has(p));
   let left: Deletion = { unconnected: [], branches: [] };
   store().editSheet((s) => void (left = deleteElements(s, nodes, edges)), { layout: true });
   store().select({ nodes: nextSelected ? [nextSelected] : [], edges: [] });
@@ -512,7 +522,7 @@ export function setLineOfSelection(line: LineStyle) {
 // Selection and navigation
 
 export function navigate(direction: Direction) {
-  const sheet = getActiveSheet();
+  const sheet = getShownSheet()?.sheet;
   if (!sheet || sheet.nodes.length === 0) return;
   const current = store().selection.nodes.at(-1);
   if (!current) {
@@ -524,15 +534,82 @@ export function navigate(direction: Direction) {
 }
 
 export function selectParentOf(id: string) {
-  const sheet = getActiveSheet();
+  const sheet = getShownSheet()?.sheet;
   const [parent] = sheet ? parentsOf(sheet, id) : [];
   if (parent) store().select({ nodes: [parent], edges: [] });
 }
 
+/** Everything on screen. Steps in collapsed branches stay out of it, so none change unseen. */
 export function selectAll() {
-  const sheet = getActiveSheet();
+  const sheet = getShownSheet()?.sheet;
   if (sheet)
     store().select({ nodes: sheet.nodes.map((n) => n.id), edges: sheet.edges.map((e) => e.id) });
+}
+
+// ---------------------------------------------------------------------------
+// Collapsing branches (only this person's view; see model/branches.ts)
+
+/** Whether the selection has a branch to collapse or expand, and which of the two. */
+export function branchAction(ids = store().selection.nodes): 'collapse' | 'expand' | null {
+  const sheet = getActiveSheet();
+  if (!sheet) return null;
+  const can = collapsibleSteps(sheet);
+  const branches = ids.filter((id) => can.has(id));
+  if (!branches.length) return null;
+  const collapsed = getCollapsed();
+  return branches.every((id) => collapsed.has(id)) ? 'expand' : 'collapse';
+}
+
+/** Collapse what comes after these steps, or show it again. */
+export function toggleBranches(ids = store().selection.nodes) {
+  const action = branchAction(ids);
+  if (!action) return;
+  const can = collapsibleSteps(getActiveSheet()!);
+  const next = new Set(getCollapsed());
+  for (const id of ids) {
+    if (action === 'expand') next.delete(id);
+    else if (can.has(id)) next.add(id);
+  }
+  store().setCollapsed(next, { anchor: ids.find((id) => can.has(id)) });
+}
+
+/** Collapse every branch, down to the steps the flow starts from. */
+export function collapseAll() {
+  const sheet = getActiveSheet();
+  if (sheet) store().setCollapsed(collapsibleSteps(sheet), { fit: true });
+}
+
+export function expandAll() {
+  store().setCollapsed(new Set(), { fit: true });
+}
+
+/** Show what comes after a step that is about to get something new after it. */
+function openBranch(id: string) {
+  const collapsed = getCollapsed();
+  if (!collapsed.has(id)) return;
+  store().setCollapsed(new Set([...collapsed].filter((c) => c !== id)), { anchor: id });
+}
+
+/**
+ * Move steps by hand. A collapsed step brings the steps hidden under it along, so they are
+ * still beside it when its branch opens. For use inside an edit.
+ */
+export function movingBranches(sheet: SheetData, ids: string[], move: () => void) {
+  const shown = getShownSheet();
+  const carried = ids.flatMap((id) =>
+    shown ? hiddenAfter(sheet, shown, [id]).map((hidden) => ({ id, hidden })) : [],
+  );
+  const from = new Map(ids.map((id) => [id, { ...findNode(sheet, id)?.position }]));
+  move();
+  const moved = new Set(ids);
+  for (const { id, hidden } of carried) {
+    if (moved.has(hidden)) continue;
+    moved.add(hidden);
+    const to = findNode(sheet, id)!.position;
+    const node = findNode(sheet, hidden)!;
+    const { x = to.x, y = to.y } = from.get(id)!;
+    node.position = { x: node.position.x + to.x - x, y: node.position.y + to.y - y };
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -673,13 +750,13 @@ export function duplicateSelection() {
 export function alignSelection(mode: AlignMode) {
   const ids = store().selection.nodes;
   const sizes = store().sizes;
-  store().editSheet((s) => alignNodes(s, ids, sizes, mode));
+  store().editSheet((s) => movingBranches(s, ids, () => alignNodes(s, ids, sizes, mode)));
 }
 
 export function distributeSelection(axis: DistributeAxis) {
   const ids = store().selection.nodes;
   const sizes = store().sizes;
-  store().editSheet((s) => distributeNodes(s, ids, sizes, axis));
+  store().editSheet((s) => movingBranches(s, ids, () => distributeNodes(s, ids, sizes, axis)));
 }
 
 /** One-off automatic layout (also used on Freeform sheets). */
@@ -699,8 +776,11 @@ export const NEW_NODE_OFFSET = { x: DEFAULT_SIZE.width / 2, y: DEFAULT_SIZE.heig
 export function dropInTidy(nodeId: string, onto: string | null, merge: string) {
   const sheet = getActiveSheet();
   if (!sheet || !findNode(sheet, nodeId)) return;
+  if (onto) openBranch(onto);
   const [parent] = parentsOf(sheet, nodeId);
   const sizes = store().sizes;
+  // Compare places as drawn: with branches collapsed, they aren't the sheet's own.
+  const drawn = getShownSheet()!.sheet;
   store().editSheet(
     (s) => {
       if (onto) {
@@ -710,7 +790,7 @@ export function dropInTidy(nodeId: string, onto: string | null, merge: string) {
       if (!parent) return;
       const down = s.layoutDirection !== 'right';
       const middle = (id: string) => {
-        const n = findNode(s, id)!;
+        const n = findNode(drawn, id) ?? findNode(s, id)!;
         const size = sizeOf(sizes, id);
         return down ? n.position.x + size.width / 2 : n.position.y + size.height / 2;
       };

@@ -15,9 +15,17 @@ import { LayoutTemplate, ListTree, Zap } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FlowNodeData, SheetData } from '../format';
 import { applyPositions, computeLayout, preloadLayout, type Positions } from '../layout/elkLayout';
+import { collapsibleSteps, positionsOf } from '../model/branches';
 import { containerRects, isContainer, updateMembership } from '../model/containers';
 import { DEFAULT_SIZE, findNode } from '../model/graph';
-import { getActiveSheet, historyMoveCount, useActiveSheet, useEditor } from '../store/editorStore';
+import {
+  getActiveSheet,
+  getShownSheet,
+  historyMoveCount,
+  useActiveSheet,
+  useEditor,
+  useShownSheet,
+} from '../store/editorStore';
 import { showsMinimap, useUi } from '../store/uiStore';
 import { setCanvasHandle } from './canvasHandle';
 import {
@@ -26,6 +34,7 @@ import {
   alignSelection,
   connectNodes,
   dropInTidy,
+  movingBranches,
   reconnect,
   distributeSelection,
   startEditingEdge,
@@ -73,6 +82,8 @@ export function Canvas() {
 }
 
 function SheetCanvas({ sheet }: { sheet: SheetData }) {
+  // What's on screen: the sheet without the steps in collapsed branches.
+  const shown = useShownSheet(sheet);
   const selection = useEditor((s) => s.selection);
   const sizes = useEditor((s) => s.sizes);
   const sheets = useEditor((s) => s.doc?.file.sheets);
@@ -101,14 +112,15 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
   useAutoLayout(sheet);
   const onMoveStart = useOpenView(sheet, zoom);
   useFitWhenAsked(zoom);
-  useKeepSelectionVisible(wrapper);
+  useKeepSelectionVisible(wrapper, shown.sheet);
 
   const sheetTitles = useMemo(() => new Map((sheets ?? []).map((s) => [s.id, s.title])), [sheets]);
 
   const nodes = useMemo((): EditorFlowNode[] => {
     const selected = new Set(selection.nodes);
-    const rects = containerRects(sheet, sizes);
-    return sheet.nodes.map((node): EditorFlowNode => {
+    const rects = containerRects(shown.sheet, sizes);
+    const branches = collapsibleSteps(sheet);
+    const drawn = shown.sheet.nodes.map((node): EditorFlowNode => {
       const rect = rects.get(node.id);
       if (rect) {
         // A container is drawn at its box, which always holds its steps.
@@ -128,12 +140,14 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
       const linkTitle = node.linkToSheetId ? sheetTitles.get(node.linkToSheetId) : undefined;
       const isSelected = selected.has(node.id);
       const measured = sizes[node.id];
+      const hidden = shown.hiddenBy.get(node.id) ?? (branches.has(node.id) ? 0 : undefined);
       // Reuse last render's step when nothing about it changed, so only edited steps
       // redraw: on a sheet of hundreds of steps, typing stays quick.
       const last = shapeCache.get(node);
       if (
         last &&
         last.data.linkTitle === linkTitle &&
+        last.data.hidden === hidden &&
         last.selected === isSelected &&
         last.measured === measured
       )
@@ -142,8 +156,8 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         id: node.id,
         type: 'shape',
         position: node.position,
-        data: { node, linkTitle },
-        ariaLabel: stepAriaLabel(node, { linkTitle }),
+        data: { node, linkTitle, hidden },
+        ariaLabel: stepAriaLabel(node, { linkTitle, hidden }),
         selected: isSelected,
         // Steps drag in both layouts: in Tidy, a drop moves or reorders them (dropInTidy).
         draggable: true,
@@ -157,11 +171,22 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
       shapeCache.set(node, shape);
       return shape;
     });
-  }, [sheet, selection.nodes, freeform, sheetTitles, sizes]);
+    if (!shown.partial) return drawn;
+    // The file's own layout needs every step's size. React Flow keeps a step without one
+    // invisible while it measures it; after that, a hidden step isn't drawn at all.
+    const visible = new Set(drawn.map((n) => n.id));
+    const measuring = sheet.nodes
+      .filter((n) => !visible.has(n.id) && !isContainer(n) && !sizes[n.id])
+      .map((node): ShapeFlowNode => {
+        const linkTitle = node.linkToSheetId ? sheetTitles.get(node.linkToSheetId) : undefined;
+        return { id: node.id, type: 'shape', position: node.position, data: { node, linkTitle } };
+      });
+    return measuring.length ? [...drawn, ...measuring] : drawn;
+  }, [sheet, shown, selection.nodes, freeform, sheetTitles, sizes]);
 
   const edges = useMemo((): LabeledFlowEdge[] => {
     const selected = new Set(selection.edges);
-    return sheet.edges.map((edge) => ({
+    return shown.sheet.edges.map((edge) => ({
       id: edge.id,
       type: 'labeled',
       source: edge.source,
@@ -172,7 +197,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
       selected: selected.has(edge.id),
       markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18 },
     }));
-  }, [sheet.edges, selection.edges, down]);
+  }, [shown.sheet.edges, selection.edges, down]);
 
   const dragSession = useRef(0);
   const reconnecting = useRef(false);
@@ -189,30 +214,37 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
     if (Object.keys(sizes).length) store.setSizes(sizes);
 
     const moves = changes.getByType('position').filter((c) => c.position);
-    if (moves.length && current && !resizing.current) {
+    const placed = !freeform && current && store.branches[current.id]?.placed;
+    if (moves.length && current && placed) {
+      // Collapsed branches: steps are drawn in places of their own, so move them there.
+      const next = positionsOf(getShownSheet()!.sheet);
+      for (const c of moves) next[c.id] = { ...next[c.id], ...c.position! };
+      store.setPlaced(current.id, next);
+    } else if (moves.length && current && !resizing.current) {
       const rects = containerRects(current, store.sizes);
       const moved = new Set(moves.map((c) => c.id));
       store.editSheet(
-        (s) => {
-          for (const c of moves) {
-            const node = findNode(s, c.id);
-            if (!node || !c.position) continue;
-            const p = { x: Math.round(c.position.x), y: Math.round(c.position.y) };
-            const rect = rects.get(node.id);
-            if (!rect) {
-              node.position = p;
-              continue;
-            }
-            // Dragging a container carries its steps along.
-            const dx = p.x - Math.round(rect.x);
-            const dy = p.y - Math.round(rect.y);
-            for (const n of s.nodes) {
-              if (n.id === node.id || (n.parentId === node.id && !moved.has(n.id))) {
-                n.position = { x: n.position.x + dx, y: n.position.y + dy };
+        (s) =>
+          movingBranches(s, [...moved], () => {
+            for (const c of moves) {
+              const node = findNode(s, c.id);
+              if (!node || !c.position) continue;
+              const p = { x: Math.round(c.position.x), y: Math.round(c.position.y) };
+              const rect = rects.get(node.id);
+              if (!rect) {
+                node.position = p;
+                continue;
+              }
+              // Dragging a container carries its steps along.
+              const dx = p.x - Math.round(rect.x);
+              const dy = p.y - Math.round(rect.y);
+              for (const n of s.nodes) {
+                if (n.id === node.id || (n.parentId === node.id && !moved.has(n.id))) {
+                  n.position = { x: n.position.x + dx, y: n.position.y + dy };
+                }
               }
             }
-          }
-        },
+          }),
         // Boxes stay put while dragging, so a step can be dragged out of one.
         { merge: `drag:${dragSession.current}`, grow: false },
       );
@@ -298,12 +330,15 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
           const store = useEditor.getState();
           const merge = `drag:${dragSession.current}`;
           // Dropped inside a container: join it. Dropped outside its own: leave it.
+          const drawn = getShownSheet()?.sheet;
           store.editSheet(
             (s) =>
               void updateMembership(
                 s,
                 dragged.map((n) => n.id),
                 store.sizes,
+                // On Freeform sheets, places on screen are the sheet's own.
+                freeform ? s : drawn,
               ),
             { merge },
           );
@@ -539,12 +574,36 @@ function useAutoLayout(sheet: SheetData) {
       store.layoutDone();
       // Lay out the sheet as it is now: the timer may have waited out a few keystrokes.
       const current = getActiveSheet() ?? sheet;
+      const shown = getShownSheet()!;
+      const tidy = current.layoutMode === 'tidy';
+      const draw = (placed: Positions | null) => useEditor.getState().setPlaced(current.id, placed);
       const moves = historyMoveCount();
-      computeLayout(current, useEditor.getState().sizes, anchor)
-        .then((positions) => {
+      Promise.all([
+        // Opening or closing a branch doesn't change the sheet's own layout.
+        store.layoutViewOnly
+          ? positionsOf(current)
+          : computeLayout(current, useEditor.getState().sizes, anchor),
+        tidy && shown.partial
+          ? computeLayout(shown.sheet, useEditor.getState().sizes, anchor)
+          : null,
+      ])
+        .then(async ([own, drawn]): Promise<unknown> => {
           // Undo or redo while ELK worked: the sheet it laid out is gone.
           if (historyMoveCount() !== moves) return;
-          return glideTo(positions, moves);
+          if (drawn) {
+            if (!store.layoutViewOnly) applyLayout(own);
+            return glideTo(drawn, moves, draw);
+          }
+          const placed = useEditor.getState().branches[current.id]?.placed;
+          if (!tidy || !placed) return glideTo(own, moves, applyLayout);
+          // Everything is open again: the sheet's own layout takes over, moved to where the
+          // anchor is on screen so the view doesn't jump.
+          const target = lineUp(own, shown.sheet, anchor);
+          const landed = await glideTo(target, moves, draw);
+          // Unless another branch or sheet was picked on the way.
+          if (!landed || getActiveSheet()?.id !== current.id || getShownSheet()?.partial) return;
+          applyLayout(target);
+          draw(null);
         })
         .catch((e: unknown) => useEditor.getState().note(`Layout failed: ${String(e)}`, 'error'))
         .finally(() => {
@@ -563,17 +622,34 @@ function useAutoLayout(sheet: SheetData) {
 /** How long steps take to glide to their new places after a layout. */
 const GLIDE_MS = 180;
 
+/** Move a layout as a whole so the anchor (or else the first step) is where it's drawn now. */
+function lineUp(positions: Positions, drawn: SheetData, anchorId: string | null): Positions {
+  const anchor =
+    drawn.nodes.find((n) => n.id === anchorId) ?? drawn.nodes.find((n) => !isContainer(n));
+  const to = anchor && positions[anchor.id];
+  if (!to) return positions;
+  const dx = anchor.position.x - to.x;
+  const dy = anchor.position.y - to.y;
+  return Object.fromEntries(
+    Object.entries(positions).map(([id, p]) => [id, { ...p, x: p.x + dx, y: p.y + dy }]),
+  );
+}
+
 const applyLayout = (positions: Positions) =>
   useEditor.getState().editSheet((s) => void applyPositions(s, positions), { history: false });
 
 /**
- * Move the steps to their laid-out places. Steps that shift to make room glide there
+ * Move the steps to their laid-out places, with `move` putting them there. Steps that shift to make room glide there
  * instead of snapping, so you can follow where they went; connectors follow along. Not
  * while typing a label (layout runs on every keystroke then), on big sheets, or when the
- * computer asks for less motion.
+ * computer asks for less motion. Resolves to false if an undo or redo cut it short.
  */
-function glideTo(positions: Positions, moves: number): Promise<void> {
-  const sheet = getActiveSheet();
+function glideTo(
+  positions: Positions,
+  moves: number,
+  move: (positions: Positions) => void,
+): Promise<boolean> {
+  const sheet = getShownSheet()?.sheet;
   const still =
     !sheet ||
     sheet.nodes.length >= LARGE_SHEET ||
@@ -585,29 +661,29 @@ function glideTo(positions: Positions, moves: number): Promise<void> {
     return was && Math.hypot(p.x - was.x, p.y - was.y) > 2;
   });
   if (still || !far) {
-    applyLayout(positions);
-    return Promise.resolve();
+    move(positions);
+    return Promise.resolve(true);
   }
   return new Promise((resolve) => {
     const start = performance.now();
     const frame = (now: number) => {
       // Undo or redo mid-glide: that sheet is gone.
-      if (historyMoveCount() !== moves) return resolve();
+      if (historyMoveCount() !== moves) return resolve(false);
       const t = Math.min(1, (now - start) / GLIDE_MS);
       if (t >= 1) {
-        applyLayout(positions);
-        return resolve();
+        move(positions);
+        return resolve(true);
       }
       const ease = 1 - (1 - t) ** 3;
       const step: Positions = {};
       for (const [id, p] of Object.entries(positions)) {
         const was = from.get(id);
-        // New steps appear in place; containers take their final size at the end.
+        // New steps appear in place; containers in the sheet take their final size at the end.
         step[id] = was
           ? { x: was.x + (p.x - was.x) * ease, y: was.y + (p.y - was.y) * ease }
           : { x: p.x, y: p.y };
       }
-      applyLayout(step);
+      move(step);
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
@@ -620,24 +696,27 @@ const OPEN_SETTLE_MS = 3000;
 /**
  * Show the sheet readably once its steps are measured and laid out, when it first opens.
  * Steps can still change size just after (when web fonts arrive) and be laid out again:
- * until the person moves the view or edits, that shows the sheet readably again too.
+ * until the person moves the view, collapses a branch or edits, that shows the sheet readably again too.
  * Returns the handler for React Flow's onMoveStart.
  */
 function useOpenView(sheet: SheetData, zoom: CanvasZoom) {
-  const opened = useRef<{ at: number; history: number } | null>(null);
+  const opened = useRef<{ at: number; history: number; branches: unknown } | null>(null);
   const moved = useRef(false);
   const settled = useEditor((s) => !s.layoutPending && !s.layoutRunning);
   const sizes = useEditor((s) => s.sizes);
   const measured = sheet.nodes.every((n) => sizes[n.id] || isContainer(n));
   useEffect(() => {
     if (!settled || !measured || moved.current) return;
-    const history = useEditor.getState().past.length;
+    const { past, branches: allBranches } = useEditor.getState();
+    const history = past.length;
+    const branches = allBranches[sheet.id]?.collapsed;
     if (!opened.current) {
-      opened.current = { at: performance.now(), history };
+      opened.current = { at: performance.now(), history, branches };
       // An empty sheet stays where it is, so adding the first steps doesn't move the view.
       if (sheet.nodes.length === 0) moved.current = true;
     } else if (
       history !== opened.current.history ||
+      branches !== opened.current.branches ||
       performance.now() - opened.current.at > OPEN_SETTLE_MS
     ) {
       moved.current = true;
@@ -667,17 +746,16 @@ function useFitWhenAsked(zoom: CanvasZoom) {
  * position, and leaves the view alone while the step is already in sight. A match from Find
  * that is out of sight goes to the middle of the view instead, with its neighbors around it.
  */
-function useKeepSelectionVisible(wrapper: React.RefObject<HTMLDivElement | null>) {
+function useKeepSelectionVisible(
+  wrapper: React.RefObject<HTMLDivElement | null>,
+  shown: SheetData,
+) {
   const flow = useReactFlow();
   const focusId = useEditor((s) => (s.selection.nodes.length === 1 ? s.selection.nodes[0] : null));
   const sizes = useEditor((s) => s.sizes);
   const settled = useEditor((s) => !s.layoutPending && !s.layoutRunning);
-  const position = useEditor((s) => {
-    if (!focusId) return null;
-    const sheet = s.doc?.file.sheets.find((x) => x.id === s.activeSheetId) ?? s.doc?.file.sheets[0];
-    const node = sheet?.nodes.find((n) => n.id === focusId);
-    return node ? `${node.position.x},${node.position.y}` : null;
-  });
+  const at = focusId ? findNode(shown, focusId)?.position : undefined;
+  const position = at ? `${at.x},${at.y}` : null;
 
   useEffect(() => {
     if (!settled || !focusId || !position || !wrapper.current) return;
