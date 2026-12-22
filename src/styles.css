@@ -1292,14 +1292,18 @@ dialog.settings[aria-label='Settings'] .tab-panel {
 }
 
 .find-bar {
-  display: flex;
-  align-items: center;
+  display: grid;
   gap: 4px;
   padding: 4px;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 8px;
   box-shadow: 0 4px 16px rgb(16 24 40 / 14%);
+}
+.find-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 .find-bar input {
   width: 220px;

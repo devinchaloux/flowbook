@@ -7,10 +7,12 @@ import { deleteUnconnected } from './commands';
 
 /**
  * Shown after a delete that left branches with nothing leading to them. It stays until it is
- * dismissed or the next change to the workbook, when its buttons would no longer fit.
+ * dismissed or the next change to the workbook, when its buttons would no longer fit. Short
+ * messages about something just done (uiStore's notify) show in the same place.
  */
 export function DeletionNotice() {
   const deletion = useUi((s) => s.deletion);
+  const notice = useUi((s) => s.notice);
   const past = useEditor((s) => s.past);
   const sheetId = useEditor((s) => s.activeSheetId);
   const shown = deletion?.after === past && deletion.sheetId === sheetId ? deletion : null;
@@ -24,6 +26,11 @@ export function DeletionNotice() {
   // The live region is always there, so screen readers announce what appears in it.
   return (
     <Panel position="bottom-center" className="deletion-notice" role="status">
+      {notice && (
+        <div>
+          <p>{notice}</p>
+        </div>
+      )}
       {shown && (
         <div>
           <p>

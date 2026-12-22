@@ -89,6 +89,8 @@ interface EditorState {
   /** Measured node sizes on the active sheet (not saved). */
   sizes: Record<string, Size | undefined>;
   layoutPending: boolean;
+  /** Tidy sheets changed while another was open: they are laid out when next shown. */
+  staleSheets: ReadonlySet<string>;
   /** The pending layout is only for branches opening or closing: the sheet itself is fine. */
   layoutViewOnly: boolean;
   /** Collapsed branches, by sheet. Only this person's view: never saved and not undone. */
@@ -171,6 +173,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
   lastMerge: null,
   sizes: {},
   layoutPending: false,
+  staleSheets: new Set(),
   layoutViewOnly: false,
   branches: {},
   layoutRunning: false,
@@ -192,6 +195,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
       sizes: {},
       branches: {},
       layoutPending: false,
+      staleSheets: new Set(),
       saveState: 'idle',
       sheetBack: null,
     });
@@ -251,6 +255,15 @@ export const useEditor = create<EditorState>()((set, get) => ({
       next.layoutViewOnly = false;
       next.layoutAnchor = options.anchor ?? null;
     }
+    if (options.layout) {
+      const active = activeSheetOf(stamped, activeSheetId);
+      const old = new Map(before.sheets.map((s) => [s.id, s]));
+      const changed = stamped.sheets.filter(
+        (s) => s !== active && s.layoutMode === 'tidy' && old.has(s.id) && old.get(s.id) !== s,
+      );
+      if (changed.length)
+        next.staleSheets = new Set([...get().staleSheets, ...changed.map((s) => s.id)]);
+    }
     set(next);
   },
 
@@ -307,13 +320,18 @@ export const useEditor = create<EditorState>()((set, get) => ({
 
   setActiveSheet(id, back = null) {
     if (get().activeSheetId === id) return;
+    const staleSheets = new Set(get().staleSheets);
+    const stale = staleSheets.delete(id);
     set({
       activeSheetId: id,
       sheetBack: back,
       selection: { nodes: [], edges: [] },
       editing: null,
       sizes: {},
-      layoutPending: false,
+      layoutPending: stale,
+      layoutViewOnly: false,
+      layoutAnchor: null,
+      staleSheets,
       lastMerge: null,
     });
   },

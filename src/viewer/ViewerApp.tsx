@@ -9,6 +9,7 @@ import { hubspotEntries, hubspotFieldLabel } from '../shared/hubspot';
 import { SummaryDialog } from '../shared/SummaryDialog';
 import { assetsOf, openQuestionsOf } from '../shared/workbookSummary';
 import { nodeTypeInfo } from '../shared/theme';
+import { webLinkName } from '../shared/webLink';
 import { ViewerCanvas } from './ViewerCanvas';
 import { goBack, openWithHistory } from './sheetHistory';
 import { activeSheet, useViewer } from './viewerStore';
@@ -255,6 +256,13 @@ function Details({ id }: { id: string }) {
             </div>
           ))}
         </dl>
+      )}
+      {node.url && (
+        <p className="web-link">
+          <a href={node.url} target="_blank" rel="noreferrer noopener" title={node.url}>
+            Open in {webLinkName(node.url)}
+          </a>
+        </p>
       )}
       {linked && (
         <button className="primary" onClick={() => followLink(node.id)}>

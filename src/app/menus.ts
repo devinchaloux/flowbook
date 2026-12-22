@@ -15,6 +15,7 @@ import {
   duplicateSelection,
   expandAll,
   groupSelection,
+  insertOnConnector,
   openDetails,
   pasteFromClipboard,
   selectAll,
@@ -24,10 +25,11 @@ import {
   toggleBranches,
   ungroupSelection,
 } from '../editor/commands';
+import { copyPicture } from '../editor/copyPicture';
 import { collapsibleSteps } from '../model/branches';
 import { getActiveSheet, getCollapsed, useEditor } from '../store/editorStore';
 import { showsMinimap, useUi } from '../store/uiStore';
-import { modKey } from '../shared/useCanvasZoom';
+import { modKey, replaceKeys } from '../shared/useCanvasZoom';
 import { typeIcon, type IconName } from '../shared/iconPaths';
 import { stepTypeGroups } from '../shared/stepTypes';
 import { nodeTypeInfo } from '../shared/theme';
@@ -70,10 +72,11 @@ const cmd = (
 const editor = () => useEditor.getState();
 const ui = () => useUi.getState();
 
-/** Add a step of this type: after the selected step, or in the middle of the view. */
+/** Add a step of this type: after the selected step, on the selected connector, or in view. */
 function insert(type: NodeType) {
-  const { nodes } = editor().selection;
+  const { nodes, edges } = editor().selection;
   if (nodes.length === 1) addChildOfSelection(type);
+  else if (nodes.length === 0 && edges.length === 1) insertOnConnector(edges[0]!, type);
   else {
     const at = canvasHandle()?.center() ?? { x: 0, y: 0 };
     addFreeNode(at, type);
@@ -146,6 +149,10 @@ export function appMenus(openFallback: () => void): MenuDef[] {
           sep,
           cmd('Cut', () => copyToClipboard(true), { keys: `${modKey}+X`, disabled: !nodes }),
           cmd('Copy', () => copyToClipboard(false), { keys: `${modKey}+C`, disabled: !nodes }),
+          cmd(nodes ? 'Copy as picture' : 'Copy sheet as picture', copyPicture, {
+            keys: `${modKey}+Shift+C`,
+            disabled: !getActiveSheet()?.nodes.length,
+          }),
           cmd('Paste', () => pasteFromClipboard(canvasHandle()?.center() ?? { x: 0, y: 0 }), {
             keys: `${modKey}+V`,
             disabled: !doc,
@@ -155,6 +162,10 @@ export function appMenus(openFallback: () => void): MenuDef[] {
           sep,
           cmd('Select all', selectAll, { keys: `${modKey}+A`, disabled: !doc }),
           cmd('Find…', () => ui().set({ findOpen: true }), { keys: `${modKey}+F`, disabled: !doc }),
+          cmd('Find and replace…', () => ui().set({ findOpen: true, replaceOpen: true }), {
+            keys: replaceKeys,
+            disabled: !doc,
+          }),
           sep,
           cmd(
             'Edit label',
@@ -218,7 +229,9 @@ export function appMenus(openFallback: () => void): MenuDef[] {
       name: 'Insert',
       items: () => {
         const noDoc = !editor().doc;
-        const one = editor().selection.nodes.length === 1;
+        const { nodes, edges } = editor().selection;
+        const one = nodes.length === 1;
+        const onConnector = nodes.length === 0 && edges.length === 1;
         const type = (t: NodeType) =>
           cmd(nodeTypeInfo[t].label, () => insert(t), { disabled: noDoc, icon: typeIcon(t) });
         return [
@@ -229,7 +242,14 @@ export function appMenus(openFallback: () => void): MenuDef[] {
                 sep,
               ]
             : []),
-          { kind: 'heading', label: one ? 'After the selected step' : 'In the middle of the view' },
+          {
+            kind: 'heading',
+            label: one
+              ? 'After the selected step'
+              : onConnector
+                ? 'On the selected connector'
+                : 'In the middle of the view',
+          },
           ...stepTypeGroups(getActiveSheet()?.kind).flatMap((group, i) => [
             ...(i > 0 ? [{ kind: 'heading', label: group.name } as const] : []),
             ...group.types.map((t) => type(t)),

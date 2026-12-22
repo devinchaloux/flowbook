@@ -16,6 +16,7 @@ import {
   connect,
   findNode,
   insertBefore,
+  insertOnEdge,
   isDecision,
   makeNode,
   moveUnder,
@@ -44,6 +45,7 @@ import {
   inferActionType,
   type ActionType,
 } from '../shared/hubspot';
+import { webLink } from '../shared/webLink';
 
 type LineStyle = 'solid' | 'dashed' | 'dotted';
 type EdgeShape = 'orthogonal' | 'straight' | 'curved';
@@ -403,6 +405,19 @@ export function addConnectedAt(fromId: string, type: NodeType, at: { x: number; 
   startEditingNode(created, { isNew: true });
 }
 
+/** A step in the middle of a connector, which opens for typing. */
+export function insertOnConnector(edgeId: string, type?: NodeType) {
+  const edge = getActiveSheet()?.edges.find((e) => e.id === edgeId);
+  if (!edge) return;
+  const sizes = store().sizes;
+  let created = '';
+  store().editSheet((s) => void (created = insertOnEdge(s, edgeId, { type, sizes })), {
+    layout: true,
+    anchor: edge.source,
+  });
+  startEditingNode(created, { isNew: true });
+}
+
 /** A connector's end dragged onto another step. */
 export function reconnect(edgeId: string, source: string, target: string) {
   openBranch(source);
@@ -722,7 +737,24 @@ export async function pasteFromClipboard(origin: { x: number; y: number }): Prom
     });
     return;
   }
-  if (text && !pasteText(text)) addOutlineText(text, origin);
+  if (text && !pasteText(text) && !pasteLink(text)) addOutlineText(text, origin);
+}
+
+/** A web link pasted on one selected step becomes that step's link. False for anything else. */
+export function pasteLink(text: string): boolean {
+  const id = singleSelectedNode();
+  const url = webLink(text);
+  const sheet = getActiveSheet();
+  const node = id && sheet ? findNode(sheet, id) : undefined;
+  if (!url || !node || isContainer(node)) return false;
+  store().editSheet(
+    (s) => {
+      const n = findNode(s, node.id);
+      if (n) n.url = url;
+    },
+    { layout: true, anchor: node.id },
+  );
+  return true;
 }
 
 /** Paste copied Flowbook nodes. Returns false if the text isn't a Flowbook fragment. */

@@ -228,6 +228,33 @@ export function insertBefore(sheet: SheetData, nodeId: string, options: AddOptio
 }
 
 /**
+ * Add a step in the middle of one connector. The connector's label (such as "Yes") stays on
+ * the way in, and any other connectors to the same step are left alone. Returns the new id.
+ */
+export function insertOnEdge(sheet: SheetData, edgeId: string, options: AddOptions = {}): string {
+  const edge = sheet.edges.find((e) => e.id === edgeId);
+  const source = edge && findNode(sheet, edge.source);
+  const target = edge && findNode(sheet, edge.target);
+  if (!edge || !source || !target) throw new Error(`No connector ${edgeId}`);
+  const middle = (axis: 'x' | 'y', side: 'width' | 'height') => {
+    const center = (n: FlowNodeData) =>
+      n.position[axis] + sizeOf(options.sizes ?? {}, n.id)[side] / 2;
+    return Math.round((center(source) + center(target)) / 2 - DEFAULT_SIZE[side] / 2);
+  };
+  const fresh = makeNode(
+    options.type ?? childType(source, sheet.kind),
+    options.label ?? '',
+    options.position ?? { x: middle('x', 'width'), y: middle('y', 'height') },
+  );
+  if (source.parentId && source.parentId === target.parentId) fresh.parentId = source.parentId;
+  sheet.nodes.splice(sheet.nodes.indexOf(target), 0, fresh);
+  edge.target = fresh.id;
+  const onward = connect(sheet, fresh.id, target.id);
+  if (onward && edge.style) onward.style = { ...edge.style };
+  return fresh.id;
+}
+
+/**
  * Move a connector's ends. Refused (false) for a loop back to the same step or a copy of a
  * connector that already exists.
  */

@@ -22,6 +22,7 @@ import {
   duplicateSelection,
   expandAll,
   groupSelection,
+  insertOnConnector,
   linkToNewSheet,
   openDetails,
   openLinkedSheet,
@@ -35,6 +36,7 @@ import {
   toggleBranches,
   ungroupSelection,
 } from './commands';
+import { copyPicture } from './copyPicture';
 
 const close = () => useUi.getState().set({ contextMenu: null });
 
@@ -164,6 +166,9 @@ export function CanvasContextMenu({ menu, zoom }: { menu: ContextMenuState; zoom
         <Item label="Add step here" onSelect={() => addFreeNode(menu.at)} />
         <Item label="Add decision here" onSelect={() => addFreeNode(menu.at, 'decision')} />
         <Item label="Paste" keys={`${modKey}+V`} onSelect={() => pasteFromClipboard(menu.at)} />
+        {sheet.nodes.length > 0 && (
+          <Item label="Copy sheet as picture" keys={`${modKey}+Shift+C`} onSelect={copyPicture} />
+        )}
         <Separator />
         <Item label="Select all" keys={`${modKey}+A`} onSelect={selectAll} />
         <Item label="Tidy up" onSelect={tidyUp} />
@@ -180,7 +185,10 @@ export function CanvasContextMenu({ menu, zoom }: { menu: ContextMenuState; zoom
     content = (
       <>
         {edgeId && selection.edges.length === 1 && (
-          <Item label="Edit label" keys="F2" onSelect={() => startEditingEdge(edgeId)} />
+          <>
+            <Item label="Add step here" onSelect={() => insertOnConnector(edgeId)} />
+            <Item label="Edit label" keys="F2" onSelect={() => startEditingEdge(edgeId)} />
+          </>
         )}
         <div role="group" aria-label="Line style">
           {(['solid', 'dashed', 'dotted'] as const).map((style) => (
@@ -273,6 +281,7 @@ export function CanvasContextMenu({ menu, zoom }: { menu: ContextMenuState; zoom
           ))}
         <Separator />
         <Item label="Copy" keys={`${modKey}+C`} onSelect={copySelectionToClipboard} />
+        <Item label="Copy as picture" keys={`${modKey}+Shift+C`} onSelect={copyPicture} />
         <Item label="Duplicate" keys={`${modKey}+D`} onSelect={duplicateSelection} />
         <Item label="Delete" keys="Delete" onSelect={deleteSelection} danger />
       </>

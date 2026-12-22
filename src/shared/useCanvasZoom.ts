@@ -23,6 +23,8 @@ export interface CanvasZoom {
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 export const modKey = isMac ? '⌘' : 'Ctrl';
+/** Find and replace. On a Mac, ⌘+H hides the app. */
+export const replaceKeys = isMac ? '⌘+Shift+H' : 'Ctrl+H';
 
 function rectOf(node: InternalNode): Rect & { id: string } {
   return {
