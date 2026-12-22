@@ -417,6 +417,11 @@ label.check {
   display: flex;
   gap: 8px;
 }
+.details .label-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
 .details .hint {
   margin: 0;
   font-size: 12px;

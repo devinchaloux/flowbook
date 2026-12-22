@@ -1,3 +1,4 @@
+import { LockKeyhole } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { FlowNodeData } from '../format';
 import { hubspotSubline } from './hubspot';
@@ -13,6 +14,7 @@ import { defaultColor, nodeTypeInfo, shapeOf } from './theme';
 export function ShapeView({
   node,
   linkTitle,
+  internal = false,
   onOpenLink,
   className = '',
   label,
@@ -20,6 +22,8 @@ export function ShapeView({
 }: {
   node: FlowNodeData;
   linkTitle?: string;
+  /** The editor marks steps with internal notes; nothing a client sees does. */
+  internal?: boolean;
   onOpenLink?: () => void;
   className?: string;
   label?: ReactNode;
@@ -74,6 +78,20 @@ export function ShapeView({
             ) : (
               <span title={`Links to sheet: ${linkTitle}`}>→ {linkTitle}</span>
             ))}
+        </div>
+      )}
+      {(node.openQuestion || internal) && (
+        <div className="shape-flags">
+          {internal && (
+            <span className="flag-internal" title="Has internal notes. Clients never get them">
+              <LockKeyhole size={10} aria-hidden />
+            </span>
+          )}
+          {node.openQuestion && (
+            <span className="flag-question" title={`Open question: ${node.openQuestion}`}>
+              ?
+            </span>
+          )}
         </div>
       )}
       {children}

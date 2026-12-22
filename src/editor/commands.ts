@@ -536,6 +536,12 @@ export function selectAll() {
 // ---------------------------------------------------------------------------
 // Links between sheets
 
+/** Go to a sheet, or to a step on it, selected and in view. */
+export function goTo(sheetId: string, nodeId?: string) {
+  if (store().activeSheetId !== sheetId) store().setActiveSheet(sheetId);
+  if (nodeId) store().select({ nodes: [nodeId], edges: [] });
+}
+
 /** Open the sheet a step links to, remembering where to come back to. */
 export function openLinkedSheet(nodeId: string) {
   const sheet = getActiveSheet();

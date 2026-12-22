@@ -85,6 +85,7 @@ interface UiState extends ViewPrefs {
   /** The Settings dialog, open on this tab. */
   settingsOpen: false | SettingsTab;
   shareOpen: boolean;
+  summaryOpen: boolean;
   outlineOpen: boolean;
   /** Choosing a template: for a new workbook, or for a new sheet in this one. */
   templatesOpen: false | 'workbook' | 'sheet';
@@ -112,6 +113,7 @@ export const useUi = create<UiState>()((set, get) => ({
   shortcutsOpen: false,
   settingsOpen: false,
   shareOpen: false,
+  summaryOpen: false,
   outlineOpen: false,
   templatesOpen: false,
   busy: false,

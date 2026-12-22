@@ -292,8 +292,10 @@ test.describe('sheets and details', () => {
     await expect(page.getByRole('complementary', { name: 'Details' })).toHaveCount(0);
 
     const details = await openDetails(page);
-    await expect(details.getByLabel('Notes')).toBeFocused();
-    await details.getByLabel('Notes').fill('Only for contacts from paid ads.');
+    await expect(details.getByRole('textbox', { name: 'Notes', exact: true })).toBeFocused();
+    await details
+      .getByRole('textbox', { name: 'Notes', exact: true })
+      .fill('Only for contacts from paid ads.');
     await details.getByLabel('Property').fill('lifecyclestage');
     await expect(step.getByText('Notes')).toBeVisible();
     await page.keyboard.press('Escape');

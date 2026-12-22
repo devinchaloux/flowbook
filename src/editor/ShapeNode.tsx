@@ -28,6 +28,7 @@ export const ShapeNode = memo(function ShapeNode({ id, data, selected }: NodePro
     <ShapeView
       node={node}
       linkTitle={linkTitle}
+      internal={!!node.internalNotes}
       onOpenLink={() => openLinkedSheet(id)}
       className={`${selected ? 'selected' : ''}${editing ? ' editing' : ''}`}
       label={

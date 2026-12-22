@@ -289,6 +289,18 @@
   white-space: pre-wrap;
   line-height: 1.45;
 }
+.viewer-details .question {
+  padding: 8px 10px;
+  border-left: 3px solid var(--orange-line);
+  background: var(--orange-fill);
+  white-space: pre-wrap;
+  line-height: 1.45;
+}
+.viewer-details .question strong {
+  display: block;
+  font-size: 12px;
+  color: var(--orange-text);
+}
 .viewer-details .fields {
   margin: 12px 0;
 }

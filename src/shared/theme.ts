@@ -68,3 +68,11 @@ export function defaultColor(type: NodeType): PaletteColor {
   if (type.startsWith('hubspot.')) return 'orange';
   return 'blue';
 }
+
+/** A sheet's status, as people read it. */
+export const statusLabels = {
+  live: 'Live',
+  draft: 'Draft',
+  proposed: 'Proposed',
+  deprecated: 'Deprecated',
+} as const;

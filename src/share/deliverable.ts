@@ -9,7 +9,8 @@ export interface DeliverableOptions {
 
 /**
  * The read-only snapshot a client receives: only the chosen sheets, in workbook order.
- * Links to sheets that were left out are removed, so nothing points at missing content.
+ * Links to sheets that were left out are removed, so nothing points at missing content, and so
+ * are internal notes.
  */
 export function makeDeliverable(
   file: FlowbookFile,
@@ -23,6 +24,7 @@ export function makeDeliverable(
   for (const sheet of copy.sheets) {
     dropMissingSheetLinks(sheet, chosen);
     delete sheet.viewport;
+    for (const node of sheet.nodes) delete node.internalNotes;
   }
   if (!includeLogos) {
     delete copy.workbook.clientLogo;

@@ -177,6 +177,10 @@ export function appMenus(openFallback: () => void): MenuDef[] {
             disabled: !zoom || !selected.length,
           }),
           sep,
+          cmd('Workbook summary…', () => ui().set({ summaryOpen: true }), {
+            disabled: !editor().doc,
+          }),
+          sep,
           cmd('Overview map', () => ui().setView({ minimap: mapShown ? 'off' : 'on' }), {
             checked: mapShown,
             disabled: !zoom,
