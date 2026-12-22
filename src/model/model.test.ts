@@ -10,6 +10,7 @@ import {
   connect,
   makeNode,
   parentsOf,
+  stepsOverlap,
 } from './graph';
 import { deleteElements } from './deleteSteps';
 import { nearestInDirection } from './navigation';
@@ -92,6 +93,38 @@ describe('graph operations', () => {
     expect(connect(sheet, a, a)).toBeNull();
     expect(connect(sheet, a, root)).not.toBeNull();
     expect(sheet.edges).toHaveLength(2);
+  });
+});
+
+describe('stepsOverlap', () => {
+  const sheetWith = (...at: [number, number][]) => {
+    const sheet = createSheet('Test');
+    sheet.nodes = at.map(([x, y], i) => ({
+      id: `n${i}`,
+      type: 'process',
+      label: '',
+      details: '',
+      position: { x, y },
+    }));
+    return sheet;
+  };
+  const box = { width: 100, height: 50 };
+  const sizes = { n0: box, n1: box, n2: box };
+
+  it('is false for steps that are apart or only touch', () => {
+    expect(stepsOverlap(sheetWith([0, 0], [100, 0], [0, 50]), sizes)).toBe(false);
+  });
+
+  it('is true once a step has grown into another, in any order', () => {
+    expect(stepsOverlap(sheetWith([0, 50], [300, 0], [0, 0]), sizes)).toBe(false);
+    const taller = { ...sizes, n2: { width: 100, height: 60 } };
+    expect(stepsOverlap(sheetWith([0, 50], [300, 0], [0, 0]), taller)).toBe(true);
+  });
+
+  it('leaves out groups, which surround their steps', () => {
+    const sheet = sheetWith([0, 0], [10, 10]);
+    sheet.nodes[0]!.type = 'container';
+    expect(stepsOverlap(sheet, sizes)).toBe(false);
   });
 });
 

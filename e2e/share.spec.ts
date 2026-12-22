@@ -139,15 +139,22 @@ test.describe('sharing with clients', () => {
     await expect(nodes(client)).toHaveCount(9);
     expect(await viewerLabels(client)).toContain('Notify the owner');
     // ...and laid out without gaps: nothing overlaps.
-    const boxes = await Promise.all((await nodes(client).all()).map((n) => n.boundingBox()));
-    for (const [i, a] of boxes.entries())
-      for (const b of boxes.slice(i + 1))
-        expect(
-          a!.x + a!.width <= b!.x ||
-            b!.x + b!.width <= a!.x ||
-            a!.y + a!.height <= b!.y ||
-            b!.y + b!.height <= a!.y,
-        ).toBe(true);
+    // Steps appear beside the one that was opened, then move once the layout lands.
+    const overlaps = async () => {
+      const boxes = await Promise.all((await nodes(client).all()).map((n) => n.boundingBox()));
+      return boxes.flatMap((a, i) =>
+        boxes
+          .slice(i + 1)
+          .filter(
+            (b) =>
+              a!.x + a!.width > b!.x &&
+              b!.x + b!.width > a!.x &&
+              a!.y + a!.height > b!.y &&
+              b!.y + b!.height > a!.y,
+          ),
+      ).length;
+    };
+    await expect.poll(overlaps).toBe(0);
 
     // Search finds a hidden step and opens the branch it's in.
     await client.getByRole('searchbox', { name: 'Search this sheet' }).fill('german');
