@@ -6,6 +6,7 @@ import { Canvas } from './editor/Canvas';
 import { DetailsPanel } from './editor/DetailsPanel';
 import { SheetHeader } from './editor/SheetHeader';
 import { SheetTabs } from './editor/SheetTabs';
+import { ExportDialog } from './editor/ExportDialog';
 import { ShareDialog } from './editor/ShareDialog';
 import { ShortcutsHelp } from './editor/ShortcutsHelp';
 import { Settings } from './editor/Settings';
@@ -34,6 +35,7 @@ export function App() {
     settingsOpen,
     shortcutsOpen,
     shareOpen,
+    exportOpen,
     templatesOpen,
     updateReady,
     diagnosticsOpen,
@@ -113,6 +115,7 @@ export function App() {
       {settingsOpen && <Settings />}
       {shortcutsOpen && <ShortcutsHelp />}
       {shareOpen && <ShareDialog />}
+      {exportOpen && <ExportDialog />}
       {templatesOpen && <TemplatesDialog />}
       <input
         ref={fileInput}

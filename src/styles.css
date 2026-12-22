@@ -691,7 +691,7 @@ dialog h2 {
   margin: 4px 0 0;
   font-size: 15px;
 }
-.share .sheet-choices {
+.sheet-choices {
   padding-left: 24px;
   display: flex;
   flex-direction: column;
@@ -702,34 +702,134 @@ dialog h2 {
   font-size: 12px;
   color: var(--muted);
 }
-.share .pdf-options {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.share .pdf-options label,
-.share .version-label {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: 13px;
-  color: var(--muted);
-}
-.share .pdf-options select {
-  width: auto;
-}
-.share .version-label {
-  width: min(320px, 100%);
-}
-.share .choice-row {
-  display: flex;
-  gap: 16px;
-  flex-wrap: wrap;
-}
 .share-status {
   background: var(--accent-soft);
   border-radius: 6px;
   padding: 8px 10px;
+}
+.share .to-export {
+  margin-right: auto;
+}
+
+/* Export dialog: options on the left, what you'll get on the right */
+.settings.export {
+  width: min(960px, 94vw);
+  height: min(720px, 90vh);
+  overflow: hidden;
+}
+.export h2,
+.export p {
+  margin: 0;
+}
+.export-columns {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  gap: 20px;
+}
+.export-options {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  /* Room for focus rings, which the scrolling edge would cut off. */
+  padding: 3px;
+}
+.export-extras {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.format-choice {
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 3px;
+  gap: 3px;
+}
+.settings .format-choice label {
+  flex: 1;
+  align-items: center;
+  padding: 5px 0;
+  border-radius: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.settings .format-choice label.on {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.format-choice label:focus-within:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+}
+.format-choice input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.export-preview {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+  background: #eceff4;
+  border-radius: var(--radius);
+}
+.export-preview > img,
+.preview-page canvas {
+  background: #fff;
+  box-shadow: 0 1px 6px rgb(16 24 40 / 18%);
+  transition: opacity 0.15s;
+}
+.export-preview.drawing > img,
+.export-preview.drawing canvas {
+  opacity: 0.5;
+}
+.export-preview > img {
+  max-width: 100%;
+  max-height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.preview-page {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.preview-pages {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.settings.export .actions {
+  flex-wrap: nowrap;
+  margin-top: 0;
+}
+.export-status {
+  flex: 1;
+  font-size: 13px;
+}
+@media (max-width: 760px) {
+  .settings.export {
+    height: auto;
+    overflow: auto;
+  }
+  .export-columns {
+    grid-template-columns: 1fr;
+  }
+  .export-preview {
+    height: 420px;
+  }
 }
 
 .legend-names {

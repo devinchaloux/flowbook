@@ -1,4 +1,4 @@
-import { Redo2, Share2, SlidersHorizontal, Undo2 } from 'lucide-react';
+import { Download, Redo2, Share2, SlidersHorizontal, Undo2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { isDirty, useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
@@ -9,7 +9,7 @@ import { save } from '../files/fileActions';
 
 /**
  * The app bar: the app's name, its menus, the workbook's name and settings, then undo and
- * redo, whether it's saved, and Share.
+ * redo, whether it's saved, Export and Share.
  */
 export function TopBar({ onNeedFileInput }: { onNeedFileInput: () => void }) {
   const doc = useEditor((s) => s.doc);
@@ -46,9 +46,16 @@ export function TopBar({ onNeedFileInput }: { onNeedFileInput: () => void }) {
           </div>
           <SaveStatus />
           <button
+            onClick={() => useUi.getState().set({ exportOpen: true })}
+            title="Save a PDF or a picture"
+          >
+            <Download size={15} aria-hidden />
+            Export…
+          </button>
+          <button
             className="primary"
             onClick={() => useUi.getState().set({ shareOpen: true })}
-            title="Share a read-only copy with a client, or export a PDF or picture"
+            title="Send a client a link or a file they can explore"
           >
             <Share2 size={15} aria-hidden />
             Share…
