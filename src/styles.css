@@ -27,7 +27,21 @@
   padding: 8px 12px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
-  flex-wrap: wrap;
+}
+/* One row, so nothing below moves when the save status changes: a long name shortens first. */
+.topbar > * {
+  flex: none;
+}
+.topbar > .workbook-title {
+  flex: 0 1 auto;
+}
+.topbar > .spacer {
+  flex: 1 0 0;
+}
+@media (max-width: 1040px) {
+  .topbar {
+    flex-wrap: wrap;
+  }
 }
 .app-name {
   font-weight: 700;
@@ -39,6 +53,7 @@
 .workbook-name {
   border-color: transparent;
   max-width: 360px;
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
