@@ -1,4 +1,4 @@
-import type { FlowNodeData, NodeType, SheetData } from '../format';
+import { LIMITS, type FlowNodeData, type NodeType, type SheetData } from '../format';
 import { delayFromLabel, inferActionType, isEndLabel } from '../shared/hubspot';
 import { connect, DEFAULT_SIZE, makeNode } from './graph';
 
@@ -14,6 +14,10 @@ import { connect, DEFAULT_SIZE, makeNode } from './graph';
  *       Create task
  *   Send email                      where the branches meet again
  *   > A note                        notes for the step above
+ *   > Question: Which team?         an open question on the step above
+ *
+ * An AI assistant's answer works too: only the list in its code block is read. The instructions
+ * people give one are in editor/listInstructions.ts.
  */
 
 export const MAX_OUTLINE_STEPS = 500;
@@ -23,6 +27,7 @@ export interface OutlineItem {
   /** Null means "the sheet's usual step type". */
   type: NodeType | null;
   details: string;
+  openQuestion?: string;
   /** Label for the connector from the parent. */
   edgeLabel?: string;
   /** A "No:" line on its own: no step, its children hang from the parent with this label. */
@@ -63,6 +68,23 @@ const TYPE_PREFIX =
 const ANSWER =
   /^(?:if\s+)?(yes|no|otherwise|else)(?:\s*$|(?:\s*(?:[:,;]|->|→|=>)|\s+[–—-]\s)\s*(.*)$)/i;
 
+/** "> Question: …" is an open question, not a note. */
+const QUESTION_NOTE = /^(?:open\s+)?question\s*:\s*(?=\S)/i;
+
+/** The lines to read: those inside a ``` code block when there is one, else all of them. */
+function listLines(text: string): string[] {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  const isFence = (l: string) => /^\s*```/.test(l);
+  if (!lines.some(isFence)) return lines;
+  let inside = false;
+  const fenced = lines.filter((l) => {
+    if (isFence(l)) inside = !inside;
+    return inside && !isFence(l);
+  });
+  // A stray closing fence, from selecting a little too much.
+  return fenced.some((l) => l.trim()) ? fenced : lines.filter((l) => !isFence(l));
+}
+
 function indentOf(raw: string): number {
   let cols = 0;
   for (const ch of raw) {
@@ -98,10 +120,7 @@ export function parseOutline(
   options: { hubspot?: boolean; underDecision?: boolean } = {},
 ): OutlineItem[] {
   const hubspot = !!options.hubspot;
-  const lines = text
-    .replace(/\r\n?/g, '\n')
-    .split('\n')
-    .filter((l) => l.trim() !== '');
+  const lines = listLines(text).filter((l) => l.trim() !== '');
   // Google Docs copies nested bullets as ● ○ ■ with no indentation, so use the glyph.
   const flat = lines.every((l) => indentOf(l) === 0);
   const decisionType: NodeType = hubspot ? 'hubspot.branch' : 'decision';
@@ -120,7 +139,11 @@ export function parseOutline(
       const target = stack.at(-1)?.item;
       if (target && !target.passThrough) {
         const note = body.replace(/^>\s?/, '');
-        target.details = target.details ? `${target.details}\n${note}` : note;
+        const add = (to: string | undefined, line: string) => (to ? `${to}\n${line}` : line);
+        if (QUESTION_NOTE.test(note)) {
+          const question = note.replace(QUESTION_NOTE, '');
+          target.openQuestion = add(target.openQuestion, question).slice(0, LIMITS.openQuestion);
+        } else target.details = add(target.details, note);
       }
       continue;
     }
@@ -305,6 +328,7 @@ export function addOutline(
     const fallback: NodeType = hubspot ? (first ? 'hubspot.trigger' : 'hubspot.action') : 'process';
     const node = makeNode(item.type ?? fallback, item.label, position);
     if (item.details) node.details = item.details;
+    if (item.openQuestion) node.openQuestion = item.openQuestion;
     prefillHubspot(node);
     nodes.push(node);
     return node.id;

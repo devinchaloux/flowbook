@@ -1,3 +1,4 @@
+import { Copy } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { findNode } from '../model/graph';
 import { countSteps } from '../model/outline';
@@ -5,6 +6,7 @@ import { useActiveSheet, useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
 import { focusCanvas } from './canvasHandle';
 import { addOutlineText, readOutline } from './commands';
+import { LIST_INSTRUCTIONS } from './listInstructions';
 
 /** Lists typed but not added, by sheet: Escape closes the window without losing them. */
 const unfinished = new Map<string, string>();
@@ -28,16 +30,24 @@ export function OutlineDialog({ origin }: { origin: () => { x: number; y: number
     setText(next);
     if (sheet) unfinished.set(sheet.id, next);
   };
+  const [copied, setCopied] = useState<'yes' | 'refused' | null>(null);
   useEffect(() => dialog.current?.showModal(), []);
 
-  // An empty flowchart becomes a HubSpot workflow when the list has a trigger, so show one.
-  const hubspot =
-    sheet?.kind === 'hubspotWorkflow' || (sheet?.kind === 'flowchart' && !sheet.nodes.length);
+  const hubspot = sheet?.kind === 'hubspotWorkflow';
   const parent = sheet && selected ? findNode(sheet, selected) : undefined;
   const counts = useMemo(
     () => countSteps(sheet ? readOutline(text, sheet, parent).items : []),
     [text, sheet, parent],
   );
+
+  async function copyInstructions() {
+    try {
+      await navigator.clipboard.writeText(LIST_INSTRUCTIONS);
+      setCopied('yes');
+    } catch {
+      setCopied('refused');
+    }
+  }
   const parentLabel = parent?.label;
   if (!sheet) return null;
 
@@ -53,6 +63,33 @@ export function OutlineDialog({ origin }: { origin: () => { x: number; y: number
         Type or paste a list. Each line becomes the next step, and the lines indented under a
         question are its branches. You can also paste a list straight onto the canvas.
       </p>
+      <section className="outline-ai" aria-labelledby="outline-ai-title">
+        <header>
+          <h3 id="outline-ai-title">Have an AI assistant write it</h3>
+          <span role="status" aria-label="Copying">
+            {copied === 'yes' && 'Copied'}
+            {copied === 'refused' && 'Couldn’t copy. Copy them from the box below.'}
+          </span>
+          <button onClick={() => void copyInstructions()}>
+            <Copy size={15} aria-hidden />
+            Copy instructions
+          </button>
+        </header>
+        <ol>
+          <li>Once: paste our instructions into a new Claude skill, custom GPT or Gem.</li>
+          <li>There, describe your process out loud, or paste your call notes.</li>
+          <li>Paste the list it writes in the box below.</li>
+        </ol>
+      </section>
+      {copied === 'refused' && (
+        <textarea
+          aria-label="AI instructions"
+          rows={4}
+          readOnly
+          value={LIST_INSTRUCTIONS}
+          onFocus={(e) => e.target.select()}
+        />
+      )}
       <textarea
         aria-label="List"
         rows={12}
@@ -87,11 +124,15 @@ export function OutlineDialog({ origin }: { origin: () => { x: number; y: number
             <code>[Trigger]</code>). A line that only says <code>End</code> ends that branch.
           </li>
           <li>
-            <code>&gt; text</code> adds notes to the step above.
+            To make an empty sheet a HubSpot workflow, start the list with <code>Trigger:</code>.
+          </li>
+          <li>
+            <code>&gt; text</code> adds notes to the step above, and{' '}
+            <code>&gt; Question: text</code> adds an open question.
           </li>
         </ul>
       </details>
-      <p className="muted" role="status">
+      <p className="muted" role="status" aria-label="Steps to add">
         {counts.steps === 0
           ? 'Nothing to add yet.'
           : `${counts.steps} step${counts.steps === 1 ? '' : 's'}` +

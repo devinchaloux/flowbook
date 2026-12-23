@@ -92,7 +92,7 @@ test.describe('RevOps kit and faster building', () => {
       .fill(
         '[Delay] 2 days\n  ? Owner responded\n    Yes: [End] Done\n    No: Rotate owner to the backup queue\n    > Backup queue is the team lead',
       );
-    await expect(dialog.getByRole('status')).toHaveText(
+    await expect(dialog.getByRole('status', { name: 'Steps to add' })).toHaveText(
       '4 steps, 1 decision, under “Send internal notification to the SMB manager”',
     );
     await dialog.getByRole('button', { name: 'Add steps' }).click();
@@ -114,6 +114,34 @@ test.describe('RevOps kit and faster building', () => {
     await typeLabel(page, 'Create task: Call within 4 hours', 'Tab');
     await typeLabel(page, 'Send email: Intro from the new owner');
     await expect(nodes(page)).toHaveCount(25);
+  });
+
+  test('instructions for an AI assistant copy, and the list it writes comes back as steps', async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await newWorkbook(page);
+    await page.getByRole('button', { name: 'Paste a list…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Steps from a list' });
+    await dialog.getByRole('button', { name: 'Copy instructions' }).click();
+    await expect(dialog.getByRole('status', { name: 'Copying' })).toHaveText('Copied');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
+      'reads as a diagram',
+    );
+
+    // The assistant's whole reply can be pasted: only its code block is read.
+    await dialog
+      .getByRole('textbox', { name: 'List', exact: true })
+      .fill(
+        'Here is the list:\n\n```\nTrigger: Form comes in\nRotate owner among free reps\n> Question: Who counts as free?\n```\n\nAnything else?',
+      );
+    await expect(dialog.getByRole('status', { name: 'Steps to add' })).toHaveText('2 steps');
+    await dialog.getByRole('button', { name: 'Add steps' }).click();
+    await expect(nodes(page)).toHaveCount(2);
+    await expect(
+      node(page, 'Rotate owner among free reps').getByTitle('Open question: Who counts as free?'),
+    ).toBeVisible();
   });
 
   test('pasting a bulleted list onto the canvas builds the tree', async ({ page }) => {
