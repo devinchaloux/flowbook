@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { createSheet, type FlowEdgeData, type LayoutDirection } from '../format';
 import { makeNode, type Sizes } from '../model/graph';
 import { edgeGeometry } from '../shared/edgeGeometry';
-import { routeEdges, sameRoute, type Box } from './edgeRoutes';
+import { groupBoxes, routeEdges, sameRoute, type Box } from './edgeRoutes';
 import { computeLayout } from './elkLayout';
 
 type Link = [from: string, to: string, label?: string];
@@ -57,7 +57,7 @@ const even: Link[] = [
   ['Three', 'End step'],
 ];
 
-async function draw(links: Link[], direction: LayoutDirection) {
+async function draw(links: Link[], direction: LayoutDirection, grouped: string[] = []) {
   const names = [...new Set(links.flatMap(([a, b]) => [a, b]))];
   const sheet = createSheet('Test', 'hubspotWorkflow');
   sheet.layoutDirection = direction;
@@ -65,6 +65,10 @@ async function draw(links: Link[], direction: LayoutDirection) {
     ...makeNode(name.endsWith('?') ? 'hubspot.branch' : 'hubspot.action', name, { x: 0, y: 0 }),
     id: name,
   }));
+  if (grouped.length) {
+    for (const n of sheet.nodes) if (grouped.includes(n.id)) n.parentId = 'group';
+    sheet.nodes.unshift({ ...makeNode('container', 'Group', { x: 0, y: 0 }), id: 'group' });
+  }
   sheet.edges = links.map(([source, target, label], i): FlowEdgeData => ({
     id: `e${i}`,
     source,
@@ -79,7 +83,14 @@ async function draw(links: Link[], direction: LayoutDirection) {
   );
   const positions = await computeLayout(sheet, sizes);
   const boxes = new Map(names.map((n): [string, Box] => [n, { ...positions[n]!, ...sizes[n]! }]));
-  return { edges: sheet.edges, boxes, routes: routeEdges(sheet.edges, boxes, direction) };
+  const rects = new Map(grouped.length ? [['group', positions.group as Box]] : []);
+  const groups = groupBoxes(sheet.nodes, rects);
+  return {
+    edges: sheet.edges,
+    boxes,
+    rects,
+    routes: routeEdges(sheet.edges, boxes, direction, groups),
+  };
 }
 
 /** Points along the path as drawn (corners included), and where its label sits. */
@@ -166,6 +177,14 @@ describe.each(['down', 'right'] as const)('connectors on a sheet that runs %s', 
         }
       }
     }
+  });
+
+  test('a branch that skips a group goes round it, not through it', async () => {
+    const links = shapes['a branch that skips ahead']!;
+    const drawing = await draw(links, direction, ['Rotate owner', 'Notify owner']);
+    const skip = drawing.edges.find((e) => e.label === 'Yes')!;
+    const { points } = drawnPath(skip, drawing, down);
+    expect(points.some((p) => inside(p, drawing.rects.get('group')!))).toBe(false);
   });
 
   test('branches that rejoin evenly keep their plain connectors', async () => {

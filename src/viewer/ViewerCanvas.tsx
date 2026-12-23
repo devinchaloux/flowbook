@@ -19,7 +19,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { FlowEdgeData, FlowNodeData, LayoutDirection, SheetData } from '../format';
-import { routeEdges, type EdgeRoute } from '../layout/edgeRoutes';
+import { groupBoxes, routeEdges, type EdgeRoute } from '../layout/edgeRoutes';
 import { computeLayout } from '../layout/elkLayout';
 import {
   childrenOf,
@@ -352,7 +352,14 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
     const steps = nodes
       .filter((n) => n.type === 'view' || (n.type === 'container' && n.data.closed !== null))
       .map((n) => [n.id, { ...n.position, ...(sizes[n.id] ?? DEFAULT_SIZE) }] as const);
-    return routeEdges(shownEdges, new Map(steps), sheet.layoutDirection);
+    const open = nodes.flatMap(({ id, position, width, height }) =>
+      width && height ? [[id, { ...position, width, height }] as const] : [],
+    );
+    const groups = groupBoxes(
+      nodes.map((n) => n.data.node),
+      new Map(open),
+    );
+    return routeEdges(shownEdges, new Map(steps), sheet.layoutDirection, groups);
   }, [nodes, sizes, shownEdges, sheet.layoutDirection]);
 
   const edges = useMemo(

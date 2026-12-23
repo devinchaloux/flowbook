@@ -14,7 +14,7 @@ import '@xyflow/react/dist/style.css';
 import { LayoutTemplate, ListTree, Zap } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FlowEdgeData, FlowNodeData, SheetData } from '../format';
-import { routeEdges, sameRoute } from '../layout/edgeRoutes';
+import { groupBoxes, routeEdges, sameRoute } from '../layout/edgeRoutes';
 import { preloadLayout } from '../layout/elkLayout';
 import { collapsibleSteps, positionsOf } from '../model/branches';
 import { containerRects, isContainer, updateMembership } from '../model/containers';
@@ -194,7 +194,8 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
     const steps = shown.sheet.nodes
       .filter((n) => !isContainer(n))
       .map((n) => [n.id, { ...n.position, ...sizeOf(sizes, n.id) }] as const);
-    return routeEdges(shown.sheet.edges, new Map(steps), sheet.layoutDirection);
+    const groups = groupBoxes(shown.sheet.nodes, containerRects(shown.sheet, sizes));
+    return routeEdges(shown.sheet.edges, new Map(steps), sheet.layoutDirection, groups);
   }, [shown.sheet, sizes, sheet.layoutDirection]);
 
   const edges = useMemo((): LabeledFlowEdge[] => {

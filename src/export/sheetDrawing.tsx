@@ -1,7 +1,7 @@
 import { Position } from '@xyflow/react';
 import type { CSSProperties } from 'react';
 import type { FlowNodeData, SheetData } from '../format';
-import { routeEdges } from '../layout/edgeRoutes';
+import { groupBoxes, routeEdges } from '../layout/edgeRoutes';
 import { computeLayout } from '../layout/elkLayout';
 import { containerRects, isContainer, type Rect } from '../model/containers';
 import { DEFAULT_SIZE, type Positions, type Sizes } from '../model/graph';
@@ -194,7 +194,12 @@ export async function drawSheet(
   const down = sheet.layoutDirection !== 'right';
   const labels: { shape: Captured | undefined; x: number; y: number }[] = [];
   const steps = new Map([...rects].filter(([id]) => !groups.some((g) => g.id === id)));
-  const ways = routeEdges(edges, steps, sheet.layoutDirection);
+  const ways = routeEdges(
+    edges,
+    steps,
+    sheet.layoutDirection,
+    groupBoxes(placed, new Map(groups.map((g) => [g.id, rects.get(g.id)!]))),
+  );
   for (const edge of edges) {
     const s = rects.get(edge.source);
     const t = rects.get(edge.target);

@@ -1,4 +1,4 @@
-import type { FlowEdgeData, LayoutDirection } from '../format';
+import type { FlowEdgeData, FlowNodeData, LayoutDirection } from '../format';
 
 /**
  * Keeps connectors honest. A connector normally takes the plain route: out of its step, across
@@ -16,6 +16,12 @@ export interface Box {
   y: number;
   width: number;
   height: number;
+}
+
+/** An open group as drawn. Only connectors to or from its steps belong inside it. */
+export interface GroupBox {
+  box: Box;
+  steps: ReadonlySet<string>;
 }
 
 /** Out of the step to `out`, across to `lane`, along it to `into`, then across to the target. */
@@ -167,8 +173,8 @@ class Places {
   private columns = new Map<number, Filed[]>();
   private rows = new Map<number, Filed[]>();
 
-  add(rect: Rect, edge?: FlowEdgeData) {
-    const item = { rect, edge };
+  add(rect: Rect, edge?: FlowEdgeData, members?: ReadonlySet<string>) {
+    const item = { rect, edge, members };
     file(this.columns, rect.a1, rect.a2, item);
     file(this.rows, rect.b1, rect.b2, item);
   }
@@ -178,11 +184,16 @@ class Places {
   }
 }
 
-/** A step, or a stretch of a connector. */
+/** A step, a stretch of a connector, or a group with the steps in it. */
 interface Filed {
   rect: Rect;
   edge: FlowEdgeData | undefined;
+  members: ReadonlySet<string> | undefined;
 }
+
+/** A connector to or from a step in a group may cross that group. */
+const mayCross = (members: ReadonlySet<string> | undefined, edge: FlowEdgeData) =>
+  members !== undefined && (members.has(edge.source) || members.has(edge.target));
 
 const CELL = 128;
 function file(map: Map<number, Filed[]>, low: number, high: number, item: Filed) {
@@ -201,13 +212,16 @@ interface Surroundings {
   from: Rect;
   to: Rect;
   room: number;
+  /** Go through other groups, when there is no way round them. */
+  throughGroups: boolean;
 }
 
 /** Everything met by a line across the flow at `b`, or (`along`) one running with it at `a`. */
 function trackAt(at: number, along: boolean, edge: FlowEdgeData, near: Surroundings): Track {
-  const { places, from, to, room } = near;
+  const { places, from, to, room, throughGroups } = near;
   const track: Track = { blocks: [], crossed: [], beside: [] };
-  for (const { rect, edge: other } of places.near(at, along)) {
+  for (const { rect, edge: other, members } of places.near(at, along)) {
+    if (members && (throughGroups || mayCross(members, edge))) continue;
     const [low, high, start, end] = along
       ? [rect.a1, rect.a2, rect.b1, rect.b2]
       : [rect.b1, rect.b2, rect.a1, rect.a2];
@@ -404,19 +418,41 @@ function labelPlace(
 }
 
 /**
- * Routes for the connectors that need one. `boxes` holds the steps as drawn, by id; leave out
- * open groups and lanes, which connectors may cross.
+ * The groups among these nodes that are drawn open, at `rects`, for `routeEdges`. Swimlanes
+ * aren't among them: a flow is meant to cross those.
+ */
+export function groupBoxes(
+  nodes: readonly FlowNodeData[],
+  rects: ReadonlyMap<string, Box>,
+): GroupBox[] {
+  const steps = new Map<string, Set<string>>();
+  for (const { id, parentId } of nodes) {
+    if (parentId) steps.set(parentId, (steps.get(parentId) ?? new Set()).add(id));
+  }
+  return nodes.flatMap((node) => {
+    if (node.type !== 'container' || node.containerStyle === 'lane') return [];
+    const box = rects.get(node.id);
+    return box ? [{ box, steps: steps.get(node.id) ?? new Set<string>() }] : [];
+  });
+}
+
+/**
+ * Routes for the connectors that need one. `boxes` holds the steps as drawn, by id, with closed
+ * groups among them. Leave out lanes, which connectors may cross; open groups go in `groups`.
  */
 export function routeEdges(
   edges: readonly FlowEdgeData[],
   boxes: ReadonlyMap<string, Box>,
   direction: LayoutDirection,
+  groups: readonly GroupBox[] = [],
 ): Map<string, EdgeRoute> {
   const down = direction !== 'right';
   const rects = new Map([...boxes].map(([id, box]) => [id, toRect(box, down)]));
   const all = [...rects.values()];
   const places = new Places();
   for (const rect of all) places.add(rect);
+  const groupRects = groups.map(({ box }) => toRect(box, down));
+  groups.forEach(({ steps }, i) => places.add(groupRects[i]!, undefined, steps));
   const drawn: Drawn[] = [];
   const draw = (line: Drawn) => {
     drawn.push(line);
@@ -435,22 +471,28 @@ export function routeEdges(
       parts &&
       !parts.some((part) => {
         const along = part.a1 === part.a2;
-        return places.near(along ? part.a1 : part.b1, along).some(({ rect, edge: other }) => {
-          if (other) return !related(other, edge) && shared(part, rect) > TOUCH;
-          return rect !== from && rect !== to && covers(part, rect, GRAZE);
-        });
+        return places
+          .near(along ? part.a1 : part.b1, along)
+          .some(({ rect, edge: other, members }) => {
+            if (other) return !related(other, edge) && shared(part, rect) > TOUCH;
+            if (mayCross(members, edge)) return false;
+            return rect !== from && rect !== to && covers(part, rect, GRAZE);
+          });
       });
     if (fine) draw({ edge, parts });
     else blocked.push({ edge, from, to });
   }
 
-  const lanes = blocked.length ? lanesBetween(all) : [];
+  const lanes = blocked.length ? lanesBetween([...all, ...groupRects]) : [];
   // Short ones first: they have the fewest ways round.
   const span = ({ from, to }: { from: Rect; to: Rect }) =>
     Math.abs(middle(from) - middle(to)) + Math.abs(to.b1 - from.b2);
   for (const { edge, from, to } of blocked.sort((p, q) => span(p) - span(q))) {
     let found: Drawn | null = null;
-    for (const room of CLEARANCES) found ??= wayRound(edge, { places, lanes, from, to, room });
+    for (const throughGroups of groups.length ? [false, true] : [true]) {
+      for (const room of CLEARANCES)
+        found ??= wayRound(edge, { places, lanes, from, to, room, throughGroups });
+    }
     if (found) draw(found);
     else {
       const parts = plainParts(from, to);
