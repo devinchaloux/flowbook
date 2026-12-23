@@ -117,7 +117,7 @@ test.describe('A first visit', () => {
     page,
   }) => {
     await newWorkbook(page);
-    await page.getByRole('button', { name: 'Start with a trigger' }).click();
+    await page.getByRole('button', { name: /^A HubSpot workflow/ }).click();
     await typeLabel(page, 'Contact fills in a form');
     for (const label of ['Wait 2 days', 'Set property: Tier = A', 'More than 200 people?']) {
       await page.keyboard.press('Enter');

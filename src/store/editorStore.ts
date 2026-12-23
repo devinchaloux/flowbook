@@ -51,6 +51,8 @@ export interface Editing {
    * added from, so the step you clicked doesn't slide around as you type.
    */
   anchor?: string;
+  /** An action nobody had picked yet: what it does is read from the label as it is typed. */
+  guessAction?: boolean;
 }
 
 export interface LogEntry {

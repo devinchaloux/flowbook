@@ -145,6 +145,7 @@ test.describe('RevOps kit and faster building', () => {
     await expect(sheetTab(page, 'Enterprise nurture')).toBeVisible();
 
     const chip = page.getByRole('button', { name: '→ Enterprise nurture' });
+    await expect(page.locator('.canvas')).toHaveAttribute('data-layout', 'idle');
     await chip.click();
     await expect(page.getByRole('heading', { name: 'Enterprise nurture' })).toBeVisible();
     await page.getByRole('button', { name: '← Back to Lead routing' }).click();
@@ -322,13 +323,13 @@ test.describe('RevOps kit and faster building', () => {
   }) => {
     await page.goto('./');
     const pictures = page.locator('.template-picture img');
-    await expect(pictures).toHaveCount(5);
+    await expect(pictures).toHaveCount(6);
     for (const img of await pictures.all())
       expect(await img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
     await page.getByRole('button', { name: /Decision tree/ }).click();
     await page.getByRole('button', { name: 'From template…' }).click();
     const dialog = page.getByRole('dialog', { name: 'Add a sheet from a template' });
-    await expect(dialog.locator('.template-picture img')).toHaveCount(5);
+    await expect(dialog.locator('.template-picture img')).toHaveCount(6);
   });
 
   test('a team template opens as a new copy and never changes', async ({ page, files }) => {

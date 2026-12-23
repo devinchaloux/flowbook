@@ -188,7 +188,9 @@ export function addSibling(
         ? { x: node.position.x + size.width + SIBLING_GAP, y: node.position.y }
         : { x: node.position.x, y: node.position.y + size.height + SIBLING_GAP });
   const sibling = makeNode(rest.type ?? node.type, rest.label ?? '', position);
-  if (node.parentId) sibling.parentId = node.parentId;
+  // A lane is shared, but a group holds one flow, and this starts another.
+  const container = sheet.nodes.find((n) => n.id === node.parentId);
+  if (container?.containerStyle === 'lane') sibling.parentId = node.parentId;
   const at = side === 'before' ? sheet.nodes.indexOf(node) : -1;
   if (at >= 0) sheet.nodes.splice(at, 0, sibling);
   else sheet.nodes.push(sibling);
@@ -309,6 +311,21 @@ export function descendantsOf(sheet: SheetData, id: string): Set<string> {
     }
   }
   return seen;
+}
+
+/** The whole flow a step is part of: every step connected to it, whichever way, in file order. */
+export function flowOf(sheet: SheetData, id: string): string[] {
+  const seen = new Set([id]);
+  const queue = [id];
+  while (queue.length) {
+    const at = queue.pop()!;
+    for (const next of [...childrenOf(sheet, at), ...parentsOf(sheet, at)])
+      if (!seen.has(next)) {
+        seen.add(next);
+        queue.push(next);
+      }
+  }
+  return sheet.nodes.filter((n) => seen.has(n.id)).map((n) => n.id);
 }
 
 /** Move `id` in the file to just before `beforeId`, or to the end when that is null. */

@@ -118,6 +118,27 @@ export const builtInTemplates: Template[] = [
 `,
   },
   {
+    id: 'request-approval',
+    title: 'Request and approval',
+    description: 'A general process: a request comes in, may need approval, and gets done.',
+    kind: 'flowchart',
+    summary: 'How a request is checked, approved when it needs to be, and carried out.',
+    outline: `
+[Start] Someone sends a request
+Check that it has everything needed
+? Does it need approval?
+  Yes:
+    Send it to a manager
+    ? Approved?
+      Yes: Schedule the work
+      No: [End] Tell the requester why
+  No: Add it to the queue
+Do the work
+Tell the requester it's done
+[End] Done
+`,
+  },
+  {
     id: 'decision-tree',
     title: 'Decision tree',
     description: 'Questions with yes and no answers, ending in outcomes.',

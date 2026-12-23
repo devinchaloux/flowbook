@@ -87,7 +87,8 @@ test.describe('App bar menus', () => {
     await page.keyboard.press('Enter');
     await typeLabel(page, 'Has an owner?');
     await expect(node(page, 'Has an owner?')).toHaveAttribute('data-node-type', 'decision');
-    await expect(nodes(page)).toHaveCount(2);
+    // With its Yes and No, like any question.
+    await expect(nodes(page)).toHaveCount(4);
   });
 
   test('commands from the menus change the sheet, and Undo takes them back', async ({ page }) => {
