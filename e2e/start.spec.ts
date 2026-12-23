@@ -76,8 +76,12 @@ test.describe('The first step', () => {
     await start(page, 'A HubSpot workflow');
     await expect(page.getByLabel('Step label')).toBeFocused();
     await settled(page);
-    await expect.poll(async () => Math.round((await nodes(page).boundingBox())!.width)).toBe(240);
-    await page.waitForTimeout(100);
+    // Its first width is a guess until it is measured. The real one depends on the fonts here.
+    await expect(async () => {
+      const early = await nodes(page).boundingBox();
+      await page.waitForTimeout(100);
+      expect(await nodes(page).boundingBox()).toEqual(early);
+    }).toPass();
     const before = (await nodes(page).boundingBox())!;
     await typeLabel(page, 'Hi');
     await settled(page);
