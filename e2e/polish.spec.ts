@@ -169,7 +169,7 @@ test.describe('Editor polish', () => {
 
   test('every type picker lists the types in the same order', async ({ page }) => {
     await newWorkbook(page);
-    await page.getByRole('button', { name: 'Start with a trigger' }).click();
+    await page.getByRole('button', { name: /^A HubSpot workflow/ }).click();
     await typeLabel(page, 'Form submitted');
     const inOrder = async (items: Locator) => {
       const names = await items.allInnerTexts();
@@ -196,7 +196,7 @@ test.describe('Editor polish', () => {
 
   test('an empty sheet offers ways to start, then says how to go on', async ({ page }) => {
     await newWorkbook(page);
-    await page.getByRole('button', { name: 'Start with a trigger' }).click();
+    await page.getByRole('button', { name: /^A HubSpot workflow/ }).click();
     await typeLabel(page, 'Form submitted');
     await expect(nodes(page)).toHaveAttribute('data-node-type', 'hubspot.trigger');
     const hint = page.getByText('adds the next step');
@@ -204,6 +204,30 @@ test.describe('Editor polish', () => {
     await page.keyboard.press('Enter');
     await typeLabel(page, 'Set lead status');
     await expect(hint).toHaveCount(0);
+  });
+
+  test('an empty sheet can start as a process or a decision tree', async ({ page }) => {
+    await newWorkbook(page);
+    const start = (name: RegExp) => page.getByRole('button', { name }).click();
+    await start(/^A process/);
+    await typeLabel(page, 'Request comes in');
+    await expect(nodes(page)).toHaveAttribute('data-node-type', 'terminal');
+    await page.keyboard.press('Enter');
+    await typeLabel(page, 'Check the request');
+    await expect(node(page, 'Check the request')).toHaveAttribute('data-node-type', 'process');
+    for (let i = 0; i < 2; i++) await page.keyboard.press('Control+z');
+    await expect(nodes(page)).toHaveCount(0);
+
+    await start(/^A decision tree/);
+    await typeLabel(page, 'Is it urgent?');
+    await expect(node(page, 'Is it urgent?')).toHaveAttribute('data-node-type', 'decision');
+    await expect(page.getByTestId('edge-label')).toHaveText(['Yes', 'No']);
+
+    // Escape while naming the first step brings the choice back.
+    await page.getByRole('button', { name: 'Add sheet' }).click();
+    await start(/^A HubSpot workflow/);
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('What are you mapping?')).toBeVisible();
   });
 
   test('a template fills the empty sheet instead of adding another, and undoes', async ({
@@ -307,7 +331,7 @@ test.describe('Editor polish', () => {
   test('a toolbar menu fits in the canvas, however little room there is', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 480 });
     await newWorkbook(page);
-    await page.getByRole('button', { name: 'Start with a trigger' }).click();
+    await page.getByRole('button', { name: /^A HubSpot workflow/ }).click();
     await typeLabel(page, 'Form submitted');
     await stepToolbar(page).getByRole('button', { name: /^Type/ }).click();
     const canvas = (await page.locator('.canvas').boundingBox())!;

@@ -11,7 +11,7 @@ import {
   type NodeChangeset,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { LayoutTemplate, ListTree, Zap } from 'lucide-react';
+import { GitFork, LayoutTemplate, ListTree, Workflow, Zap } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FlowEdgeData, FlowNodeData, SheetData } from '../format';
 import { groupBoxes, routeEdges, sameRoute } from '../layout/edgeRoutes';
@@ -40,6 +40,7 @@ import {
   distributeSelection,
   startEditingEdge,
   startEditingNode,
+  startSheetAs,
 } from './commands';
 import { Legend } from '../shared/Legend';
 import { LabeledEdge, type LabeledFlowEdge } from './LabeledEdge';
@@ -73,6 +74,28 @@ const edgeTypes = { labeled: LabeledEdge };
 const GRID = 20;
 /** Keeps fitted diagrams clear of the toolbar along the top and the zoom bar at the bottom. */
 const INSETS: Insets = { top: 72, right: 40, bottom: 64, left: 40 };
+
+/** What an empty sheet can become. */
+const startKinds = [
+  {
+    kind: 'flowchart',
+    title: 'A process',
+    about: 'Who does what, in what order',
+    Icon: Workflow,
+  },
+  {
+    kind: 'hubspotWorkflow',
+    title: 'A HubSpot workflow',
+    about: 'A trigger, then actions and delays',
+    Icon: Zap,
+  },
+  {
+    kind: 'decisionTree',
+    title: 'A decision tree',
+    about: 'Questions that lead to an answer',
+    Icon: GitFork,
+  },
+] as const;
 
 /** Keys that add a clicked step to the selection. */
 const MULTI_SELECT_KEYS = ['Shift', 'Meta', 'Control'];
@@ -127,6 +150,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
     const selected = new Set(selection.nodes);
     const rects = containerRects(shown.sheet, sizes);
     const branches = collapsibleSteps(sheet);
+    const led = new Set(sheet.edges.map((e) => e.target));
     const drawn = shown.sheet.nodes.map((node): EditorFlowNode => {
       const rect = rects.get(node.id);
       if (rect) {
@@ -146,6 +170,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
       }
       const linkTitle = node.linkToSheetId ? sheetTitles.get(node.linkToSheetId) : undefined;
       const isSelected = selected.has(node.id);
+      const first = !led.has(node.id);
       const measured = sizes[node.id];
       const hidden = shown.hiddenBy.get(node.id) ?? (branches.has(node.id) ? 0 : undefined);
       // Reuse last render's step when nothing about it changed, so only edited steps
@@ -155,6 +180,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         last &&
         last.data.linkTitle === linkTitle &&
         last.data.hidden === hidden &&
+        last.data.first === first &&
         last.selected === isSelected &&
         last.measured === measured
       )
@@ -163,7 +189,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         id: node.id,
         type: 'shape',
         position: node.position,
-        data: { node, linkTitle, hidden },
+        data: { node, linkTitle, hidden, first },
         ariaLabel: stepAriaLabel(node, { linkTitle, hidden }),
         selected: isSelected,
         // Steps drag in both layouts: in Tidy, a drop moves or reorders them (dropInTidy).
@@ -502,14 +528,17 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         )}
         {sheet.nodes.length === 0 && (
           <Panel position="top-center" className="empty-hint">
-            <p>
-              Press <kbd>Enter</kbd> or double-click to add the first step.
-            </p>
+            <h2>What are you mapping?</h2>
+            <div className="start-kinds">
+              {startKinds.map(({ kind, title, about, Icon }) => (
+                <button key={kind} onClick={() => startSheetAs(kind, center())}>
+                  <Icon size={18} aria-hidden />
+                  <strong>{title}</strong>
+                  <span className="muted">{about}</span>
+                </button>
+              ))}
+            </div>
             <div className="actions">
-              <button onClick={() => addFreeNode(center(), 'hubspot.trigger')}>
-                <Zap size={15} aria-hidden />
-                Start with a trigger
-              </button>
               <button onClick={() => useUi.getState().set({ outlineOpen: true })}>
                 <ListTree size={15} aria-hidden />
                 Paste a list…
@@ -519,6 +548,9 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
                 Use a template…
               </button>
             </div>
+            <p>
+              Or press <kbd>Enter</kbd> or double-click to add the first step.
+            </p>
           </Panel>
         )}
         {sheet.nodes.length === 1 && !editing && (

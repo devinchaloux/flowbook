@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { createSheet } from '../format';
+import { groupNodes } from './containers';
 import { quickAddAction } from '../editor/commands';
 import {
   addChild,
   addDecisionBranches,
   addSibling,
   childrenOf,
+  flowOf,
   insertBefore,
   insertOnEdge,
   makeNode,
@@ -105,5 +107,19 @@ describe('re-attaching a connector', () => {
     expect(reconnectEdge(sheet, edge.id, start, yes)).toBe(true);
     expect(parentsOf(sheet, yes)).toEqual([start]);
     expect(edge.label).toBe('Yes');
+  });
+
+  it('starts a separate flow outside the box of the first one', () => {
+    const { sheet, start } = decisionSheet();
+    const other = makeNode('process', 'Elsewhere', { x: 0, y: 0 });
+    sheet.nodes.push(other);
+    const flow = flowOf(sheet, start);
+    expect(flow).toHaveLength(4);
+    expect(flow).not.toContain(other.id);
+    groupNodes(sheet, flow, {});
+    const beside = addSibling(sheet, start);
+    expect(sheet.nodes.find((n) => n.id === beside)!.parentId).toBeUndefined();
+    const next = addChild(sheet, start);
+    expect(sheet.nodes.find((n) => n.id === next)!.parentId).toBe(sheet.nodes[0]!.id);
   });
 });
