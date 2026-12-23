@@ -1,4 +1,4 @@
-import { SheetKind, SheetStatus, type SheetData } from '../format';
+import { LIMITS, SheetKind, SheetStatus, type SheetData } from '../format';
 import { legendEntries } from '../shared/legendEntries';
 import { paletteNames } from '../shared/theme';
 import { useEditor } from '../store/editorStore';
@@ -27,6 +27,7 @@ export function SheetSettings({ sheet }: { sheet: SheetData }) {
         Title
         <input
           value={sheet.title}
+          maxLength={LIMITS.sheetTitle}
           onChange={(e) => edit('title', (s) => (s.title = e.target.value))}
         />
       </label>
@@ -131,6 +132,7 @@ export function SheetSettings({ sheet }: { sheet: SheetData }) {
         Owner
         <input
           value={sheet.metadata.owner ?? ''}
+          maxLength={LIMITS.owner}
           onChange={(e) =>
             edit('owner', (s) => {
               if (e.target.value) s.metadata.owner = e.target.value;
@@ -144,9 +146,10 @@ export function SheetSettings({ sheet }: { sheet: SheetData }) {
         <input
           type="date"
           value={sheet.metadata.lastReviewed ?? ''}
+          max="9999-12-31"
           onChange={(e) =>
             edit('reviewed', (s) => {
-              if (e.target.value) s.metadata.lastReviewed = e.target.value;
+              if (/^\d{4}-/.test(e.target.value)) s.metadata.lastReviewed = e.target.value;
               else delete s.metadata.lastReviewed;
             })
           }
@@ -168,6 +171,7 @@ export function SheetSettings({ sheet }: { sheet: SheetData }) {
         <textarea
           rows={4}
           value={sheet.metadata.summary ?? ''}
+          maxLength={LIMITS.summary}
           onChange={(e) =>
             edit('summary', (s) => {
               if (e.target.value) s.metadata.summary = e.target.value;

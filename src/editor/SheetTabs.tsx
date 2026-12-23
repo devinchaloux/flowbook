@@ -1,6 +1,6 @@
 import { Ellipsis, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { createSheet, newId, type SheetData } from '../format';
+import { createSheet, LIMITS, newId, type SheetData } from '../format';
 import { useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
 
@@ -56,7 +56,7 @@ export function SheetTabs() {
     const copy: SheetData = {
       ...structuredClone(sheet),
       id: newId(),
-      title: `${sheet.title} (copy)`,
+      title: `${sheet.title.slice(0, LIMITS.sheetTitle - 7)} (copy)`,
     };
     store().edit((f) => {
       const index = f.sheets.findIndex((s) => s.id === sheet.id);
@@ -121,6 +121,7 @@ export function SheetTabs() {
                 aria-label="Sheet name"
                 autoFocus
                 defaultValue={sheet.title}
+                maxLength={LIMITS.sheetTitle}
                 onFocus={(e) => e.target.select()}
                 onBlur={(e) => {
                   const title = e.target.value.trim();

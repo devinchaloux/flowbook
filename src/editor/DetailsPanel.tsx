@@ -1,6 +1,13 @@
 import { X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import { BranchKind, DelayKind, type FlowNodeData, type SheetData } from '../format';
+import {
+  BranchKind,
+  DelayKind,
+  HUBSPOT_LIMITS,
+  LIMITS,
+  type FlowNodeData,
+  type SheetData,
+} from '../format';
 import { findNode } from '../model/graph';
 import { useActiveSheet, useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
@@ -143,6 +150,7 @@ function OptionalNote({
       <textarea
         rows={rows}
         value={node[field] ?? ''}
+        maxLength={LIMITS[field]}
         placeholder={placeholder}
         onChange={(e) =>
           edit(
@@ -172,6 +180,7 @@ function NodeDetails({ node, sheet }: { node: FlowNodeData; sheet: SheetData }) 
         <textarea
           rows={6}
           value={node.details}
+          maxLength={LIMITS.details}
           placeholder="Details shown when someone clicks this step"
           onChange={(e) => edit('details', (n) => (n.details = e.target.value), true)}
         />
@@ -295,6 +304,7 @@ function ContainerDetails({
         <textarea
           rows={4}
           value={node.details}
+          maxLength={LIMITS.details}
           placeholder={`Details shown when someone clicks this ${lane ? 'lane' : 'group'}`}
           onChange={(e) => edit('details', (n) => (n.details = e.target.value))}
         />
@@ -418,6 +428,7 @@ function HubspotFields({ node, edit }: { node: FlowNodeData; edit: NodeEdit }) {
                 <textarea
                   rows={3}
                   value={text(key)}
+                  maxLength={HUBSPOT_LIMITS[key]}
                   placeholder="e.g. Lifecycle stage is Lead AND Country is US"
                   onChange={(e) => set(key, e.target.value)}
                 />
@@ -430,6 +441,7 @@ function HubspotFields({ node, edit }: { node: FlowNodeData; edit: NodeEdit }) {
                 <input
                   list="hubspot-action-types"
                   value={text(key)}
+                  maxLength={HUBSPOT_LIMITS[key]}
                   placeholder="Choose or type an action"
                   onChange={(e) => set(key, e.target.value)}
                 />
@@ -446,6 +458,7 @@ function HubspotFields({ node, edit }: { node: FlowNodeData; edit: NodeEdit }) {
                 {key === 'delay' ? 'How long' : hubspotFieldLabel(node, key)}
                 <input
                   value={text(key)}
+                  maxLength={HUBSPOT_LIMITS[key]}
                   placeholder={hubspotPlaceholder(node, key)}
                   onChange={(e) => set(key, e.target.value)}
                 />

@@ -1,5 +1,6 @@
 import { Download, Redo2, Share2, SlidersHorizontal, Undo2 } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { LIMITS } from '../format';
 import { isDirty, useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
 import { modKey } from '../shared/useCanvasZoom';
@@ -140,6 +141,7 @@ function WorkbookName() {
           className="workbook-name-input"
           aria-label="Workbook name"
           value={draft}
+          maxLength={LIMITS.workbookTitle}
           autoFocus
           onFocus={(e) => e.target.select()}
           onChange={(e) => setDraft(e.target.value)}
