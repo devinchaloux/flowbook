@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SheetData } from '../format';
 import { applyPositions, computeLayout } from '../layout/elkLayout';
+import { withMovesSince } from '../layout/keepFlows';
 import { positionsOf } from '../model/branches';
-import { isContainer } from '../model/containers';
+import { isContainer, lanesOf } from '../model/containers';
 import type { Positions } from '../model/graph';
 import { getActiveSheet, getShownSheet, historyMoveCount, useEditor } from '../store/editorStore';
 
@@ -32,6 +33,8 @@ export function useAutoLayout(sheet: SheetData) {
         store.layoutAnchor ??
         (store.editing?.kind === 'node' ? store.editing.id : null) ??
         (store.selection.nodes.length === 1 ? store.selection.nodes[0]! : null);
+      // Separate flows stay where they are, unless the whole sheet is to be arranged.
+      const keep = !store.layoutAll;
       store.setLayoutRunning(true);
       store.layoutDone();
       // Lay out the sheet as it is now: the timer may have waited out a few keystrokes.
@@ -44,9 +47,9 @@ export function useAutoLayout(sheet: SheetData) {
         // Opening or closing a branch doesn't change the sheet's own layout.
         store.layoutViewOnly
           ? positionsOf(current)
-          : computeLayout(current, useEditor.getState().sizes, anchor),
+          : computeLayout(current, useEditor.getState().sizes, anchor, { keep }),
         tidy && shown.partial
-          ? computeLayout(shown.sheet, useEditor.getState().sizes, anchor)
+          ? computeLayout(shown.sheet, useEditor.getState().sizes, anchor, { keep })
           : null,
       ])
         .then(async ([laid, drawn]): Promise<unknown> => {
@@ -54,7 +57,12 @@ export function useAutoLayout(sheet: SheetData) {
           if (historyMoveCount() !== moves) return;
           // A step being named may have moved since, to stay centered as its size changed.
           const now = getActiveSheet();
-          const own = now?.id === current.id ? lineUp(laid, now, anchor) : laid;
+          const own =
+            now?.id !== current.id
+              ? laid
+              : keep && !store.layoutViewOnly && !lanesOf(current).length
+                ? withMovesSince(laid, current, now, anchor)
+                : lineUp(laid, now, anchor);
           if (drawn) {
             if (!store.layoutViewOnly) applyLayout(own);
             return glideTo(drawn, moves, draw);

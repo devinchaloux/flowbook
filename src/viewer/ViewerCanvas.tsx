@@ -39,7 +39,7 @@ import {
 } from '../model/visibility';
 import { BranchToggle } from '../shared/BranchToggle';
 import { ContainerView } from '../shared/ContainerView';
-import { dashFor, edgeGeometry } from '../shared/edgeGeometry';
+import { dashFor, edgeGeometry, sidesOf } from '../shared/edgeGeometry';
 import { Legend } from '../shared/Legend';
 import { ShapeView } from '../shared/ShapeView';
 import { stepAriaLabel } from '../shared/stepLabel';
@@ -68,6 +68,21 @@ type ViewEdgeData = {
 };
 type ViewFlowEdge = Edge<ViewEdgeData, 'view'>;
 
+const sideHandles = [
+  ['t', Position.Top],
+  ['l', Position.Left],
+  ['b', Position.Bottom],
+  ['r', Position.Right],
+] as const;
+
+/** Where connectors meet a step: any side can be either end. */
+const SideHandles = () =>
+  sideHandles.flatMap(([id, at]) =>
+    (['target', 'source'] as const).map((type) => (
+      <Handle key={`${type}-${id}`} type={type} position={at} id={id} isConnectable={false} />
+    )),
+  );
+
 const ViewNode = memo(function ViewNode({ data, selected }: NodeProps<ViewFlowNode>) {
   const { node, collapsed, hidden } = data;
   const toggle = useViewer((s) => s.toggle);
@@ -86,10 +101,7 @@ const ViewNode = memo(function ViewNode({ data, selected }: NodeProps<ViewFlowNo
       onOpenLink={() => useViewer.getState().followLink(node.id)}
       className={classes}
     >
-      <Handle type="target" position={Position.Top} id="t" isConnectable={false} />
-      <Handle type="target" position={Position.Left} id="l" isConnectable={false} />
-      <Handle type="source" position={Position.Bottom} id="b" isConnectable={false} />
-      <Handle type="source" position={Position.Right} id="r" isConnectable={false} />
+      <SideHandles />
       {hidden !== null && (
         <BranchToggle
           label={node.label}
@@ -173,10 +185,7 @@ const ViewContainer = memo(function ViewContainer({
       toggle={button}
       className={[selected && 'selected', data.dim && 'dim'].filter(Boolean).join(' ')}
     >
-      <Handle type="target" position={Position.Top} id="t" isConnectable={false} />
-      <Handle type="target" position={Position.Left} id="l" isConnectable={false} />
-      <Handle type="source" position={Position.Bottom} id="b" isConnectable={false} />
-      <Handle type="source" position={Position.Right} id="r" isConnectable={false} />
+      <SideHandles />
     </ContainerView>
   );
 });
@@ -359,27 +368,31 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
       nodes.map((n) => n.data.node),
       new Map(open),
     );
-    return routeEdges(shownEdges, new Map(steps), sheet.layoutDirection, groups);
-  }, [nodes, sizes, shownEdges, sheet.layoutDirection]);
+    const freeform = sheet.layoutMode === 'freeform';
+    return routeEdges(shownEdges, new Map(steps), sheet.layoutDirection, groups, freeform);
+  }, [nodes, sizes, shownEdges, sheet.layoutDirection, sheet.layoutMode]);
 
   const edges = useMemo(
     (): ViewFlowEdge[] =>
-      shownEdges.map((edge) => ({
-        id: edge.id,
-        type: 'view',
-        source: edge.source,
-        target: edge.target,
-        sourceHandle: down ? 'b' : 'r',
-        targetHandle: down ? 't' : 'l',
-        data: {
-          edge,
-          way: ways.get(edge.id),
-          route: !!route?.edges.has(edge.id),
-          dim: !!route && !route.edges.has(edge.id),
-        },
-        markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18 },
-        focusable: false,
-      })),
+      shownEdges.map((edge) => {
+        const [from, to] = sidesOf(ways.get(edge.id), down);
+        return {
+          id: edge.id,
+          type: 'view',
+          source: edge.source,
+          target: edge.target,
+          sourceHandle: from,
+          targetHandle: to,
+          data: {
+            edge,
+            way: ways.get(edge.id),
+            route: !!route?.edges.has(edge.id),
+            dim: !!route && !route.edges.has(edge.id),
+          },
+          markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18 },
+          focusable: false,
+        };
+      }),
     [shownEdges, ways, down, route],
   );
 
@@ -563,9 +576,11 @@ function useLayoutPositions(
         return { ...rest, type: 'process' as const };
       });
     const edges = sheet.edges.filter((e) => visible.has(e.source) && visible.has(e.target));
-    void computeLayout({ ...sheet, nodes, edges }, sizes, toggled).then((positions) => {
-      if (!cancelled) setLaidOut({ key, positions });
-    });
+    void computeLayout({ ...sheet, nodes, edges }, sizes, toggled, { keep: true }).then(
+      (positions) => {
+        if (!cancelled) setLaidOut({ key, positions });
+      },
+    );
     return () => {
       cancelled = true;
     };

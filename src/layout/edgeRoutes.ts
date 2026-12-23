@@ -1,4 +1,5 @@
 import type { FlowEdgeData, FlowNodeData, LayoutDirection } from '../format';
+import type { Side } from '../model/place';
 
 /**
  * Keeps connectors honest. A connector normally takes the plain route: out of its step, across
@@ -31,7 +32,19 @@ export interface Bends {
   into: number;
 }
 
+/**
+ * Out of one side of a step and into a side of another: a facing one, turning halfway at `mid`,
+ * or one round the corner.
+ */
+export interface Facing {
+  from: Side;
+  to: Side;
+  mid: number;
+}
+
 export interface EdgeRoute {
+  /** Where steps stay as put: the next step is beside or above this one, not further along. */
+  facing?: Facing;
   /** Missing when the plain route is fine and only the label moves. */
   bends?: Bends;
   /** Where the label goes, when the usual place would sit on another connector. */
@@ -87,6 +100,7 @@ interface Drawn {
   edge: FlowEdgeData;
   parts: Rect[];
   bends?: Bends;
+  facing?: Facing;
 }
 
 const toRect = (box: Box, down: boolean): Rect =>
@@ -131,6 +145,68 @@ function plainParts(from: Rect, to: Rect): Rect[] | null {
   }
   const half = (from.b2 + to.b1) / 2;
   return partsVia(from, to, { out: half, lane: end, into: half });
+}
+
+/**
+ * Short ways to a step that isn't further along but beside this one or above it, best first.
+ * None when it is further along, or there is no room between the two.
+ */
+function facingWays(from: Rect, to: Rect, down: boolean): { parts: Rect[]; facing: Facing }[] {
+  if (to.b1 - from.b2 >= 2 * STUB) return [];
+  const ways: { parts: Rect[]; facing: Facing }[] = [];
+  const between = (one: number, other: number) => Math.round((one + other) / 2);
+  const level = (r: Rect) => (r.b1 + r.b2) / 2;
+  // In a frame where the flow goes down: the sides left, right, above and below.
+  const [left, right, above, below]: Side[] = down ? ['l', 'r', 't', 'b'] : ['t', 'b', 'l', 'r'];
+  const beside = to.a1 - from.a2 >= 2 * STUB ? 1 : from.a1 - to.a2 >= 2 * STUB ? -1 : 0;
+  const [leave, enter] = beside > 0 ? [from.a2, to.a1] : [from.a1, to.a2];
+  const [out, into] = beside > 0 ? [right!, left!] : [left!, right!];
+  if (beside) {
+    // Side to side.
+    const mid = between(leave, enter);
+    const start = Math.abs(level(from) - level(to)) <= ALIGNED ? level(to) : level(from);
+    ways.push({
+      parts: partsOf([
+        [leave, start],
+        [mid, start],
+        [mid, level(to)],
+        [enter, level(to)],
+      ]),
+      facing: { from: out, to: into, mid },
+    });
+    // One corner: from the side up to below the other step, or up and into its side.
+    if (level(from) - to.b2 >= 2 * STUB)
+      ways.push({
+        parts: partsOf([
+          [leave, level(from)],
+          [middle(to), level(from)],
+          [middle(to), to.b2],
+        ]),
+        facing: { from: out, to: below!, mid: 0 },
+      });
+    if (from.b1 - level(to) >= 2 * STUB)
+      ways.push({
+        parts: partsOf([
+          [middle(from), from.b1],
+          [middle(from), level(to)],
+          [enter, level(to)],
+        ]),
+        facing: { from: above!, to: into, mid: 0 },
+      });
+  } else if (from.b1 - to.b2 >= 2 * STUB) {
+    const mid = between(from.b1, to.b2);
+    const start = Math.abs(middle(from) - middle(to)) <= ALIGNED ? middle(to) : middle(from);
+    ways.push({
+      parts: partsOf([
+        [start, from.b1],
+        [start, mid],
+        [middle(to), mid],
+        [middle(to), to.b2],
+      ]),
+      facing: { from: above!, to: below!, mid },
+    });
+  }
+  return ways;
 }
 
 const covers = (part: Rect, box: Rect, room: number) =>
@@ -388,7 +464,7 @@ function labelPlace(
   const onOther = (area: Rect) => others.some((d) => d.parts.some((p) => covers(p, area, 0)));
   const width = labelWidth(line.edge.label ?? '');
   const [wide, tall] = down ? [width, LABEL_HEIGHT] : [LABEL_HEIGHT, width];
-  const ownsUsual = line.parts.some((p) => covers(p, around(usual, 2, 2), 0));
+  const ownsUsual = !line.facing && line.parts.some((p) => covers(p, around(usual, 2, 2), 0));
   // Where another connector joins just here, the label would cover the join.
   const joins = others.some(
     (d) =>
@@ -413,6 +489,11 @@ function labelPlace(
       taken.push(area);
       return point;
     }
+  }
+  if (line.facing) {
+    // Its usual place is elsewhere, so better a crowded middle than off the line.
+    const [part] = [...line.parts].sort((p, q) => size(q) - size(p));
+    if (part) return { a: (part.a1 + part.a2) / 2, b: (part.b1 + part.b2) / 2 };
   }
   return null;
 }
@@ -445,6 +526,8 @@ export function routeEdges(
   boxes: ReadonlyMap<string, Box>,
   direction: LayoutDirection,
   groups: readonly GroupBox[] = [],
+  /** On a Freeform sheet, a connector may use any side of a step. */
+  anySide = false,
 ): Map<string, EdgeRoute> {
   const down = direction !== 'right';
   const rects = new Map([...boxes].map(([id, box]) => [id, toRect(box, down)]));
@@ -453,33 +536,38 @@ export function routeEdges(
   for (const rect of all) places.add(rect);
   const groupRects = groups.map(({ box }) => toRect(box, down));
   groups.forEach(({ steps }, i) => places.add(groupRects[i]!, undefined, steps));
+  const routes = new Map<string, EdgeRoute>();
   const drawn: Drawn[] = [];
   const draw = (line: Drawn) => {
     drawn.push(line);
     for (const part of line.parts) places.add(part, line.edge);
   };
   const blocked: { edge: FlowEdgeData; from: Rect; to: Rect }[] = [];
+  /** Nothing in the way, and not along the line of another connector. */
+  const clear = (parts: Rect[], { edge, from, to }: (typeof blocked)[number]) =>
+    !parts.some((part) => {
+      const along = part.a1 === part.a2;
+      return places
+        .near(along ? part.a1 : part.b1, along)
+        .some(({ rect, edge: other, members }) => {
+          if (other) return !related(other, edge) && shared(part, rect) > TOUCH;
+          if (mayCross(members, edge)) return false;
+          return rect !== from && rect !== to && covers(part, rect, GRAZE);
+        });
+    });
 
   for (const edge of edges) {
     const from = rects.get(edge.source);
     const to = rects.get(edge.target);
+    if (!from || !to || from === to) continue;
     // Straight and curved connectors are the author's choice, and stay as they are.
-    if (!from || !to || from === to || (edge.style?.shape ?? 'orthogonal') !== 'orthogonal')
+    if ((edge.style?.shape ?? 'orthogonal') !== 'orthogonal') {
+      const facing = anySide && facingWays(from, to, down)[0]?.facing;
+      if (facing) routes.set(edge.id, { facing });
       continue;
+    }
     const parts = plainParts(from, to);
-    const fine =
-      parts &&
-      !parts.some((part) => {
-        const along = part.a1 === part.a2;
-        return places
-          .near(along ? part.a1 : part.b1, along)
-          .some(({ rect, edge: other, members }) => {
-            if (other) return !related(other, edge) && shared(part, rect) > TOUCH;
-            if (mayCross(members, edge)) return false;
-            return rect !== from && rect !== to && covers(part, rect, GRAZE);
-          });
-      });
-    if (fine) draw({ edge, parts });
+    if (parts && clear(parts, { edge, from, to })) draw({ edge, parts });
     else blocked.push({ edge, from, to });
   }
 
@@ -489,6 +577,10 @@ export function routeEdges(
     Math.abs(middle(from) - middle(to)) + Math.abs(to.b1 - from.b2);
   for (const { edge, from, to } of blocked.sort((p, q) => span(p) - span(q))) {
     let found: Drawn | null = null;
+    const short = anySide
+      ? facingWays(from, to, down).find((way) => clear(way.parts, { edge, from, to }))
+      : undefined;
+    if (short) found = { edge, ...short };
     for (const throughGroups of groups.length ? [false, true] : [true]) {
       for (const room of CLEARANCES)
         found ??= wayRound(edge, { places, lanes, from, to, room, throughGroups });
@@ -500,15 +592,15 @@ export function routeEdges(
     }
   }
 
-  const routes = new Map<string, EdgeRoute>();
   const taken: Rect[] = [];
   for (const line of drawn) {
     const label = line.edge.label
       ? labelPlace(line, rects.get(line.edge.target)!, drawn, all, taken, down)
       : null;
-    if (!line.bends && !label) continue;
+    if (!line.bends && !line.facing && !label) continue;
     routes.set(line.edge.id, {
       ...(line.bends ? { bends: line.bends } : {}),
+      ...(line.facing ? { facing: line.facing } : {}),
       ...(label ? { label: down ? { x: label.a, y: label.b } : { x: label.b, y: label.a } } : {}),
     });
   }
@@ -524,6 +616,9 @@ export function sameRoute(a: EdgeRoute | undefined, b: EdgeRoute | undefined): b
       a.bends?.out === b.bends?.out &&
       a.bends?.lane === b.bends?.lane &&
       a.bends?.into === b.bends?.into &&
+      a.facing?.from === b.facing?.from &&
+      a.facing?.to === b.facing?.to &&
+      a.facing?.mid === b.facing?.mid &&
       a.label?.x === b.label?.x &&
       a.label?.y === b.label?.y)
   );

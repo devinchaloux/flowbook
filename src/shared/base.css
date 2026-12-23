@@ -265,6 +265,10 @@ kbd {
   min-height: 80px;
   padding: 26px 46px;
 }
+/* A long question: flat above and below, slanted at the sides. */
+.shape-diamond.long {
+  padding: 14px 40px;
+}
 /* Lines of even length keep clear of the slanted sides. */
 .shape-diamond .shape-label {
   text-wrap: balance;

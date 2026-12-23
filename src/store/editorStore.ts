@@ -12,7 +12,7 @@ import {
   type ShownSheet,
 } from '../model/branches';
 import { containersFirst, growContainers, isContainer } from '../model/containers';
-import type { Positions, Size } from '../model/graph';
+import { DEFAULT_SIZE, type Positions, type Size } from '../model/graph';
 
 /**
  * All editor state lives here. Workbook edits go through `edit`, which records undo history:
@@ -101,6 +101,8 @@ interface EditorState {
   staleSheets: ReadonlySet<string>;
   /** The pending layout is only for branches opening or closing: the sheet itself is fine. */
   layoutViewOnly: boolean;
+  /** The next layout puts separate flows in a row too, instead of leaving each where it is. */
+  layoutAll: boolean;
   /** Collapsed branches, by sheet. Only this person's view: never saved and not undone. */
   branches: Record<string, Branches | undefined>;
   /** ELK is computing positions right now. */
@@ -147,7 +149,10 @@ interface EditorState {
   setPlaced(sheetId: string, placed: Positions | null): void;
   /** Lay out the other Tidy sheets again when they are next opened: their text changed size. */
   relayoutSheets(): void;
-  requestLayout(anchor?: string | null, options?: { fit?: boolean; arriving?: boolean }): void;
+  requestLayout(
+    anchor?: string | null,
+    options?: { fit?: boolean; arriving?: boolean; all?: boolean },
+  ): void;
   fitDone(): void;
   showSteps(ids: readonly string[] | null): void;
   layoutDone(): void;
@@ -165,6 +170,12 @@ export const nextEditSession = () => ++editSession;
  */
 let historyMoves = 0;
 export const historyMoveCount = () => historyMoves;
+/** The step just added by hand, until it is measured: it was placed for the usual size. */
+let unmeasured: string | null = null;
+/** The step last named: its final size can come after it is no longer selected. */
+let named: string | null = null;
+/** The count when the file was last edited. */
+let editedAfter = 0;
 /** The count when steps were last measured. */
 let sizedAfter = 0;
 
@@ -223,6 +234,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
   layoutPending: false,
   staleSheets: new Set(),
   layoutViewOnly: false,
+  layoutAll: false,
   branches: {},
   layoutRunning: false,
   layoutAnchor: null,
@@ -295,6 +307,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
       doc: { ...doc, file: stamped, ...(layoutOnly ? { savedFile: stamped } : {}) },
     };
     if (options.history !== false) {
+      editedAfter = historyMoves;
       const merging = options.merge !== undefined && options.merge === lastMerge;
       if (!merging) next.past = [...past, before].slice(-HISTORY_LIMIT);
       next.future = [];
@@ -384,6 +397,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
       sizes: {},
       showPending: null,
       layoutPending: stale,
+      layoutAll: false,
       layoutViewOnly: false,
       layoutAnchor: null,
       staleSheets,
@@ -404,6 +418,10 @@ export const useEditor = create<EditorState>()((set, get) => ({
   },
 
   setEditing(editing) {
+    if (editing?.kind === 'node') {
+      named = editing.id;
+      if (editing.isNew) unmeasured = editing.id;
+    }
     set({ editing, lastMerge: null });
   },
 
@@ -423,17 +441,31 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const { doc, branches } = get();
     const sheet = doc ? activeSheetOf(doc.file, get().activeSheetId) : undefined;
     const tidy = sheet?.layoutMode === 'tidy';
+    const free = sheet?.layoutMode === 'freeform';
     // An undo brings back a step's place along with its size, so it's in the middle already.
-    const undone = sizedAfter !== historyMoves;
+    const undone = sizedAfter !== historyMoves || (free && editedAfter !== historyMoves);
     sizedAfter = historyMoves;
-    const worked = get().editing?.id ?? get().selection.nodes[0];
-    const from = worked ? current[worked] : undefined;
+    const worked = [get().editing?.id, get().selection.nodes[0], named].find(
+      (id) => id && sizes[id],
+    );
+    const fresh = worked === unmeasured && !current[worked ?? ''] ? DEFAULT_SIZE : undefined;
+    if (unmeasured && sizes[unmeasured]) unmeasured = null;
+    const from = worked ? (current[worked] ?? fresh) : undefined;
     const to = worked ? sizes[worked] : undefined;
-    if (tidy && grew && from && to && !undone && !branches[sheet.id]?.placed) {
+    const resized = grew || (from === fresh && !!fresh);
+    if (
+      sheet &&
+      (tidy || free) &&
+      resized &&
+      from &&
+      to &&
+      !undone &&
+      !branches[sheet.id]?.placed
+    ) {
       // Being named, a step grows and shrinks around its middle, not away from its left edge.
       const down = sheet.layoutDirection === 'down';
       const dx = down ? Math.round((from.width - to.width) / 2) : 0;
-      const dy = down ? 0 : Math.round((from.height - to.height) / 2);
+      const dy = down && from !== fresh ? 0 : Math.round((from.height - to.height) / 2);
       if (dx || dy)
         get().editSheet(
           (s) => {
@@ -495,6 +527,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
       layoutAnchor: anchor,
       ...(options.fit ? { fitPending: true } : {}),
       ...(options.arriving ? { arriving: true } : {}),
+      ...(options.arriving || options.all ? { layoutAll: true } : {}),
     });
   },
 
@@ -507,7 +540,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
   },
 
   layoutDone() {
-    set({ layoutPending: false, layoutViewOnly: false });
+    set({ layoutPending: false, layoutViewOnly: false, layoutAll: false });
   },
 
   setLayoutRunning(layoutRunning) {

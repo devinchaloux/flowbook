@@ -34,6 +34,7 @@ const groups: { name: string; shortcuts: [string, string][] }[] = [
     shortcuts: [
       ['/', 'Change the type of the selected steps'],
       ['Alt+Enter', 'Notes and details of the selected step'],
+      ['Arrow keys', 'Move the selected steps, with Auto-arrange off'],
       ['Delete', 'Delete the selection'],
       [`${mod}+D`, 'Duplicate'],
       [`${mod}+C / ${mod}+X / ${mod}+V`, 'Copy / cut / paste (works between files)'],
@@ -46,7 +47,7 @@ const groups: { name: string; shortcuts: [string, string][] }[] = [
   {
     name: 'Select',
     shortcuts: [
-      ['Arrow keys', 'Move along the flow and between branches'],
+      ['Arrow keys', 'Go from step to step (Shift+arrows with Auto-arrange off)'],
       ['Shift+Tab', 'Select the step before'],
       [`Shift+click or ${mod}+click`, 'Add a step to the selection'],
       ['Shift+drag on empty space', 'Select an area (a plain drag does while “Select” is on)'],

@@ -234,3 +234,23 @@ test('the same route is recognized, so unchanged connectors are not redrawn', ()
   expect(sameRoute({ bends }, { bends: { ...bends, lane: 4 } })).toBe(false);
   expect(sameRoute(undefined, { bends })).toBe(false);
 });
+
+test('on a Freeform sheet, a connector uses the sides that face each other', () => {
+  const at = (x: number, y: number): Box => ({ x, y, width: 160, height: 48 });
+  const way = (to: Box, more: Record<string, Box> = {}, anySide = true) =>
+    routeEdges(
+      [{ id: 'e', source: 'from', target: 'to' }],
+      new Map(Object.entries({ from: at(0, 0), to, ...more })),
+      'down',
+      [],
+      anySide,
+    ).get('e')?.facing;
+  expect(way(at(300, 0))).toEqual({ from: 'r', to: 'l', mid: 230 });
+  expect(way(at(-300, 10))).toEqual({ from: 'l', to: 'r', mid: -70 });
+  expect(way(at(0, -200))).toEqual({ from: 't', to: 'b', mid: -76 });
+  // Further along, it takes the usual way; with a step between them, it goes round.
+  expect(way(at(300, 200))).toBeUndefined();
+  expect(way(at(600, 0), { between: at(300, 0) })).toBeUndefined();
+  // Tidy sheets always flow one way.
+  expect(way(at(300, 0), {}, false)).toBeUndefined();
+});

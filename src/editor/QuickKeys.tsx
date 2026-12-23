@@ -15,6 +15,8 @@ type Hint = [key: string, does: string];
 function useHints(sheet: SheetData): Hint[] {
   const { nodes, edges } = useEditor((s) => s.selection);
   const editing = useEditor((s) => s.editing?.kind);
+  const dragSelects = useUi((s) => s.dragSelects);
+  const free = sheet.layoutMode === 'freeform';
   if (editing === 'node')
     return [
       ['Enter', 'finishes'],
@@ -41,7 +43,14 @@ function useHints(sheet: SheetData): Hint[] {
   if (!step)
     return [
       ['Enter', sheet.nodes.length ? 'adds a step' : 'adds the first step'],
-      ...(sheet.nodes.length > 1 ? ([['Shift+drag', 'selects an area']] as Hint[]) : []),
+      ...(sheet.nodes.length > 1
+        ? ([
+            [
+              dragSelects ? 'Space+drag' : 'Shift+drag',
+              dragSelects ? 'moves around' : 'selects an area',
+            ],
+          ] as Hint[])
+        : []),
     ];
   if (isContainer(step))
     return [
@@ -53,7 +62,7 @@ function useHints(sheet: SheetData): Hint[] {
     // With nothing after the step yet, its first branch is the next step.
     ...(childrenOf(sheet, step.id).length ? ([['Tab', 'adds a branch from it']] as Hint[]) : []),
     ['F2', 'edits the label'],
-    ['/', 'changes the type'],
+    free ? ['Arrows', 'move it'] : ['/', 'changes the type'],
   ];
 }
 

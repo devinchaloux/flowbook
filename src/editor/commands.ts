@@ -41,6 +41,7 @@ import {
 import { collapsibleSteps, hiddenAfter } from '../model/branches';
 import { deleteElements, type Deletion } from '../model/deleteSteps';
 import { moveInRun, placeInRun, type DropSpot } from '../model/moveStep';
+import { spotBeside, type Side } from '../model/place';
 import { nearestInDirection, type Direction } from '../model/navigation';
 import { addOutline, parseOutline } from '../model/outline';
 import {
@@ -48,6 +49,7 @@ import {
   containerRects,
   groupNodes,
   isContainer,
+  lanesOf,
   setContainer,
   ungroup,
 } from '../model/containers';
@@ -290,8 +292,8 @@ export function cancelEditing() {
 // ---------------------------------------------------------------------------
 // Building
 
-/** Space left between separate flows on a Freeform sheet. */
-const FLOW_GAP = 80;
+/** Space left before a new separate flow: room for its steps while they are being named. */
+const FLOW_GAP = 140;
 
 /** An empty flowchart that starts with a HubSpot trigger is a HubSpot workflow. */
 function becomeHubspot(sheet: SheetData) {
@@ -397,7 +399,7 @@ const unnamed = (sheet: SheetData, ids: string[]) =>
  * No. When a step after it is still unnamed (a fresh Yes, say), that one is named first, and
  * when one step already follows, the new one goes in between.
  */
-export function addChildOfSelection(type?: NodeType) {
+export function addChildOfSelection(type?: NodeType, side?: Side) {
   const id = singleSelectedNode();
   const sheet = getActiveSheet();
   if (!id || !sheet) return;
@@ -409,6 +411,11 @@ export function addChildOfSelection(type?: NodeType) {
   if (type === 'hubspot.trigger') {
     // A trigger comes after nothing: it starts a workflow of its own.
     startSeparateFlow(undefined, type);
+    return;
+  }
+  if (type === 'note') {
+    // A note is about a step, not the next thing that happens: it goes beside it, on its own.
+    addFreeNode(spotBeside(sheet, store().sizes, id, 'r'), type);
     return;
   }
   const after = childrenOf(sheet, id);
@@ -431,15 +438,23 @@ export function addChildOfSelection(type?: NodeType) {
   let created = '';
   const sizes = store().sizes;
   const branches = !type && isDecision(parent) && childrenOf(sheet, id).length === 0;
+  const position = after.length && !side ? undefined : freeSpot(sheet, id, side);
   store().editSheet(
     (s) => {
       created = branches
         ? addDecisionBranches(s, id, { sizes })[0]
-        : addChild(s, id, { type, sizes });
+        : addChild(s, id, { type, sizes, position });
     },
     { layout: true, anchor: id },
   );
   startEditingNode(created, { isNew: true });
+}
+
+/** On a Freeform sheet, where a step added at this side goes. Tidy sheets place it themselves. */
+function freeSpot(sheet: SheetData, id: string, side?: Side) {
+  if (sheet.layoutMode !== 'freeform') return undefined;
+  const onward = sheet.layoutDirection === 'down' ? 'b' : 'r';
+  return spotBeside(sheet, store().sizes, id, side ?? onward);
 }
 
 /** A new, unconnected step inside a container (Enter on a selected container). */
@@ -522,26 +537,28 @@ export function moveToContainer(nodeId: string, containerId: string | null) {
 /** Tab: add a branch from the selected step, after the ones it has. */
 export function addBranchOfSelection() {
   const id = singleSelectedNode();
-  if (id) branchFrom(id, 'after');
+  const right = getActiveSheet()?.layoutDirection === 'right';
+  if (id) branchFrom(id, 'after', right ? 'b' : 'r');
 }
 
 /**
  * A new branch from a step, on one side of the branches it has. As with Enter, a question
  * without answers gets Yes and No, and a branch still without a name is named first.
  */
-function branchFrom(nodeId: string, side: 'before' | 'after') {
+function branchFrom(nodeId: string, side: 'before' | 'after', edge: Side) {
   const sheet = getActiveSheet();
   const node = sheet && findNode(sheet, nodeId);
   if (!node || isContainer(node)) return;
   const after = childrenOf(sheet, nodeId);
   if (!after.length || unnamed(sheet, after)) {
-    addChildOfSelection();
+    addChildOfSelection(undefined, edge);
     return;
   }
   openBranch(nodeId);
   let created = '';
   const sizes = store().sizes;
-  store().editSheet((s) => void (created = addBranch(s, nodeId, { sizes, side })), {
+  const position = freeSpot(sheet, nodeId, edge);
+  store().editSheet((s) => void (created = addBranch(s, nodeId, { sizes, side, position })), {
     layout: true,
     anchor: nodeId,
   });
@@ -550,9 +567,6 @@ function branchFrom(nodeId: string, side: 'before' | 'after') {
 
 // ---------------------------------------------------------------------------
 // Building with the mouse
-
-/** A step's sides, as React Flow names its handles. */
-export type Side = 't' | 'r' | 'b' | 'l';
 
 /** What the "+" on each side does, for a sheet that flows down or right. */
 export function quickAddAction(
@@ -603,12 +617,19 @@ export function quickAdd(nodeId: string, side: Side) {
     return;
   }
   if (action !== 'before') {
-    branchFrom(nodeId, action === 'branch-before' ? 'before' : 'after');
+    branchFrom(nodeId, action === 'branch-before' ? 'before' : 'after', side);
+    return;
+  }
+  // Where steps stay as put, what follows makes room, as it does for a step on a connector.
+  const [led, ...more] = sheet.edges.filter((e) => e.target === nodeId);
+  if (sheet.layoutMode === 'freeform' && led && !more.length) {
+    insertOnConnector(led.id);
     return;
   }
   const sizes = store().sizes;
+  const position = freeSpot(sheet, nodeId, side);
   let created = '';
-  store().editSheet((s) => void (created = insertBefore(s, nodeId, { sizes })), {
+  store().editSheet((s) => void (created = insertBefore(s, nodeId, { sizes, position })), {
     layout: true,
     anchor: nodeId,
   });
@@ -811,6 +832,29 @@ export function navigate(direction: Direction) {
   }
   const next = nearestInDirection(sheet, store().sizes, current, direction);
   if (next) store().select({ nodes: [next], edges: [] });
+}
+
+/** How far an arrow key moves a step, on a sheet where steps stay where they are put. */
+const NUDGE = 10;
+
+/** Move the selected steps a little. A run of presses is one Undo. */
+export function nudgeSelection(direction: Direction) {
+  const { nodes } = store().selection;
+  const dx = direction === 'left' ? -NUDGE : direction === 'right' ? NUDGE : 0;
+  const dy = direction === 'up' ? -NUDGE : direction === 'down' ? NUDGE : 0;
+  store().editSheet(
+    (s) => {
+      // A group takes its steps along.
+      const ids = s.nodes
+        .filter((n) => nodes.includes(n.id) || (n.parentId && nodes.includes(n.parentId)))
+        .map((n) => n.id);
+      movingBranches(s, ids, () => {
+        for (const n of s.nodes)
+          if (ids.includes(n.id)) n.position = { x: n.position.x + dx, y: n.position.y + dy };
+      });
+    },
+    { merge: `nudge:${nodes.join()}` },
+  );
 }
 
 export function selectParentOf(id: string) {
@@ -1105,7 +1149,7 @@ export function setAutoArrange(on: boolean) {
     store().editSheet((s) => void (s.layoutMode = 'tidy'));
     if (!sheet.nodes.length) return;
     // The first step stays where it is, rather than the one that was put somewhere.
-    store().requestLayout(sheet.nodes.find((n) => !isContainer(n))?.id ?? null);
+    store().requestLayout(sheet.nodes.find((n) => !isContainer(n))?.id ?? null, { all: true });
     useUi.getState().notify('Steps arranged. Undo puts them back where you had them.');
     return;
   }
@@ -1129,7 +1173,7 @@ export function setAutoArrange(on: boolean) {
 export function tidyUp(options: { fit?: boolean } = {}) {
   // Record an undo step first, so the layout can be undone.
   store().editSheet((s) => void (s.nodes = [...s.nodes]));
-  store().requestLayout(store().selection.nodes[0] ?? null, options);
+  store().requestLayout(store().selection.nodes[0] ?? null, { ...options, all: true });
 }
 
 export const NEW_NODE_OFFSET = { x: DEFAULT_SIZE.width / 2, y: DEFAULT_SIZE.height / 2 };
@@ -1139,10 +1183,15 @@ function placeAlone(sheet: SheetData, nodeId: string, spot: DropSpot): DropSpot 
   return getCollapsed().has(nodeId) ? null : placeInRun(sheet, nodeId, spot);
 }
 
+const looseNote = (sheet: SheetData, id: string) =>
+  findNode(sheet, id)?.type === 'note' && flowOf(sheet, id).length === 1;
+
 /** Whether letting go of a dragged step here does anything, so the spot can be shown. */
 export function canDrop(nodeId: string, spot: DropSpot): boolean {
   const sheet = getActiveSheet();
   if (!sheet) return false;
+  // A loose note stays a note beside the flow, however close it is put.
+  if (looseNote(sheet, nodeId)) return false;
   if (placeAlone(sheet, nodeId, spot)) return true;
   // With what follows it, a step can go under any step that isn't one of those.
   return (
@@ -1170,8 +1219,14 @@ export function dropInTidy(nodeId: string, spot: DropSpot | null, merge: string)
     store().requestLayout(still);
     return true;
   }
-  let changed = false;
   const onto = spot?.kind === 'onto' ? spot.id : null;
+  const grouped = findNode(sheet, nodeId)?.parentId;
+  if (!onto && !grouped && !parentsOf(sheet, nodeId).length && !lanesOf(sheet).length) {
+    // The start of a flow, or a loose step: it stays here, and its flow comes along.
+    store().requestLayout(nodeId);
+    return true;
+  }
+  let changed = false;
   if (onto) openBranch(onto);
   const [parent] = parentsOf(sheet, nodeId);
   const sizes = store().sizes;

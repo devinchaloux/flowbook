@@ -47,6 +47,7 @@ import {
   startSheetAs,
 } from './commands';
 import { fontStackOf } from '../shared/brand';
+import { sidesOf } from '../shared/edgeGeometry';
 import { Legend } from '../shared/Legend';
 import { useTypefaceReady } from '../shared/typefaceFiles';
 import { typefaceOf } from '../shared/typefaces';
@@ -256,18 +257,18 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
       .filter((n) => !isContainer(n) && n.id !== lifted)
       .map((n) => [n.id, { ...n.position, ...sizeOf(sizes, n.id) }] as const);
     const groups = groupBoxes(shown.sheet.nodes, containerRects(shown.sheet, sizes));
-    return routeEdges(shown.sheet.edges, new Map(steps), sheet.layoutDirection, groups);
-  }, [shown.sheet, sizes, sheet.layoutDirection, lifted]);
+    return routeEdges(shown.sheet.edges, new Map(steps), sheet.layoutDirection, groups, freeform);
+  }, [shown.sheet, sizes, sheet.layoutDirection, lifted, freeform]);
 
   const edges = useMemo((): LabeledFlowEdge[] => {
     const selected = new Set(selection.edges);
-    const draw = (edge: FlowEdgeData): LabeledFlowEdge => ({
+    const draw = (edge: FlowEdgeData, [from, to] = sidesOf(ways.get(edge.id), down)) => ({
       id: edge.id,
-      type: 'labeled',
+      type: 'labeled' as const,
       source: edge.source,
       target: edge.target,
-      sourceHandle: down ? 'b' : 'r',
-      targetHandle: down ? 't' : 'l',
+      sourceHandle: from,
+      targetHandle: to,
       data: { edge, way: ways.get(edge.id) },
       selected: selected.has(edge.id),
       markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18 },

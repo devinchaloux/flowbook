@@ -149,7 +149,10 @@ test.describe('Building a workflow from an empty sheet', () => {
     await expect(page.locator('[data-drop-target]')).toHaveCount(0);
     await page.mouse.up();
     await settled(page);
-    await expect.poll(async () => (await middle(page, 'First')).y).toBeLessThan(to.y - 40);
+    // The flow comes along with its first step.
+    await expect
+      .poll(async () => (await middle(page, 'Second')).y - (await middle(page, 'First')).y)
+      .toBeGreaterThan(40);
   });
 
   test('two workflows on one sheet, each in a named box', async ({ page }) => {
