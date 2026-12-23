@@ -79,7 +79,7 @@ export function SheetSettings({ sheet }: { sheet: SheetData }) {
       </div>
       <p className="hint">
         {sheet.layoutMode === 'tidy'
-          ? 'Steps arrange themselves as you build. Drag a step onto another to move it there, or along its row to reorder.'
+          ? 'Steps arrange themselves as you build. Drag a step onto a connector or another step to move it there, or along its row to reorder.'
           : 'Drag steps anywhere. Tidy up arranges them once.'}
       </p>
       <h3>Client view</h3>

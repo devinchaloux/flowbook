@@ -114,10 +114,10 @@ test.describe('The canvas stays calm', () => {
     await page.mouse.down();
     await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2, { steps: 12 });
     // The step it would land on is outlined.
-    await expect(page.locator('.react-flow__node.drop-target')).toHaveCount(1);
+    await expect(page.locator('.react-flow__node[data-drop-target]')).toHaveCount(1);
     await page.mouse.up();
     await settled(page);
-    await expect(page.locator('.react-flow__node.drop-target')).toHaveCount(0);
+    await expect(page.locator('.react-flow__node[data-drop-target]')).toHaveCount(0);
 
     const moved = (await node(page, 'B').boundingBox())!;
     const under = (await node(page, 'C').boundingBox())!;
