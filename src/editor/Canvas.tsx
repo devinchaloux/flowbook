@@ -7,18 +7,20 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
+  useViewportStore,
   type EdgeChangeset,
   type NodeChangeset,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { LayoutTemplate, ListTree, Zap } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { GitFork, LayoutTemplate, ListTree, Workflow, Zap } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { FlowEdgeData, FlowNodeData, SheetData } from '../format';
 import { groupBoxes, routeEdges, sameRoute } from '../layout/edgeRoutes';
 import { preloadLayout } from '../layout/elkLayout';
 import { collapsibleSteps, positionsOf } from '../model/branches';
 import { containerRects, isContainer, updateMembership } from '../model/containers';
 import { DEFAULT_SIZE, childrenOf, descendantsOf, findNode, sizeOf } from '../model/graph';
+import type { DropSpot } from '../model/moveStep';
 import type { Guide } from '../model/guides';
 import {
   getActiveSheet,
@@ -28,20 +30,25 @@ import {
   useShownSheet,
 } from '../store/editorStore';
 import { showsMinimap, useUi } from '../store/uiStore';
-import { setCanvasHandle } from './canvasHandle';
+import { byPointer, focusCanvas, setCanvasHandle } from './canvasHandle';
 import {
   NEW_NODE_OFFSET,
   addFreeNode,
   alignSelection,
   connectNodes,
+  canDrop,
   dropInTidy,
   movingBranches,
   reconnect,
   distributeSelection,
   startEditingEdge,
   startEditingNode,
+  startSheetAs,
 } from './commands';
+import { fontStackOf } from '../shared/brand';
 import { Legend } from '../shared/Legend';
+import { useTypefaceReady } from '../shared/typefaceFiles';
+import { typefaceOf } from '../shared/typefaces';
 import { LabeledEdge, type LabeledFlowEdge } from './LabeledEdge';
 import { ShapeNode, type ShapeFlowNode } from './ShapeNode';
 import { ContainerNode, type ContainerFlowNode } from './ContainerNode';
@@ -51,6 +58,7 @@ import { DeletionNotice } from './DeletionNotice';
 import { FindBar } from './FindBar';
 import { AlignmentGuides } from './AlignmentGuides';
 import { snapDrag } from './snapDrag';
+import { QuickKeys } from './QuickKeys';
 import { StepToolbar } from './SelectionToolbar';
 import { TypeMenu } from './TypeMenu';
 import { useAutoLayout } from './useAutoLayout';
@@ -71,15 +79,41 @@ const edgeCache = new WeakMap<FlowEdgeData, LabeledFlowEdge>();
 const nodeTypes = { shape: ShapeNode, container: ContainerNode };
 const edgeTypes = { labeled: LabeledEdge };
 const GRID = 20;
+/** How close to the canvas's edge a dragged step scrolls it, in pixels, with room to spare. */
+const EDGE_ZONE = 80;
 /** Keeps fitted diagrams clear of the toolbar along the top and the zoom bar at the bottom. */
-const INSETS: Insets = { top: 72, right: 40, bottom: 64, left: 40 };
+const INSETS: Insets = { top: 72, right: 40, bottom: 72, left: 40 };
+
+/** What an empty sheet can become. */
+const startKinds = [
+  {
+    kind: 'flowchart',
+    title: 'A process',
+    about: 'Who does what, in what order',
+    Icon: Workflow,
+  },
+  {
+    kind: 'hubspotWorkflow',
+    title: 'A HubSpot workflow',
+    about: 'A trigger, then actions and delays',
+    Icon: Zap,
+  },
+  {
+    kind: 'decisionTree',
+    title: 'A decision tree',
+    about: 'Questions that lead to an answer',
+    Icon: GitFork,
+  },
+] as const;
 
 /** Keys that add a clicked step to the selection. */
 const MULTI_SELECT_KEYS = ['Shift', 'Meta', 'Control'];
 
 export function Canvas() {
   const sheet = useActiveSheet();
-  if (!sheet) return null;
+  const workbook = useEditor((s) => s.doc?.file.workbook);
+  const ready = useTypefaceReady(typefaceOf(workbook?.theme), workbook?.id ?? '');
+  if (!sheet || !ready) return null;
   return (
     <ReactFlowProvider key={sheet.id}>
       <SheetCanvas sheet={sheet} />
@@ -93,15 +127,22 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
   const selection = useEditor((s) => s.selection);
   const sizes = useEditor((s) => s.sizes);
   const sheets = useEditor((s) => s.doc?.file.sheets);
+  const font = useEditor((s) => fontStackOf(s.doc?.file.workbook.theme));
   const typeMenuOpen = useUi((s) => s.typeMenuOpen);
   const outlineOpen = useUi((s) => s.outlineOpen);
   const findOpen = useUi((s) => s.findOpen);
   const minimap = useUi((s) => s.minimap);
   const showLegend = useUi((s) => s.editorLegend);
   const contextMenu = useUi((s) => s.contextMenu);
-  const editing = useEditor((s) => s.editing !== null);
   const flow = useReactFlow<EditorFlowNode, LabeledFlowEdge>();
   const wrapper = useRef<HTMLDivElement>(null);
+  const dragSession = useRef(0);
+  const dragging = useRef(false);
+  // The step being dragged over a Tidy sheet: connectors don't make way for it, or the one it
+  // is about to land on would slip out from under it.
+  const [lifted, setLifted] = useState<string | null>(null);
+  // Dragging a step to an edge scrolls the canvas, but not a step that was already there.
+  const [scrollsAtEdge, setScrollsAtEdge] = useState(true);
   const freeform = sheet.layoutMode === 'freeform';
   const down = sheet.layoutDirection === 'down';
 
@@ -118,7 +159,8 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
   useAutoLayout(sheet);
   const onMoveStart = useOpenView(sheet, zoom);
   useFitWhenAsked(zoom);
-  useKeepSelectionVisible(wrapper, shown.sheet);
+  useShowWhenAsked(wrapper, zoom);
+  useKeepSelectionVisible(wrapper, shown.sheet, dragging);
 
   const sheetTitles = useMemo(() => new Map((sheets ?? []).map((s) => [s.id, s.title])), [sheets]);
 
@@ -126,6 +168,10 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
     const selected = new Set(selection.nodes);
     const rects = containerRects(shown.sheet, sizes);
     const branches = collapsibleSteps(sheet);
+    const labels = new Map(sheet.nodes.map((n) => [n.id, n.label]));
+    const before = new Map<string, string>();
+    for (const e of sheet.edges)
+      if (!before.has(e.target)) before.set(e.target, labels.get(e.source) ?? '');
     const drawn = shown.sheet.nodes.map((node): EditorFlowNode => {
       const rect = rects.get(node.id);
       if (rect) {
@@ -145,6 +191,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
       }
       const linkTitle = node.linkToSheetId ? sheetTitles.get(node.linkToSheetId) : undefined;
       const isSelected = selected.has(node.id);
+      const after = before.get(node.id);
       const measured = sizes[node.id];
       const hidden = shown.hiddenBy.get(node.id) ?? (branches.has(node.id) ? 0 : undefined);
       // Reuse last render's step when nothing about it changed, so only edited steps
@@ -154,6 +201,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         last &&
         last.data.linkTitle === linkTitle &&
         last.data.hidden === hidden &&
+        last.data.after === after &&
         last.selected === isSelected &&
         last.measured === measured
       )
@@ -162,7 +210,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         id: node.id,
         type: 'shape',
         position: node.position,
-        data: { node, linkTitle, hidden },
+        data: { node, linkTitle, hidden, after },
         ariaLabel: stepAriaLabel(node, { linkTitle, hidden }),
         selected: isSelected,
         // Steps drag in both layouts: in Tidy, a drop moves or reorders them (dropInTidy).
@@ -192,11 +240,11 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
 
   const ways = useMemo(() => {
     const steps = shown.sheet.nodes
-      .filter((n) => !isContainer(n))
+      .filter((n) => !isContainer(n) && n.id !== lifted)
       .map((n) => [n.id, { ...n.position, ...sizeOf(sizes, n.id) }] as const);
     const groups = groupBoxes(shown.sheet.nodes, containerRects(shown.sheet, sizes));
     return routeEdges(shown.sheet.edges, new Map(steps), sheet.layoutDirection, groups);
-  }, [shown.sheet, sizes, sheet.layoutDirection]);
+  }, [shown.sheet, sizes, sheet.layoutDirection, lifted]);
 
   const edges = useMemo((): LabeledFlowEdge[] => {
     const selected = new Set(selection.edges);
@@ -227,7 +275,6 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
     });
   }, [shown.sheet.edges, selection.edges, down, ways]);
 
-  const dragSession = useRef(0);
   const reconnecting = useRef(false);
   // The lines that show what a dragged step lines up with (Freeform only).
   const [guides, setGuides] = useState<Guide[]>([]);
@@ -318,6 +365,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
     store.select({ edges: [...next] });
   }
 
+  const arriving = useEditor((s) => s.arriving);
   const multi = selection.nodes.length >= 2;
   // Marked while a layout is waiting or running, so tests can wait for steps to settle.
   const laying = useEditor((s) => s.layoutPending || s.layoutRunning);
@@ -345,13 +393,30 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
 
   return (
     <div
-      className={multi ? 'canvas multi' : 'canvas'}
+      className={`canvas${multi ? ' multi' : ''}${arriving ? ' arriving' : ''}`}
       ref={wrapper}
+      style={{ '--brand-font': font } as CSSProperties}
       // One Tab stop for the canvas: the building keys work while it (or a step) has focus.
       tabIndex={0}
       role="region"
       aria-label="Canvas"
       data-layout={laying ? 'busy' : 'idle'}
+      onPointerDownCapture={(e) => {
+        const area = e.currentTarget.getBoundingClientRect();
+        setScrollsAtEdge(
+          Math.min(
+            e.clientX - area.left,
+            area.right - e.clientX,
+            e.clientY - area.top,
+            area.bottom - e.clientY,
+          ) > EDGE_ZONE,
+        );
+      }}
+      // The second half of a double-click never means the "+" that is under the pointer by
+      // then: the view or the steps moved, or the "+" itself was clicked twice.
+      onMouseDownCapture={ignoreSecondClickOnPlus}
+      onClickCapture={ignoreSecondClickOnPlus}
+      onDoubleClickCapture={ignoreSecondClickOnPlus}
       onDoubleClick={(e) => {
         if (!(e.target as HTMLElement).classList.contains('react-flow__pane')) return;
         const p = flow.screenToFlowPosition({ x: e.clientX, y: e.clientY });
@@ -366,12 +431,25 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         nodeDragThreshold={4}
-        onNodeDragStart={() => void dragSession.current++}
+        autoPanOnNodeDrag={scrollsAtEdge}
+        onNodeDragStart={() => {
+          dragSession.current++;
+          dragging.current = true;
+        }}
         onNodeDrag={(event, node, dragged) => {
           if (freeform) return;
-          showDropTarget(dragged.length === 1 ? dropTargetOf(event, node.id) : null);
+          if (dragged.length !== 1 || node.type !== 'shape') return showDropTarget(null);
+          if (lifted !== node.id) setLifted(node.id);
+          showDropTarget(dropSpotOf(event, node.id, down));
         }}
         onNodeDragStop={(event, node, dragged) => {
+          dragging.current = false;
+          // Found before anything moves: connectors go round the step again once it is let go.
+          const spot =
+            !freeform && dragged.length === 1 && node.type === 'shape'
+              ? dropSpotOf(event, node.id, down)
+              : null;
+          setLifted(null);
           setGuides([]);
           const store = useEditor.getState();
           const merge = `drag:${dragSession.current}`;
@@ -391,7 +469,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
           if (freeform) return;
           showDropTarget(null);
           if (dragged.length === 1 && node.type === 'shape') {
-            dropInTidy(node.id, dropTargetOf(event, node.id), merge);
+            dropInTidy(node.id, spot, merge);
           } else {
             // Several steps or a group: Tidy puts them back where they belong.
             store.requestLayout(node.id);
@@ -476,7 +554,8 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         <Background gap={GRID} size={1} />
         <AlignmentGuides guides={guides} />
         {minimapShown && <MiniMap pannable zoomable ariaLabel="Overview" position="bottom-left" />}
-        <ZoomControl zoom={zoom} />
+        <ZoomLevel canvas={wrapper} />
+        <ZoomControl zoom={zoom} onClick={(e) => byPointer(e) && focusCanvas()} />
         <DeletionNotice />
         {freeform && multi && (
           <Panel position="top-center" className="canvas-toolbar align-toolbar" aria-label="Align">
@@ -501,14 +580,17 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         )}
         {sheet.nodes.length === 0 && (
           <Panel position="top-center" className="empty-hint">
-            <p>
-              Press <kbd>Enter</kbd> or double-click to add the first step.
-            </p>
+            <h2>What are you mapping?</h2>
+            <div className="start-kinds">
+              {startKinds.map(({ kind, title, about, Icon }) => (
+                <button key={kind} onClick={() => startSheetAs(kind, center())}>
+                  <Icon size={18} aria-hidden />
+                  <strong>{title}</strong>
+                  <span className="muted">{about}</span>
+                </button>
+              ))}
+            </div>
             <div className="actions">
-              <button onClick={() => addFreeNode(center(), 'hubspot.trigger')}>
-                <Zap size={15} aria-hidden />
-                Start with a trigger
-              </button>
               <button onClick={() => useUi.getState().set({ outlineOpen: true })}>
                 <ListTree size={15} aria-hidden />
                 Paste a list…
@@ -518,17 +600,12 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
                 Use a template…
               </button>
             </div>
+            <p>
+              Or press <kbd>Enter</kbd> or double-click to add the first step.
+            </p>
           </Panel>
         )}
-        {sheet.nodes.length === 1 && !editing && (
-          <Panel position="bottom-center" className="build-hint">
-            <kbd>Enter</kbd> adds the next step
-            <span aria-hidden>·</span>
-            <kbd>Tab</kbd> adds a branch
-            <span aria-hidden>·</span>
-            <kbd>?</kbd> shows every shortcut
-          </Panel>
-        )}
+        <QuickKeys sheet={sheet} />
         <StepToolbar />
         {findOpen && (
           <Panel position="top-center" className="find-panel">
@@ -547,28 +624,101 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
   );
 }
 
-/** The step under the pointer during a drag, other than the one being dragged. */
-function dropTargetOf(event: MouseEvent | TouchEvent, dragged: string): string | null {
+function ignoreSecondClickOnPlus(e: React.MouseEvent) {
+  if (e.detail < 2 || !(e.target as HTMLElement).closest('.quick-add')) return;
+  e.preventDefault();
+  e.stopPropagation();
+}
+
+/** Tells the stylesheet the zoom level, for what keeps its size at any zoom. */
+function ZoomLevel({ canvas }: { canvas: React.RefObject<HTMLDivElement | null> }) {
+  const level = useViewportStore((s) => s.transform[2]);
+  useEffect(() => canvas.current?.style.setProperty('--zoom', String(level)), [canvas, level]);
+  return null;
+}
+
+/** How near a connector the pointer has to be for a dragged step to land on it, in pixels. */
+const NEAR_EDGE = 30;
+/** How far past the first or last step of a run still counts as its start or end. */
+const PAST_END = 90;
+
+/** What a dragged step would land on if it were let go here, if that does anything. */
+function dropSpotOf(
+  event: MouseEvent | TouchEvent,
+  dragged: string,
+  down: boolean,
+): DropSpot | null {
   const point = 'changedTouches' in event ? event.changedTouches[0]! : event;
-  for (const el of document.elementsFromPoint(point.clientX, point.clientY)) {
-    const step = el.closest<HTMLElement>('.react-flow__node-shape');
-    if (!step || step.dataset.id === dragged) continue;
-    const id = step.dataset.id ?? null;
-    // A step can't go under one that follows it, so that one isn't a place to drop it.
+  const at = { x: point.clientX, y: point.clientY };
+  for (const el of document.elementsFromPoint(at.x, at.y)) {
+    const id = el.closest<HTMLElement>('.react-flow__node-shape')?.dataset.id;
+    if (!id || id === dragged) continue;
+    const spot: DropSpot = { kind: 'onto', id };
+    return canDrop(dragged, spot) ? spot : null;
+  }
+
+  let best: DropSpot | null = null;
+  let nearest = NEAR_EDGE;
+  for (const el of document.querySelectorAll<SVGElement>('.react-flow__edge')) {
+    const spot: DropSpot = { kind: 'edge', id: el.dataset.id ?? '' };
+    const path = el.querySelector<SVGPathElement>('.edge-path');
+    const away = path ? distanceTo(path, at, nearest) : Infinity;
+    if (away >= nearest || !canDrop(dragged, spot)) continue;
+    best = spot;
+    nearest = away;
+  }
+  if (best) return best;
+
+  // Just past the end of its run, or just before the start.
+  for (const el of document.querySelectorAll<HTMLElement>('.react-flow__node-shape')) {
+    const id = el.dataset.id;
+    if (!id || id === dragged) continue;
+    const box = el.getBoundingClientRect();
+    const beside = down ? at.x < box.left || at.x > box.right : at.y < box.top || at.y > box.bottom;
+    if (beside) continue;
+    const after = down ? at.y - box.bottom : at.x - box.right;
+    const before = down ? box.top - at.y : box.left - at.x;
+    const kind = after >= 0 && after < PAST_END ? 'onto' : 'before';
+    if (kind === 'before' && !(before >= 0 && before < PAST_END)) continue;
+    // Past the end of another run isn't on it: only its own run goes on into the space there.
     const sheet = getActiveSheet();
-    return id && sheet && descendantsOf(sheet, dragged).has(id) ? null : id;
+    if (kind === 'onto' && !(sheet && descendantsOf(sheet, dragged).has(id))) continue;
+    if (kind === 'onto' && childrenOf(sheet!, id).length) continue;
+    if (canDrop(dragged, { kind, id })) return { kind, id };
   }
   return null;
 }
 
-/** Outline the step a dragged step would be dropped onto. */
-function showDropTarget(id: string | null) {
-  for (const el of document.querySelectorAll('.react-flow__node.drop-target'))
-    if (el instanceof HTMLElement && el.dataset.id !== id) el.classList.remove('drop-target');
-  if (id)
-    document
-      .querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"]`)
-      ?.classList.add('drop-target');
+/** How far a point on screen is from a connector as drawn. Infinity when it isn't `within`. */
+function distanceTo(path: SVGPathElement, at: { x: number; y: number }, within: number): number {
+  const box = path.getBoundingClientRect();
+  if (at.x < box.left - within || at.x > box.right + within) return Infinity;
+  if (at.y < box.top - within || at.y > box.bottom + within) return Infinity;
+  const matrix = path.getScreenCTM();
+  if (!matrix) return Infinity;
+  const length = path.getTotalLength();
+  const step = Math.max(6, length / 100);
+  let least = Infinity;
+  for (let along = 0; along <= length; along += step) {
+    const p = path.getPointAtLength(along).matrixTransform(matrix);
+    least = Math.min(least, Math.hypot(p.x - at.x, p.y - at.y));
+  }
+  return least;
+}
+
+/**
+ * Mark the step or connector a dragged step would land on. An attribute rather than a class:
+ * React Flow writes a connector's classes again when the pointer reaches it.
+ */
+function showDropTarget(spot: DropSpot | null) {
+  const target = spot
+    ? document.querySelector(
+        `.react-flow__${spot.kind === 'edge' ? 'edge' : 'node'}[data-id="${CSS.escape(spot.id)}"]`,
+      )
+    : null;
+  for (const el of document.querySelectorAll('[data-drop-target]'))
+    if (el !== target) el.removeAttribute('data-drop-target');
+  target?.setAttribute('data-drop-target', '');
 }
 
 /** Where a dragged "+" or connector end was let go, and the step there, if any. */
@@ -658,9 +808,59 @@ function useFitWhenAsked(zoom: CanvasZoom) {
   const ready = useEditor((s) => s.fitPending && !s.layoutPending && !s.layoutRunning);
   useEffect(() => {
     if (!ready) return;
-    useEditor.getState().fitDone();
-    requestAnimationFrame(() => zoom.readable(200));
+    const { arriving, fitDone } = useEditor.getState();
+    if (!arriving) fitDone();
+    requestAnimationFrame(() => {
+      zoom.readable(arriving ? 0 : 200);
+      // In place now, so it can be seen.
+      if (arriving) fitDone();
+    });
   }, [ready, zoom]);
+}
+
+/**
+ * Bring steps that were just pasted into view, once they have been measured and laid out.
+ * The view moves only if some are out of sight, and zooms out only if they don't fit in it.
+ */
+function useShowWhenAsked(wrapper: React.RefObject<HTMLDivElement | null>, zoom: CanvasZoom) {
+  const flow = useReactFlow();
+  const ids = useEditor((s) => s.showPending);
+  const ready = useEditor(
+    (s) =>
+      !s.layoutPending && !s.layoutRunning && !!s.showPending?.every((id) => s.sizes[id] ?? null),
+  );
+  useEffect(() => {
+    if (!ids || !ready) return;
+    useEditor.getState().showSteps(null);
+    requestAnimationFrame(() => {
+      if (!wrapper.current) return;
+      const box = flow.getNodesBounds([...ids]);
+      const view = flow.getViewport();
+      const { width, height } = wrapper.current.getBoundingClientRect();
+      const area = {
+        x: MARGIN.left,
+        y: MARGIN.top,
+        width: width - MARGIN.left - MARGIN.right,
+        height: height - MARGIN.top - MARGIN.bottom,
+      };
+      const onScreen = {
+        x: box.x * view.zoom + view.x,
+        y: box.y * view.zoom + view.y,
+        width: box.width * view.zoom,
+        height: box.height * view.zoom,
+      };
+      if (onScreen.width > area.width || onScreen.height > area.height) {
+        zoom.fitSteps([...ids]);
+        return;
+      }
+      const { dx, dy } = panInto(onScreen, area);
+      if (dx || dy)
+        void flow.setViewport(
+          { x: view.x + dx, y: view.y + dy, zoom: view.zoom },
+          { duration: 200 },
+        );
+    });
+  }, [ids, ready, flow, wrapper, zoom]);
 }
 
 /**
@@ -668,11 +868,25 @@ function useFitWhenAsked(zoom: CanvasZoom) {
  * below the fold. Waits for layout to land, so it never chases a step's first, rough
  * position, and leaves the view alone while the step is already in sight. A match from Find
  * that is out of sight goes to the middle of the view instead, with its neighbors around it.
+ * A step being dragged, or clicked where it can be seen, stays under the pointer.
  */
 function useKeepSelectionVisible(
   wrapper: React.RefObject<HTMLDivElement | null>,
   shown: SheetData,
+  dragging: React.RefObject<boolean>,
 ) {
+  const pointed = useRef(false);
+  useEffect(() => {
+    const onPointer = () => void (pointed.current = true);
+    const onKey = () => void (pointed.current = false);
+    window.addEventListener('pointerdown', onPointer, true);
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPointer, true);
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, []);
+
   const flow = useReactFlow();
   const focusId = useEditor((s) => (s.selection.nodes.length === 1 ? s.selection.nodes[0] : null));
   const sizes = useEditor((s) => s.sizes);
@@ -682,6 +896,8 @@ function useKeepSelectionVisible(
 
   useEffect(() => {
     if (!settled || !focusId || !position || !wrapper.current) return;
+    // A diagram that is just arriving is shown from its start instead.
+    if (dragging.current || useEditor.getState().arriving) return;
     const rectOf = (id: string) => {
       const p = flow.getInternalNode(id)?.internals.positionAbsolute;
       const size = sizes[id];
@@ -701,16 +917,20 @@ function useKeepSelectionVisible(
     // Branches a question just got come along, so there is something to see and fill in.
     const blank = childrenOf(shown, focusId).filter((id) => !findNode(shown, id)?.label.trim());
     const box = boundsOf([step, ...blank.map(rectOf).filter((r) => r !== null)])!;
-    const { dx, dy } = panInto(
-      {
-        x: box.x * zoom + x,
-        y: box.y * zoom + y,
-        width: box.width * zoom,
-        height: box.height * zoom,
-      },
-      area,
-    );
+    const onScreen = {
+      x: box.x * zoom + x,
+      y: box.y * zoom + y,
+      width: box.width * zoom,
+      height: box.height * zoom,
+    };
+    const { dx, dy } = panInto(onScreen, area);
     if (!dx && !dy) return;
+    const inSight =
+      onScreen.x >= 0 &&
+      onScreen.y >= 0 &&
+      onScreen.x + onScreen.width <= rect.width &&
+      onScreen.y + onScreen.height <= rect.height - MARGIN.bottom;
+    if (pointed.current && inSight && !useEditor.getState().editing?.isNew) return;
     const to = useUi.getState().findOpen
       ? {
           x: rect.width / 2 - (step.x + step.width / 2) * zoom,
@@ -718,7 +938,8 @@ function useKeepSelectionVisible(
         }
       : { x: x + dx, y: y + dy };
     void flow.setViewport({ ...to, zoom }, { duration: 200 });
-  }, [settled, focusId, position, sizes, shown, flow, wrapper]);
+  }, [settled, focusId, position, sizes, shown, flow, wrapper, dragging]);
 }
 
-const MARGIN = { top: 72, right: 40, bottom: 64, left: 40 };
+/** At the bottom, room for a step's "+" above the quick keys as well. */
+const MARGIN = { top: 72, right: 40, bottom: 96, left: 40 };

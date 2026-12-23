@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { createSheet } from '../format';
+import { groupNodes } from './containers';
 import { quickAddAction } from '../editor/commands';
 import {
   addChild,
   addDecisionBranches,
   addSibling,
   childrenOf,
+  flowOf,
   insertBefore,
   insertOnEdge,
   makeNode,
@@ -80,19 +82,12 @@ describe('the "+" on each side of a step', () => {
 
   it('puts a step beside another on the chosen side, in file order', () => {
     const { sheet, ask, yes, no } = decisionSheet();
-    const left = addSibling(sheet, no, { side: 'before' });
+    const left = addSibling(sheet, no, { side: 'before' })!;
     expect(childrenOf(sheet, ask)).toEqual([yes, left, no]);
     const ids = sheet.nodes.map((n) => n.id);
     expect(ids.indexOf(left)).toBe(ids.indexOf(no) - 1);
     const right = addSibling(sheet, yes);
     expect(childrenOf(sheet, ask)).toEqual([yes, left, no, right]);
-  });
-
-  it('a step with nothing before it gets an unconnected neighbor', () => {
-    const { sheet, start } = decisionSheet();
-    const beside = addSibling(sheet, start, { side: 'before' });
-    expect(parentsOf(sheet, beside)).toEqual([]);
-    expect(sheet.nodes[0]!.id).toBe(beside);
   });
 });
 
@@ -105,5 +100,17 @@ describe('re-attaching a connector', () => {
     expect(reconnectEdge(sheet, edge.id, start, yes)).toBe(true);
     expect(parentsOf(sheet, yes)).toEqual([start]);
     expect(edge.label).toBe('Yes');
+  });
+
+  it('boxes one flow of several, and keeps its new steps in the box', () => {
+    const { sheet, start } = decisionSheet();
+    const other = makeNode('process', 'Elsewhere', { x: 0, y: 0 });
+    sheet.nodes.push(other);
+    const flow = flowOf(sheet, start);
+    expect(flow).toHaveLength(4);
+    expect(flow).not.toContain(other.id);
+    groupNodes(sheet, flow, {});
+    const next = addChild(sheet, start);
+    expect(sheet.nodes.find((n) => n.id === next)!.parentId).toBe(sheet.nodes[0]!.id);
   });
 });

@@ -11,7 +11,7 @@ const groups: { name: string; shortcuts: [string, string][] }[] = [
     name: 'Build',
     shortcuts: [
       ['Enter', 'Add the next step (or the first one). After a decision: Yes and No'],
-      ['Tab', 'Add a branch beside the selected step'],
+      ['Tab', 'Add a branch beside the selected step, from the step before it'],
       [`${mod}+arrow`, 'Add a connected step in that direction'],
       ['Enter (on a group)', 'Add a step inside it'],
       ['A label ending in ?', 'Makes the step a decision with Yes and No'],
@@ -51,6 +51,7 @@ const groups: { name: string; shortcuts: [string, string][] }[] = [
       [`Shift+click or ${mod}+click`, 'Add a step to the selection'],
       ['Drag on empty space', 'Select an area'],
       [`${mod}+A`, 'Select everything'],
+      ['Right-click a step', 'Select its whole workflow, to copy or rename it'],
       ['Esc', 'Close the details, then clear the selection'],
     ],
   },
@@ -64,7 +65,7 @@ const groups: { name: string; shortcuts: [string, string][] }[] = [
       ['Shift+1 / Shift+2', 'Fit the whole sheet / the selection'],
       [`${mod}+.`, 'Collapse or expand the branch after the selected step'],
       [`${mod}+F`, 'Find steps on every sheet'],
-      [replaceKeys, 'Find and replace on every sheet'],
+      [replaceKeys, 'Find and replace in the selected steps, or on every sheet'],
     ],
   },
   {

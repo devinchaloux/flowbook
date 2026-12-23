@@ -38,8 +38,24 @@
 .topbar > .spacer {
   flex: 1 0 0;
 }
-@media (max-width: 1040px) {
+/* The button beside it says the same: a workbook that was never saved. */
+@media (max-width: 1100px) {
+  .save-status {
+    min-width: 0;
+  }
+  .save-status:has(.first-save) > span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+@media (max-width: 960px) {
   .topbar {
+    flex-wrap: wrap;
+  }
+}
+/* With a second place to save to, there is less room for the workbook's name. */
+@media (max-width: 1040px) {
+  .topbar:has(.two-places) {
     flex-wrap: wrap;
   }
 }
@@ -65,7 +81,8 @@
   text-align: right;
 }
 .save-status.save-conflict,
-.save-status.save-error {
+.save-status.save-error,
+.save-status.save-signin {
   color: #b42318;
 }
 label.check {
@@ -132,6 +149,16 @@ label.check {
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
+}
+/* Two buttons already say it isn't saved; on a small screen the workbook's name needs the room. */
+@media (max-width: 1250px) {
+  .two-places > span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
 }
 .first-save {
   background: var(--accent-soft);
@@ -391,6 +418,9 @@ label.check {
 }
 .empty-hint {
   margin-top: 80px;
+  width: max-content;
+  max-width: calc(100% - 40px);
+  box-sizing: border-box;
   background: var(--panel);
   border: 1px dashed var(--line);
   border-radius: var(--radius);
@@ -405,24 +435,89 @@ label.check {
 .canvas .empty-hint button {
   pointer-events: auto;
 }
-.empty-hint p {
+.empty-hint h2 {
   margin: 0 0 12px;
+  font-size: 16px;
+  color: var(--ink);
+}
+.empty-hint p {
+  margin: 12px 0 0;
+}
+.start-kinds {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 180px));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+@media (max-width: 660px) {
+  .start-kinds {
+    grid-template-columns: minmax(0, 260px);
+    justify-content: center;
+  }
+}
+.start-kinds button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 14px 10px;
+  white-space: normal;
+}
+.start-kinds svg {
+  color: var(--accent-text);
+}
+.start-kinds .muted {
+  font-size: 13px;
+  font-weight: 400;
 }
 .empty-hint .actions {
   justify-content: center;
 }
 /* With one step on the sheet: how to keep going. */
-.build-hint {
+/* The keys for what is selected, and the button for another flow. */
+.quick-keys {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
+  gap: 4px;
+  padding: 3px;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 8px;
+  box-shadow: 0 1px 3px rgb(16 24 40 / 8%);
   font-size: 13px;
   color: var(--muted);
   white-space: nowrap;
+}
+.quick-keys button {
+  border-color: transparent;
+  padding: 3px 9px;
+}
+.quick-keys .keys {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-left: 10px;
+}
+.quick-keys > button + .keys {
+  border-left: 1px solid var(--line);
+}
+.quick-keys .all-keys {
+  color: inherit;
+  font-size: inherit;
+}
+/* Room for the zoom bar on the right and the overview map on the left. */
+.canvas > .react-flow {
+  container: canvas / inline-size;
+}
+@container canvas (max-width: 1080px) {
+  .quick-keys .keys span:nth-of-type(n + 3) {
+    display: none;
+  }
+}
+@container canvas (max-width: 900px) {
+  .quick-keys .keys {
+    display: none;
+  }
 }
 
 /* Type menu */
@@ -784,6 +879,52 @@ dialog h2 {
 .brand-preview img {
   max-height: 28px;
   max-width: 120px;
+}
+
+/* Saving before another workbook opens, and saving to Google Drive */
+.leave {
+  width: min(480px, 92vw);
+}
+.leave .actions {
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+.leave .dont-save {
+  margin-right: auto;
+}
+dialog .problem {
+  color: #b42318;
+  margin: 10px 0 0;
+}
+.drive-save form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.drive-save p {
+  margin: 0;
+  font-size: 13px;
+}
+.drive-save label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.drive-folder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.drive-folder span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.drive-save .actions.end {
+  margin-top: 4px;
 }
 
 /* Share dialog */
@@ -1315,6 +1456,9 @@ dialog.settings[aria-label='Settings'] .tab-panel {
 
 /* Find (Ctrl/⌘+F) */
 /* After a delete that left branches unconnected */
+.react-flow__panel.deletion-notice {
+  bottom: 44px;
+}
 .deletion-notice > div {
   display: flex;
   align-items: center;
@@ -1348,7 +1492,10 @@ dialog.settings[aria-label='Settings'] .tab-panel {
   align-items: center;
   gap: 4px;
 }
-.find-bar input {
+.find-bar .find-scope {
+  padding: 2px 6px 4px;
+}
+.find-bar input:not([type='checkbox']) {
   width: 220px;
 }
 .find-bar button {
@@ -1389,6 +1536,16 @@ dialog.settings[aria-label='Settings'] .tab-panel {
 .react-flow:has(.react-flow__node.dragging) .step-toolbar {
   opacity: 0;
   pointer-events: none;
+}
+
+/* A template or a pasted list is hidden until it is laid out and in view. */
+.canvas .react-flow__viewport {
+  transition: opacity 120ms;
+}
+.canvas.arriving .react-flow__viewport,
+.canvas.arriving .step-toolbar {
+  opacity: 0;
+  transition: none;
 }
 
 /*
@@ -1448,4 +1605,11 @@ dialog.settings[aria-label='Settings'] .tab-panel {
   stroke: #d6336c;
   stroke-width: 1px;
   vector-effect: non-scaling-stroke;
+}
+
+/* The diagram itself is in the workbook's font, as clients see it; the tools around it aren't. */
+.canvas .react-flow__nodes,
+.canvas .react-flow__edgelabel-renderer,
+.canvas .legend {
+  font-family: var(--brand-font);
 }

@@ -54,14 +54,16 @@ describe('editor store', () => {
     expect(nodes().map((n) => n.label)).toEqual(['B']);
   });
 
-  it('drops selected nodes that no longer exist after undo', () => {
+  it('selects the step before one that an undo removed, and the one a redo brings back', () => {
     state().editSheet((s) => void s.nodes.push(makeNode('process', 'A', { x: 0, y: 0 })));
     const root = nodes()[0]!.id;
     let child = '';
     state().editSheet((s) => void (child = addChild(s, root)));
     state().select({ nodes: [child] });
     state().undo();
-    expect(state().selection.nodes).toEqual([]);
+    expect(state().selection.nodes).toEqual([root]);
+    state().redo();
+    expect(state().selection.nodes).toEqual([child]);
   });
 
   it('asks for a layout only on Tidy sheets', () => {

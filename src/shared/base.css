@@ -301,6 +301,10 @@ kbd {
   font-weight: 700;
   margin-bottom: 3px;
 }
+/* The tag keeps its word whole; what follows it is cut short instead. */
+.shape-tag > span:not(.subline) {
+  flex: none;
+}
 .shape-tag .icon {
   flex: none;
   width: 15px;
@@ -405,7 +409,6 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: center;
-  pointer-events: auto;
   cursor: pointer;
   transition: opacity 0.12s;
 }
@@ -446,18 +449,62 @@ kbd {
 .react-flow__node:hover .shape .react-flow__handle.quick-add,
 .shape.selected .react-flow__handle.quick-add {
   opacity: 1;
+  /* Only while it shows: otherwise the connector it sits on takes the click. */
+  pointer-events: auto;
 }
 /* With several steps selected, a "+" on every side of each would bury the diagram. */
 .canvas.multi .react-flow__node:not(:hover) .shape.selected .quick-add {
   opacity: 0;
 }
+/* What the "+" does, as soon as it is pointed at, the same size at any zoom. */
+.shape .react-flow__handle.quick-add:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: #1d2433;
+  color: #fff;
+  font:
+    500 12px/1.4 system-ui,
+    sans-serif;
+  text-align: center;
+  white-space: pre;
+  pointer-events: none;
+  scale: calc(1 / var(--zoom, 1));
+}
+.react-flow__handle-top.quick-add::after {
+  bottom: 100%;
+  transform-origin: bottom;
+}
+.react-flow__handle-bottom.quick-add::after {
+  top: 100%;
+  transform-origin: top;
+}
+.react-flow__handle-left.quick-add::after {
+  right: 100%;
+  transform-origin: right;
+}
+.react-flow__handle-right.quick-add::after {
+  left: 100%;
+  transform-origin: left;
+}
+.react-flow__node:has(.quick-add:hover) {
+  z-index: 1001 !important;
+}
 /* The step being dragged is on top of the ones it passes over. */
 .react-flow__node-shape.dragging {
   z-index: 1000 !important;
 }
+.react-flow__node-shape.dragging .quick-add {
+  visibility: hidden;
+}
 /* Pointing at another step: only that one shows its "+", so two never stack in one gap. */
 .react-flow:has(.react-flow__node:not(.selected):hover) .shape.selected .quick-add:not(:hover) {
   opacity: 0;
+}
+/* While a label is being typed, a pointer left on a "+" doesn't cover it with a tip. */
+.react-flow:has(.label-editor) .shape .react-flow__handle.quick-add:hover::after {
+  display: none;
 }
 /* While a connector is being dragged, steps show where it can attach. */
 .react-flow__node:hover .shape .react-flow__handle.anchor.connectingto,
@@ -721,9 +768,13 @@ kbd {
 }
 
 /* The step a dragged step would land on (Tidy layout). */
-.react-flow__node.drop-target .shape {
+.react-flow__node[data-drop-target] .shape {
   outline: 2px dashed var(--accent);
   outline-offset: 4px;
+}
+.react-flow__edge[data-drop-target] .edge-path {
+  stroke: var(--accent);
+  stroke-width: 4;
 }
 
 /* Collapse or expand the branch after a step. */

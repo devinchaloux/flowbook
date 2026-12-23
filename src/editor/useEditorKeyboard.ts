@@ -26,6 +26,7 @@ import {
   toggleBranches,
   type Side,
 } from './commands';
+import { openFind } from './find';
 import { copyPicture } from './copyPicture';
 
 function isTyping(target: EventTarget | null): boolean {
@@ -119,10 +120,9 @@ export function useEditorKeyboard(
         else if (k === 'g') groupSelection();
         else if (k === '.') toggleBranches();
         else if (k === 'c' && e.shiftKey) void copyPicture();
-        else if (k === 'f') ui.set({ findOpen: true });
+        else if (k === 'f') openFind();
         // Ctrl+H on Windows. On a Mac ⌘+H hides the app, so there it takes Shift.
-        else if (k === 'h' && (e.ctrlKey || e.shiftKey))
-          ui.set({ findOpen: true, replaceOpen: true });
+        else if (k === 'h' && (e.ctrlKey || e.shiftKey)) openFind({ replace: true });
         else return;
         e.preventDefault();
         return;

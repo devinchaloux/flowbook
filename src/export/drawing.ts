@@ -1,4 +1,5 @@
 import type { Rect } from '../model/containers';
+import type { FontRun } from './fontRuns';
 
 /**
  * A sheet as plain vector shapes: boxes, polygons, paths and lines of text, in one coordinate
@@ -76,7 +77,7 @@ function paint(fill: string | undefined, stroke: Stroke | undefined): string {
   return parts.join(' ');
 }
 
-function itemSvg(item: Item, fontFamily: string, boldAt?: number): string {
+function itemSvg(item: Item, { fontFamily, boldAt, backup }: SvgOptions): string {
   switch (item.kind) {
     case 'rect': {
       const r = item.radius ? ` rx="${round(item.radius)}" ry="${round(item.radius)}"` : '';
@@ -89,6 +90,8 @@ function itemSvg(item: Item, fontFamily: string, boldAt?: number): string {
       return `<path d="${escapeXml(item.d)}"${t} ${paint(item.fill, item.stroke)} stroke-linecap="round" stroke-linejoin="round"/>`;
     }
     case 'text': {
+      const runs = backup?.runs(item.text) ?? [];
+      const mixed = runs.some((r) => r.backup);
       const attrs = [
         `x="${round(item.x)}"`,
         `y="${round(item.y)}"`,
@@ -100,7 +103,15 @@ function itemSvg(item: Item, fontFamily: string, boldAt?: number): string {
       ];
       if (item.italic && !boldAt) attrs.push('font-style="italic"');
       if (item.rotate) attrs.push(`transform="rotate(-90 ${round(item.x)} ${round(item.y)})"`);
-      return `<text ${attrs.join(' ')}>${escapeXml(item.text)}</text>`;
+      const text = mixed
+        ? runs
+            .map((r) => {
+              const family = r.backup ? backup!.fontFamily : fontFamily;
+              return `<tspan font-family="${escapeXml(family)}">${escapeXml(r.text)}</tspan>`;
+            })
+            .join('')
+        : escapeXml(item.text);
+      return `<text ${attrs.join(' ')}>${text}</text>`;
     }
   }
 }
@@ -115,18 +126,21 @@ export interface SvgOptions {
    * which embed one regular and one bold font.
    */
   boldAt?: number;
+  /** For PDFs: another font for the characters the main one lacks. */
+  backup?: { fontFamily: string; runs: (text: string) => FontRun[] };
+  /** @font-face rules to carry the font inside the document. */
+  fontCss?: string;
 }
 
 /** The drawing as a standalone SVG document. */
-export function toSvg(
-  drawing: Drawing,
-  { fontFamily, background, title, boldAt }: SvgOptions,
-): string {
+export function toSvg(drawing: Drawing, options: SvgOptions): string {
+  const { background, title, fontCss } = options;
   const { width, height } = drawing;
-  const body = drawing.items.map((item) => itemSvg(item, fontFamily, boldAt));
+  const body = drawing.items.map((item) => itemSvg(item, options));
   if (background) {
     body.unshift(`<rect width="${round(width)}" height="${round(height)}" fill="${background}"/>`);
   }
+  if (fontCss) body.unshift(`<style>${fontCss}</style>`);
   if (title) body.unshift(`<title>${escapeXml(title)}</title>`);
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${round(width)}" height="${round(height)}" viewBox="0 0 ${round(width)} ${round(height)}">`,

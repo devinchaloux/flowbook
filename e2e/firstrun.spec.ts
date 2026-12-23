@@ -104,7 +104,7 @@ test.describe('A first visit', () => {
     await newWorkbook(page);
     await page.keyboard.press('Enter');
     await typeLabel(page, 'Start');
-    await page.getByRole('button', { name: 'Save to Box' }).click();
+    await page.getByRole('button', { name: 'Save to computer' }).click();
     await expect(page.locator('.workbook-name')).toHaveText('Acme routing');
     await expect(page.getByText(/^Saved /)).toBeVisible();
     expect((await files.json('Acme routing.flowbook')).workbook.title).toBe('Acme routing');
@@ -117,7 +117,7 @@ test.describe('A first visit', () => {
     page,
   }) => {
     await newWorkbook(page);
-    await page.getByRole('button', { name: 'Start with a trigger' }).click();
+    await page.getByRole('button', { name: /^A HubSpot workflow/ }).click();
     await typeLabel(page, 'Contact fills in a form');
     for (const label of ['Wait 2 days', 'Set property: Tier = A', 'More than 200 people?']) {
       await page.keyboard.press('Enter');

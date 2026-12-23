@@ -27,8 +27,8 @@ const overlaps = (a: Box, b: Box) =>
   a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
 /**
- * Where the toolbar for a selection goes: just above it, or else just below (for a connector,
- * beside it if it can), wherever it hides no other step, connector label or panel. With no such place, or with
+ * Where the toolbar for a selection goes: just above it, or else just below or beside it (for a
+ * connector, beside it first), wherever it hides no other step, connector label or panel. With no such place, or with
  * the selection scrolled out of sight, it docks at the top of the
  * canvas, clear of the panels there.
  */
@@ -86,6 +86,13 @@ export function placeToolbar({
         : []),
       { x, y: pastAbove },
       { x, y: pastBelow },
+      // No room above or below: beside the step, past its "+".
+      ...(connector
+        ? []
+        : [
+            { x: target.right + gap, y: middle },
+            { x: target.left - gap - size.width, y: middle },
+          ]),
     ];
     for (const spot of spots) {
       const box = at(spot.x, spot.y);

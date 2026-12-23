@@ -68,7 +68,8 @@ export function SheetSettings({ sheet }: { sheet: SheetData }) {
                 'direction',
                 (s) => (s.layoutDirection = e.target.value as SheetData['layoutDirection']),
               );
-              tidyUp();
+              // Turned, the diagram has another shape: show it from its start again.
+              tidyUp({ fit: true });
             }}
           >
             <option value="down">Top to bottom</option>
@@ -78,7 +79,7 @@ export function SheetSettings({ sheet }: { sheet: SheetData }) {
       </div>
       <p className="hint">
         {sheet.layoutMode === 'tidy'
-          ? 'Steps arrange themselves as you build. Drag a step onto another to move it there, or along its row to reorder.'
+          ? 'Steps arrange themselves as you build. Drag a step onto a connector or another step to move it there, or along its row to reorder.'
           : 'Drag steps anywhere. Tidy up arranges them once.'}
       </p>
       <h3>Client view</h3>

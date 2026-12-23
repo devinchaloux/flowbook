@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import {
   expect,
+  menu,
   newWorkbook,
   node,
   nodes,
@@ -128,7 +129,9 @@ test.describe('Fixes from the second UX review', () => {
     await typeLabel(page, 'How many employees does the company have?');
     await settled(page);
     const after = (await node(page, 'How many employees does the company have?').boundingBox())!;
-    expect(Math.abs(after.x - before.x)).toBeLessThan(3);
+    // Around its middle: a longer name makes it wider on both sides.
+    const middle = (box: typeof after) => box.x + box.width / 2;
+    expect(Math.abs(middle(after) - middle(before))).toBeLessThan(3);
     expect(Math.abs(after.y - before.y)).toBeLessThan(3);
   });
 });
@@ -169,7 +172,7 @@ test.describe('Editor polish', () => {
 
   test('every type picker lists the types in the same order', async ({ page }) => {
     await newWorkbook(page);
-    await page.getByRole('button', { name: 'Start with a trigger' }).click();
+    await page.getByRole('button', { name: /^A HubSpot workflow/ }).click();
     await typeLabel(page, 'Form submitted');
     const inOrder = async (items: Locator) => {
       const names = await items.allInnerTexts();
@@ -194,16 +197,54 @@ test.describe('Editor polish', () => {
     await check(page.getByRole('option'));
   });
 
-  test('an empty sheet offers ways to start, then says how to go on', async ({ page }) => {
+  test('an empty sheet offers ways to start, then the keys stay in view and fit the selection', async ({
+    page,
+  }) => {
     await newWorkbook(page);
-    await page.getByRole('button', { name: 'Start with a trigger' }).click();
+    await expect(page.getByText('adds the first step')).toBeVisible();
+    await page.getByRole('button', { name: /^A HubSpot workflow/ }).click();
     await typeLabel(page, 'Form submitted');
     await expect(nodes(page)).toHaveAttribute('data-node-type', 'hubspot.trigger');
     const hint = page.getByText('adds the next step');
+    const branch = page.getByText('adds a branch beside');
     await expect(hint).toBeVisible();
+    await expect(branch).toHaveCount(0);
     await page.keyboard.press('Enter');
+    await expect(page.getByText('finishes and adds the next step')).toBeVisible();
     await typeLabel(page, 'Set lead status');
-    await expect(hint).toHaveCount(0);
+    await expect(hint).toBeVisible();
+    await expect(branch).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('adds a step', { exact: false })).toBeVisible();
+
+    // Turned off under View, and it stays off.
+    await menu(page, 'View', 'Quick keys');
+    await expect(page.locator('.quick-keys .keys')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Separate workflow' })).toBeVisible();
+  });
+
+  test('an empty sheet can start as a process or a decision tree', async ({ page }) => {
+    await newWorkbook(page);
+    const start = (name: RegExp) => page.getByRole('button', { name }).click();
+    await start(/^A process/);
+    await typeLabel(page, 'Request comes in');
+    await expect(nodes(page)).toHaveAttribute('data-node-type', 'terminal');
+    await page.keyboard.press('Enter');
+    await typeLabel(page, 'Check the request');
+    await expect(node(page, 'Check the request')).toHaveAttribute('data-node-type', 'process');
+    for (let i = 0; i < 2; i++) await page.keyboard.press('Control+z');
+    await expect(nodes(page)).toHaveCount(0);
+
+    await start(/^A decision tree/);
+    await typeLabel(page, 'Is it urgent?');
+    await expect(node(page, 'Is it urgent?')).toHaveAttribute('data-node-type', 'decision');
+    await expect(page.getByTestId('edge-label')).toHaveText(['Yes', 'No']);
+
+    // Escape while naming the first step brings the choice back.
+    await page.getByRole('button', { name: 'Add sheet' }).click();
+    await start(/^A HubSpot workflow/);
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('What are you mapping?')).toBeVisible();
   });
 
   test('a template fills the empty sheet instead of adding another, and undoes', async ({
@@ -307,7 +348,7 @@ test.describe('Editor polish', () => {
   test('a toolbar menu fits in the canvas, however little room there is', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 480 });
     await newWorkbook(page);
-    await page.getByRole('button', { name: 'Start with a trigger' }).click();
+    await page.getByRole('button', { name: /^A HubSpot workflow/ }).click();
     await typeLabel(page, 'Form submitted');
     await stepToolbar(page).getByRole('button', { name: /^Type/ }).click();
     const canvas = (await page.locator('.canvas').boundingBox())!;

@@ -1,13 +1,28 @@
 import { Minus, Plus, Scan } from 'lucide-react';
 import { Panel, useViewportStore } from '@xyflow/react';
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { modKey, type CanvasZoom } from './useCanvasZoom';
 
 /** −, the zoom level (click for 100%), + and Fit, in the bottom-right corner. */
-export function ZoomControl({ zoom, children }: { zoom: CanvasZoom; children?: ReactNode }) {
+export function ZoomControl({
+  zoom,
+  children,
+  onClick,
+}: {
+  zoom: CanvasZoom;
+  children?: ReactNode;
+  /** After a click on any of its buttons. */
+  onClick?: (e: MouseEvent) => void;
+}) {
   const level = useViewportStore((s) => Math.round(s.transform[2] * 100));
   return (
-    <Panel position="bottom-right" className="zoom-control" role="toolbar" aria-label="Zoom">
+    <Panel
+      position="bottom-right"
+      className="zoom-control"
+      role="toolbar"
+      aria-label="Zoom"
+      onClick={onClick}
+    >
       {children}
       <button
         onClick={() => zoom.zoomBy(-1)}

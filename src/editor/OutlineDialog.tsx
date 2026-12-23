@@ -4,8 +4,12 @@ import { findNode } from '../model/graph';
 import { countSteps } from '../model/outline';
 import { useActiveSheet, useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
+import { focusCanvas } from './canvasHandle';
 import { addOutlineText, readOutline } from './commands';
 import { LIST_INSTRUCTIONS } from './listInstructions';
+
+/** Lists typed but not added, by sheet: Escape closes the window without losing them. */
+const unfinished = new Map<string, string>();
 
 /**
  * Type or paste an indented list and get steps. Pasting text straight onto the canvas does
@@ -17,9 +21,16 @@ export function OutlineDialog({ origin }: { origin: () => { x: number; y: number
     s.selection.nodes.length === 1 && s.selection.edges.length === 0 ? s.selection.nodes[0] : null,
   );
   const dialog = useRef<HTMLDialogElement>(null);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => (sheet && unfinished.get(sheet.id)) ?? '');
+  const close = () => {
+    useUi.getState().set({ outlineOpen: false });
+    focusCanvas();
+  };
+  const write = (next: string) => {
+    setText(next);
+    if (sheet) unfinished.set(sheet.id, next);
+  };
   const [copied, setCopied] = useState<'yes' | 'refused' | null>(null);
-  const close = () => useUi.getState().set({ outlineOpen: false });
   useEffect(() => dialog.current?.showModal(), []);
 
   const hubspot = sheet?.kind === 'hubspotWorkflow';
@@ -90,9 +101,7 @@ export function OutlineDialog({ origin }: { origin: () => { x: number; y: number
             ? 'Trigger: Contact submits demo form\nSet property: Lead status = New\nIs it a large company?\n  Yes:\n    Rotate owner among Enterprise reps\n    Wait 1 day\n  No: Send email: Welcome\nCreate task: Follow up'
             : 'New lead comes in\nIs the owner assigned?\n  Yes: Notify the owner\n  No:\n    Assign by territory\n    > Uses the region property\nCall within a day'
         }
-        onChange={(e) => {
-          setText(e.target.value);
-        }}
+        onChange={(e) => write(e.target.value)}
       />
       <details className="outline-help">
         <summary>How to write it</summary>
@@ -139,6 +148,7 @@ export function OutlineDialog({ origin }: { origin: () => { x: number; y: number
           disabled={counts.steps === 0}
           onClick={() => {
             addOutlineText(text, origin());
+            write('');
             dialog.current?.close();
           }}
         >

@@ -10,6 +10,7 @@ import {
   sample,
   shareLink,
   sheetTab,
+  still,
   test,
   typeLabel,
   openDetails,
@@ -28,6 +29,7 @@ async function selectGroup(group: Locator) {
   const page = group.page();
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
+  await still(page);
   await group.locator('.container-header').click();
   return ensureDetails(page);
 }
@@ -173,6 +175,7 @@ test.describe('RevOps kit and faster building', () => {
     await expect(sheetTab(page, 'Enterprise nurture')).toBeVisible();
 
     const chip = page.getByRole('button', { name: '→ Enterprise nurture' });
+    await expect(page.locator('.canvas')).toHaveAttribute('data-layout', 'idle');
     await chip.click();
     await expect(page.getByRole('heading', { name: 'Enterprise nurture' })).toBeVisible();
     await page.getByRole('button', { name: '← Back to Lead routing' }).click();
@@ -207,6 +210,7 @@ test.describe('RevOps kit and faster building', () => {
   }) => {
     await openSample(page, files, 'Routing.flowbook', routingWorkbook(), 'Lead routing');
     await node(page, 'German team').click();
+    await still(page);
     await node(page, 'English team').click({ modifiers: ['ControlOrMeta'] });
     await page.keyboard.press('ControlOrMeta+g');
     await typeLabel(page, 'EMEA teams');
@@ -217,6 +221,7 @@ test.describe('RevOps kit and faster building', () => {
     await expect(details(page)).toContainText('2 steps inside');
 
     // Move another step in from the details panel, and undo it.
+    await still(page);
     await node(page, 'Check language').click();
     await details(page)
       .getByRole('combobox', { name: 'Container', exact: true })
@@ -280,7 +285,7 @@ test.describe('RevOps kit and faster building', () => {
     await newWorkbook(page);
     await page.keyboard.press('Enter');
     await typeLabel(page, 'Inside');
-    await page.keyboard.press('Tab');
+    await page.getByRole('button', { name: 'Separate flow' }).click();
     await typeLabel(page, 'Outside');
     await page.keyboard.press('Escape');
     const settings = await openSettings(page, 'Sheet');
@@ -350,13 +355,13 @@ test.describe('RevOps kit and faster building', () => {
   }) => {
     await page.goto('./');
     const pictures = page.locator('.template-picture img');
-    await expect(pictures).toHaveCount(5);
+    await expect(pictures).toHaveCount(6);
     for (const img of await pictures.all())
       expect(await img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
     await page.getByRole('button', { name: /Decision tree/ }).click();
     await page.getByRole('button', { name: 'From template…' }).click();
     const dialog = page.getByRole('dialog', { name: 'Add a sheet from a template' });
-    await expect(dialog.locator('.template-picture img')).toHaveCount(5);
+    await expect(dialog.locator('.template-picture img')).toHaveCount(6);
   });
 
   test('a team template opens as a new copy and never changes', async ({ page, files }) => {

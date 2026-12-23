@@ -28,3 +28,9 @@ export function focusCanvas() {
     document.querySelector<HTMLElement>('.canvas');
   target?.focus({ preventScroll: true });
 }
+
+/**
+ * Whether a button was clicked, not pressed with a key. Then the canvas takes the keyboard
+ * back, or Enter would press that button again instead of adding a step.
+ */
+export const byPointer = (e: { detail: number }) => e.detail > 0;

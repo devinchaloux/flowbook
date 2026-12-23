@@ -1,4 +1,5 @@
 import { createStore, del, entries, get, set } from 'idb-keyval';
+import type { DriveFile } from './driveApi';
 import { deleteHandle, getHandle, putHandle } from './handleStore';
 
 /**
@@ -18,6 +19,8 @@ export interface RecoveryDraft {
   diskText: string | null;
   /** Whether the draft belongs to a file Flowbook can save back to. */
   hasHandle: boolean;
+  /** Where the workbook is in Google Drive, if it is. */
+  drive?: DriveFile;
   at: number;
 }
 

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, newWorkbook, node, nodes, openSettings, test, typeLabel } from './fixtures';
+import { expect, menu, newWorkbook, node, nodes, openSettings, test, typeLabel } from './fixtures';
 
 /** Building a HubSpot workflow from an empty workbook, by keyboard, mouse and list. */
 
@@ -37,7 +37,7 @@ test.describe('Building a workflow from an empty sheet', () => {
     page,
   }) => {
     await newWorkbook(page);
-    await page.getByRole('button', { name: 'Start with a trigger' }).click();
+    await page.getByRole('button', { name: /^A HubSpot workflow/ }).click();
     await typeLabel(page, 'Form sent');
     await next(page, 'In the US?');
     await expect(nodes(page)).toHaveCount(4);
@@ -131,11 +131,9 @@ test.describe('Building a workflow from an empty sheet', () => {
     await expect(nodes(page)).toHaveCount(0);
   });
 
-  test('a dragged step passes over the others, and a step after it is no place to drop it', async ({
-    page,
-  }) => {
+  test('a dragged step passes over the others, and a trigger stays first', async ({ page }) => {
     await newWorkbook(page);
-    await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: /^A HubSpot workflow/ }).click();
     await typeLabel(page, 'First', 'Tab');
     await typeLabel(page, 'Second');
     await settled(page);
@@ -149,9 +147,51 @@ test.describe('Building a workflow from an empty sheet', () => {
       to,
     );
     expect(over).toContain('First');
-    await expect(page.locator('.drop-target')).toHaveCount(0);
+    await expect(page.locator('[data-drop-target]')).toHaveCount(0);
     await page.mouse.up();
     await settled(page);
     await expect.poll(async () => (await middle(page, 'First')).y).toBeLessThan(to.y - 40);
+  });
+
+  test('two workflows on one sheet, each in a named box', async ({ page }) => {
+    await newWorkbook(page);
+    await page.getByRole('button', { name: /^A HubSpot workflow/ }).click();
+    await typeLabel(page, 'Contact created');
+    // The half-typed label reads as "Create record"; the finished one is a task.
+    await next(page, 'Create task: Call');
+    await expect(node(page, 'Create task: Call').locator('.shape-tag')).not.toContainText('record');
+
+    // Nothing goes before or beside a trigger. Another workflow has a button of its own.
+    await node(page, 'Contact created').click();
+    await expect(plus(page, 'Contact created', 'before')).toHaveCount(0);
+    await expect(plus(page, 'Contact created', 'beside-after')).toHaveCount(0);
+    await expect(plus(page, 'Contact created', 'beside-before')).toHaveCount(0);
+    await page.keyboard.press('Tab');
+    await expect(page.getByText(/no branch beside it/)).toBeVisible();
+    await expect(nodes(page)).toHaveCount(2);
+    await page.getByRole('button', { name: 'Separate workflow' }).click();
+    await typeLabel(page, 'Company created');
+    await next(page, 'Send email: Hello');
+    await expect(edges(page)).toHaveCount(2);
+
+    for (const [trigger, name] of [
+      ['Contact created', 'Contacts'],
+      ['Company created', 'Companies'],
+    ] as const) {
+      await node(page, trigger).click();
+      await menu(page, 'Arrange', 'Box the whole flow');
+      await typeLabel(page, name);
+      await settled(page);
+    }
+    await expect(page.locator('.react-flow__node-container')).toHaveCount(2);
+    const contact = await middle(page, 'Contact created');
+    const company = await middle(page, 'Company created');
+    expect(contact.x).toBeLessThan(company.x);
+    expect(Math.abs(contact.y - company.y)).toBeLessThan(3);
+
+    // A boxed flow can't be boxed again.
+    await node(page, 'Contact created').click({ button: 'right' });
+    await expect(page.getByRole('menuitem', { name: 'Group', exact: true })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Box the whole flow' })).toHaveCount(0);
   });
 });

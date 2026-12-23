@@ -1,6 +1,6 @@
 # Team templates
 
-Flowbook ships with five built-in templates. A team can add its own by keeping ordinary `.flowbook` files in a shared Box folder. Nothing about the folder is special to Flowbook: it is just a place everyone knows to look.
+Flowbook ships with six built-in templates. A team can add its own by keeping ordinary `.flowbook` files in a shared Box folder. Nothing about the folder is special to Flowbook: it is just a place everyone knows to look.
 
 ## Set up the folder (once)
 

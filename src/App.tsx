@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Diagnostics } from './app/Diagnostics';
+import { DriveSaveDialog } from './app/DriveSaveDialog';
+import { LeaveDialog } from './app/LeaveDialog';
 import { StartScreen } from './app/StartScreen';
 import { TopBar } from './app/TopBar';
 import { Canvas } from './editor/Canvas';
@@ -11,6 +13,7 @@ import { ExportDialog } from './editor/ExportDialog';
 import { ShareDialog } from './editor/ShareDialog';
 import { ShortcutsHelp } from './editor/ShortcutsHelp';
 import { Settings } from './editor/Settings';
+import { driveAvailable } from './files/driveConfig';
 import { supportsSaveInPlace } from './files/fileAccess';
 import {
   keepDraft,
@@ -20,13 +23,15 @@ import {
   save,
   saveAs,
 } from './files/fileActions';
-import { isDirty, useEditor } from './store/editorStore';
+import { hasHome, isDirty, useEditor } from './store/editorStore';
 import { useUi } from './store/uiStore';
 import { SummaryDialog } from './shared/SummaryDialog';
 import { TemplatesDialog } from './templates/TemplatesDialog';
 import { loadUpdate } from './app/installedApp';
 
 const AUTOSAVE_DELAY = 1500;
+/** Drive keeps a version for every save, so it gets fewer of them. */
+const DRIVE_AUTOSAVE_DELAY = 3000;
 /** After a failed save, such as a file Box has locked for a moment. */
 const RETRY_DELAY = 10_000;
 const DRAFT_DELAY = 800;
@@ -44,6 +49,8 @@ export function App() {
     templatesOpen,
     updateReady,
     diagnosticsOpen,
+    leaving,
+    driveSave,
   } = useUi();
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -64,8 +71,10 @@ export function App() {
       <TopBar onNeedFileInput={() => fileInput.current?.click()} />
       {!supportsSaveInPlace && (
         <div className="banner warn">
-          This browser can’t save back to the same file, so Save downloads a copy instead. Use
-          Chrome or Edge to save directly into your Box folder.
+          This browser can’t save back to a file on your computer, so Save downloads a copy instead.{' '}
+          {driveAvailable
+            ? 'Save to Google Drive, or use Chrome or Edge.'
+            : 'Use Chrome or Edge to save straight to the file on your computer.'}
         </div>
       )}
       {updateReady && (
@@ -130,6 +139,9 @@ export function App() {
         />
       )}
       {templatesOpen && <TemplatesDialog />}
+      {/* After the others, so they open on top. */}
+      {leaving && <LeaveDialog answer={leaving.answer} />}
+      {driveSave && <DriveSaveDialog name={driveSave.name} answer={driveSave.answer} />}
       <input
         ref={fileInput}
         type="file"
@@ -175,11 +187,11 @@ function useAutosaveAndRecovery() {
   useEffect(() => {
     if (!doc || !dirty) return;
     const draftTimer = setTimeout(() => void keepDraft(doc), DRAFT_DELAY);
-    const canAutosave = autosave && doc.handle && (saveState === 'idle' || saveState === 'error');
+    const canAutosave = autosave && hasHome(doc) && (saveState === 'idle' || saveState === 'error');
     const saveTimer = canAutosave
       ? setTimeout(
           () => void save({ auto: true }),
-          saveState === 'error' ? RETRY_DELAY : AUTOSAVE_DELAY,
+          saveState === 'error' ? RETRY_DELAY : doc.drive ? DRIVE_AUTOSAVE_DELAY : AUTOSAVE_DELAY,
         )
       : undefined;
     return () => {

@@ -8,14 +8,23 @@ import {
   type SheetData,
 } from '../format';
 import { alignNodes, distributeNodes, type AlignMode, type DistributeAxis } from '../model/align';
-import { copyFragment, parseFragment, pasteFragment, serializeFragment } from '../model/clipboard';
+import {
+  copyFragment,
+  parseFragment,
+  pasteFragment,
+  pasteOffset,
+  serializeFragment,
+} from '../model/clipboard';
+import { wholeWorkflow } from '../model/workflows';
 import {
   addChild,
   addDecisionBranches,
   addSibling,
   childrenOf,
   connect,
+  descendantsOf,
   findNode,
+  flowOf,
   insertBefore,
   insertOnEdge,
   isDecision,
@@ -29,9 +38,17 @@ import {
 } from '../model/graph';
 import { collapsibleSteps, hiddenAfter } from '../model/branches';
 import { deleteElements, type Deletion } from '../model/deleteSteps';
+import { moveInRun, placeInRun, type DropSpot } from '../model/moveStep';
 import { nearestInDirection, type Direction } from '../model/navigation';
 import { addOutline, parseOutline } from '../model/outline';
-import { groupNodes, isContainer, setContainer, ungroup } from '../model/containers';
+import {
+  containerIdOf,
+  containerRects,
+  groupNodes,
+  isContainer,
+  setContainer,
+  ungroup,
+} from '../model/containers';
 import {
   getActiveSheet,
   getCollapsed,
@@ -44,6 +61,7 @@ import {
   actionPatterns,
   delayFromLabel,
   isEndLabel,
+  fieldsAfterRename,
   fieldsFromLabel,
   inferActionType,
   type ActionType,
@@ -105,6 +123,8 @@ export function startEditingNode(id: string, options: { seed?: string; isNew?: b
     session,
     seed: options.seed,
     anchor: from && from !== id && findNode(sheet, from) ? from : id,
+    guessAction: node.type === 'hubspot.action' && !node.hubspot?.actionType,
+    was: node,
   });
   // Adding a step and naming it are one undo step.
   if (options.isNew) useEditor.setState({ lastMerge: `label:${session}` });
@@ -140,7 +160,7 @@ export function setEditingText(text: string) {
         const node = findNode(sheet, editing.id);
         if (!node) return;
         node.label = text;
-        if (node.type === 'hubspot.action') fillActionFields(node);
+        if (node.type === 'hubspot.action') fillActionFields(node, editing.guessAction);
       },
       { merge, layout: true, anchor: editing.anchor ?? editing.id },
     );
@@ -188,7 +208,20 @@ export function commitEditing(): string | null {
   const sheet = getActiveSheet();
   const node = sheet && findNode(sheet, editing.id);
   if (!sheet || !node || node.label === editing.original) return null;
-  const type = questionType(node);
+  const fields = editing.was?.type === node.type && fieldsAfterRename(editing.was, node.label);
+  if (fields) {
+    // Part of the rename, so one Undo brings back both.
+    const merge = `label:${editing.session}`;
+    useEditor.setState({ lastMerge: merge });
+    store().editSheet((s) => void (findNode(s, editing.id)!.hubspot = fields), {
+      merge,
+      layout: true,
+      anchor: editing.anchor ?? editing.id,
+    });
+  }
+  // A step added as a decision gets its branches the same way, once it asks its question.
+  const asks = !editing.original.trim() && isDecision(node) && /\?\s*$/.test(node.label);
+  const type = asks ? node.type : questionType(node);
   const delay = type ? null : delayFromLabel(node);
   if (delay) {
     store().editSheet(
@@ -241,37 +274,113 @@ export function cancelEditing() {
   store().setEditing(null);
   if (editing.isNew) {
     // Adding the step and typing its label are one undo step.
-    const [parent] = sheet ? parentsOf(sheet, editing.id) : [];
+    const { id, anchor } = editing;
+    const [parent] = sheet ? parentsOf(sheet, id) : [];
+    const near = sheet ? [parent, ...childrenOf(sheet, id)] : [];
+    if (sheet && parent) near.push(...childrenOf(sheet, parent));
     store().undo();
-    if (parent) store().select({ nodes: [parent], edges: [] });
+    // Back to the step it was added from. A loose step wasn't added from any.
+    const from = anchor !== id && near.includes(anchor) ? anchor : parent;
+    store().select({ nodes: from ? [from] : [], edges: [] });
   } else if (current !== editing.original) store().undo();
 }
 
 // ---------------------------------------------------------------------------
 // Building
 
+/** Space left between separate flows on a Freeform sheet. */
+const FLOW_GAP = 80;
+
 /** An empty flowchart that starts with a HubSpot trigger is a HubSpot workflow. */
 function becomeHubspot(sheet: SheetData) {
   if (sheet.nodes.length === 0 && sheet.kind === 'flowchart') sheet.kind = 'hubspotWorkflow';
 }
 
+/** What each empty sheet was last started as, so Enter after an Undo starts it that way again. */
+const startedAs = new Map<string, SheetData['kind']>();
+
+/** The usual next step on a sheet: a HubSpot workflow is made of actions. */
+const plainType = (kind: SheetData['kind']): NodeType =>
+  kind === 'hubspotWorkflow' ? 'hubspot.action' : 'process';
+
 /** Add a node where nothing is connected yet (empty sheet, double-click, toolbar). */
 export function addFreeNode(position: { x: number; y: number }, type?: NodeType) {
   const sheet = getActiveSheet();
   if (!sheet) return;
-  const node = makeNode(
-    type ?? (sheet.nodes.length === 0 ? firstNodeType(sheet.kind) : 'process'),
-    '',
-    position,
-  );
+  if (sheet.nodes.length === 0 && !type) {
+    startSheetAs(startedAs.get(sheet.id) ?? sheet.kind, position);
+    return;
+  }
+  const node = makeNode(type ?? plainType(sheet.kind), '', position);
+  // What is there stays put, and the view goes to the new step.
+  const still = sheet.nodes.find((n) => !isContainer(n));
   store().editSheet(
     (s) => {
       if (node.type === 'hubspot.trigger') becomeHubspot(s);
       s.nodes.push(node);
     },
-    { layout: sheet.nodes.length > 0, anchor: node.id },
+    { layout: sheet.nodes.length > 0, anchor: still?.id ?? node.id },
   );
   startEditingNode(node.id, { isNew: true });
+}
+
+/** Start an empty sheet as one kind of diagram, with its first step open for typing. */
+export function startSheetAs(kind: SheetData['kind'], position: { x: number; y: number }) {
+  const sheet = getActiveSheet();
+  if (!sheet || sheet.nodes.length > 0) return;
+  startedAs.set(sheet.id, kind);
+  const node = makeNode(firstNodeType(kind), '', position);
+  // One edit, so Undo or Escape brings back the empty sheet as it was.
+  store().editSheet(
+    (s) => {
+      s.kind = kind;
+      s.nodes.push(node);
+    },
+    { anchor: node.id },
+  );
+  startEditingNode(node.id, { isNew: true });
+}
+
+/** What the button for another flow on this sheet says. */
+export const separateFlowLabel = (kind: SheetData['kind'] | undefined) =>
+  kind === 'hubspotWorkflow' ? 'Separate workflow' : 'Separate flow';
+
+/**
+ * Start another flow on the sheet, connected to nothing: at `position`, or past what is there
+ * (below it, on a sheet that flows to the right).
+ */
+export function startSeparateFlow(position?: { x: number; y: number }) {
+  const { editing } = store();
+  if (editing) {
+    const blank = editing.isNew && !currentLabel(editing.kind, editing.id)?.trim();
+    // A separate flow is what is being started already: go on naming it.
+    if (blank && !parentsOf(getActiveSheet()!, editing.id).length) return;
+    if (blank) cancelEditing();
+    else commitEditing();
+  }
+  const sheet = getActiveSheet();
+  if (!sheet) return;
+  let at = position;
+  if (!at) {
+    const { sizes } = store();
+    const boxes = sheet.nodes.map((n) => {
+      const { width, height } = n.size ?? sizeOf(sizes, n.id);
+      const { x, y } = n.position;
+      return { left: x, top: y, right: x + width, bottom: y + height };
+    });
+    at = !boxes.length
+      ? { x: 0, y: 0 }
+      : sheet.layoutDirection === 'right'
+        ? {
+            x: Math.min(...boxes.map((b) => b.left)),
+            y: Math.max(...boxes.map((b) => b.bottom)) + FLOW_GAP,
+          }
+        : {
+            x: Math.max(...boxes.map((b) => b.right)) + FLOW_GAP,
+            y: Math.min(...boxes.map((b) => b.top)),
+          };
+  }
+  addFreeNode(at, firstNodeType(sheet.kind));
 }
 
 /** The first of these steps still waiting for a label. */
@@ -328,20 +437,16 @@ function addInsideContainer(containerId: string, type?: NodeType) {
   const sheet = getActiveSheet();
   if (!sheet) return;
   const sizes = store().sizes;
-  const node = makeNode(
-    type ?? (sheet.kind === 'hubspotWorkflow' ? 'hubspot.action' : 'process'),
-    '',
-    {
-      x: 0,
-      y: 0,
-    },
-  );
+  // Starting at the box's corner, or the box would first stretch to reach the step.
+  const box = containerRects(sheet, sizes).get(containerId);
+  const node = makeNode(type ?? plainType(sheet.kind), '', { x: box?.x ?? 0, y: box?.y ?? 0 });
+  const still = sheet.nodes.find((n) => n.parentId === containerId);
   store().editSheet(
     (s) => {
       s.nodes.push(node);
       setContainer(s, node.id, containerId, sizes, true);
     },
-    { layout: true, anchor: containerId },
+    { layout: true, anchor: still?.id ?? containerId },
   );
   startEditingNode(node.id, { isNew: true });
 }
@@ -360,6 +465,24 @@ export function groupSelection(style: ContainerStyle = 'group') {
   });
   // Name it right away; Escape leaves it unnamed rather than undoing the group.
   if (created) startEditingNode(created);
+}
+
+/** The steps a box around the whole flow would hold, or null when some are in a group or lane. */
+export function flowToBox(sheet: SheetData, id: string): string[] | null {
+  const node = findNode(sheet, id);
+  if (!node || isContainer(node)) return null;
+  const flow = flowOf(sheet, id).filter((step) => !isContainer(findNode(sheet, step)));
+  return flow.some((step) => containerIdOf(sheet, findNode(sheet, step)!)) ? null : flow;
+}
+
+/** Put a named box around everything connected to the selected step. */
+export function boxFlow() {
+  const sheet = getActiveSheet();
+  const id = singleSelectedNode();
+  const flow = sheet && id ? flowToBox(sheet, id) : null;
+  if (!flow) return;
+  store().select({ nodes: flow, edges: [] });
+  groupSelection();
 }
 
 /** Ctrl/⌘+Shift+G: remove the selected containers, keeping their steps. */
@@ -392,19 +515,21 @@ export function addSiblingOfSelection() {
   const sheet = getActiveSheet();
   if (!id || !sheet) return;
   const [parent] = parentsOf(sheet, id);
-  const blank =
-    parent &&
-    unnamed(
-      sheet,
-      childrenOf(sheet, parent).filter((other) => other !== id),
-    );
+  if (!parent) {
+    if (!isContainer(findNode(sheet, id))) sayNoBranch();
+    return;
+  }
+  const blank = unnamed(
+    sheet,
+    childrenOf(sheet, parent).filter((other) => other !== id),
+  );
   if (blank && findNode(sheet, id)!.label.trim()) {
     startEditingNode(blank);
     return;
   }
   let created = '';
   const sizes = store().sizes;
-  store().editSheet((s) => void (created = addSibling(s, id, { sizes })), {
+  store().editSheet((s) => void (created = addSibling(s, id, { sizes })!), {
     layout: true,
     anchor: id,
   });
@@ -431,25 +556,48 @@ export function quickAddAction(
   return 'beside-before';
 }
 
+/** What each "+" says when pointed at. It means the same on every step. */
 export const quickAddTitles = {
-  next: 'Add the next step (Enter)',
-  before: 'Add a step before this one',
-  'beside-after': 'Add a branch beside this one (Tab)',
-  'beside-before': 'Add a step beside this one',
+  next: 'Next step (Enter)',
+  before: 'Step before',
+  'beside-after': 'Branch beside (Tab)',
+  'beside-before': 'Branch beside',
 } as const;
 
 /**
+ * Whether something leads to this step. A branch beside it starts from there, so without it
+ * there is no such branch: a trigger, or the first step of any flow.
+ */
+export function hasStepBefore(nodeId: string): boolean {
+  const sheet = getActiveSheet();
+  return !!sheet && parentsOf(sheet, nodeId).length > 0;
+}
+
+function sayNoBranch() {
+  const flow = separateFlowLabel(getActiveSheet()?.kind);
+  useUi
+    .getState()
+    .notify(`A flow starts at this step, so it has no branch beside it. ${flow} starts another.`);
+}
+
+/**
  * The "+" on a step's side: the next step after it, a step before it (taking over what led
- * to it), or a step beside it. The new step opens for typing.
+ * to it), or a branch beside it, from the same step. The new step opens for typing.
  */
 export function quickAdd(nodeId: string, side: Side) {
   const sheet = getActiveSheet();
   const node = sheet && findNode(sheet, nodeId);
   if (!sheet || !node) return;
   const action = quickAddAction(side, sheet.layoutDirection);
+  if (action === 'before' && node.type === 'hubspot.trigger' && !parentsOf(sheet, nodeId).length)
+    return;
   store().select({ nodes: [nodeId], edges: [] });
   if (action === 'next') {
     addChildOfSelection();
+    return;
+  }
+  if (action !== 'before' && !hasStepBefore(nodeId)) {
+    sayNoBranch();
     return;
   }
   const sizes = store().sizes;
@@ -462,7 +610,7 @@ export function quickAdd(nodeId: string, side: Side) {
           : addSibling(s, nodeId, {
               sizes,
               side: action === 'beside-before' ? 'before' : 'after',
-            });
+            })!;
     },
     { layout: true, anchor: nodeId },
   );
@@ -549,10 +697,18 @@ export function setTypeOfSelection(type: NodeType) {
   if (ids.size === 0) return;
   store().editSheet(
     (s) => {
-      for (const n of s.nodes) if (ids.has(n.id)) n.type = type;
+      // A group or lane in the selection stays one.
+      for (const n of s.nodes) if (ids.has(n.id) && !isContainer(n)) n.type = type;
     },
     { layout: true },
   );
+}
+
+/** After changing how a step looks before it has a name: back to naming it. */
+export function resumeNaming() {
+  const id = singleSelectedNode();
+  const sheet = getActiveSheet();
+  if (id && sheet && !store().editing && unnamed(sheet, [id])) startEditingNode(id);
 }
 
 /** Color the selected steps. */
@@ -639,6 +795,21 @@ export function selectAll() {
   const sheet = getShownSheet()?.sheet;
   if (sheet)
     store().select({ nodes: sheet.nodes.map((n) => n.id), edges: sheet.edges.map((e) => e.id) });
+}
+
+/** Whether there is more to the selected step's workflow than what is selected. */
+export function canSelectWorkflow(): boolean {
+  const sheet = getActiveSheet();
+  const { nodes } = store().selection;
+  return !!sheet && nodes.length > 0 && wholeWorkflow(sheet, nodes).length > nodes.length;
+}
+
+/** Select everything in the workflow of the selected step, to copy, move or rename it. */
+export function selectWorkflow() {
+  const sheet = getActiveSheet();
+  if (!sheet) return;
+  // Selecting steps opens the branches that hide them, so none are left out unseen.
+  store().select({ nodes: wholeWorkflow(sheet, store().selection.nodes), edges: [] });
 }
 
 // ---------------------------------------------------------------------------
@@ -805,9 +976,11 @@ export function addOutlineText(text: string, origin: { x: number; y: number }): 
     },
     { layout: true, anchor: parent?.id },
   );
-  if (ids.length) store().select({ nodes: ids, edges: [] });
+  // The last one is selected, so Enter goes on from the end of the list.
+  if (ids.length) store().select({ nodes: [ids.at(-1)!], edges: [] });
   // On a sheet that was empty, show the whole new diagram.
-  if (sheet.nodes.length === 0) store().requestLayout(null, { fit: true });
+  if (sheet.nodes.length === 0) store().requestLayout(null, { fit: true, arriving: true });
+  else if (ids.length) store().showSteps(ids);
   return ids.length;
 }
 
@@ -859,10 +1032,15 @@ export function pasteText(text: string): boolean {
   if (!fragment || !doc) return false;
   const sheetIds = new Set(doc.file.sheets.map((s) => s.id));
   let ids: string[] = [];
-  store().editSheet((s) => void (ids = pasteFragment(s, fragment, { x: 40, y: 40 }, sheetIds)), {
-    layout: true,
-  });
+  const sizes = store().sizes;
+  store().editSheet(
+    (s) => void (ids = pasteFragment(s, fragment, pasteOffset(s, fragment, sizes), sheetIds)),
+    { layout: true },
+  );
   store().select({ nodes: ids, edges: [] });
+  // A pasted workflow lands beside the others, often out of sight.
+  const steps = fragment.nodes.flatMap((n, i) => (isContainer(n) ? [] : [ids[i]!]));
+  if (steps.length > 1) store().showSteps(steps);
   return true;
 }
 
@@ -887,22 +1065,47 @@ export function distributeSelection(axis: DistributeAxis) {
 }
 
 /** One-off automatic layout (also used on Freeform sheets). */
-export function tidyUp() {
+export function tidyUp(options: { fit?: boolean } = {}) {
   // Record an undo step first, so the layout can be undone.
   store().editSheet((s) => void (s.nodes = [...s.nodes]));
-  store().requestLayout(store().selection.nodes[0] ?? null);
+  store().requestLayout(store().selection.nodes[0] ?? null, options);
 }
 
 export const NEW_NODE_OFFSET = { x: DEFAULT_SIZE.width / 2, y: DEFAULT_SIZE.height / 2 };
 
+/** Where a drop would move one step by itself. A collapsed one always brings its branch. */
+function placeAlone(sheet: SheetData, nodeId: string, spot: DropSpot): DropSpot | null {
+  return getCollapsed().has(nodeId) ? null : placeInRun(sheet, nodeId, spot);
+}
+
+/** Whether letting go of a dragged step here does anything, so the spot can be shown. */
+export function canDrop(nodeId: string, spot: DropSpot): boolean {
+  const sheet = getActiveSheet();
+  if (!sheet) return false;
+  if (placeAlone(sheet, nodeId, spot)) return true;
+  // With what follows it, a step can go under any step that isn't one of those.
+  return spot.kind === 'onto' && !descendantsOf(sheet, nodeId).has(spot.id);
+}
+
 /**
- * A step let go after a drag on a Tidy sheet. Dropped on another step, it follows that step
- * (bringing what follows it); dropped elsewhere, it takes its new place among the steps
- * beside it. Either way, layout then puts every step back in tidy rows.
+ * A step let go after a drag on a Tidy sheet. Dropped into a run (on a connector, say), it
+ * moves there by itself. Dropped on another step, it follows that step (bringing what follows
+ * it); dropped elsewhere, it takes its new place among the steps beside it. Either way,
+ * layout then puts every step back in tidy rows.
  */
-export function dropInTidy(nodeId: string, onto: string | null, merge: string) {
+export function dropInTidy(nodeId: string, spot: DropSpot | null, merge: string) {
   const sheet = getActiveSheet();
   if (!sheet || !findNode(sheet, nodeId)) return;
+  const place = spot && placeAlone(sheet, nodeId, spot);
+  if (place) {
+    const still =
+      place.kind === 'edge' ? sheet.edges.find((e) => e.id === place.id)!.source : place.id;
+    if (place.kind !== 'before') openBranch(still);
+    store().editSheet((s) => void moveInRun(s, nodeId, place), { merge });
+    store().requestLayout(still);
+    return;
+  }
+  const onto = spot?.kind === 'onto' ? spot.id : null;
   if (onto) openBranch(onto);
   const [parent] = parentsOf(sheet, nodeId);
   const sizes = store().sizes;
@@ -957,8 +1160,13 @@ export function closeDetails() {
 // HubSpot actions
 
 /** A HubSpot action's fields follow its label: "Set property: Lead status = New". */
-function fillActionFields(node: FlowNodeData) {
+function fillActionFields(node: FlowNodeData, guess = false) {
   const hubspot = { ...node.hubspot };
+  if (guess && hubspot.actionType) {
+    // Half a label can look like another action: "Create" before it says "Create task".
+    for (const key of ['actionType', 'objectType', 'property', 'value'] as const)
+      delete hubspot[key];
+  }
   hubspot.actionType ??= inferActionType(node.label);
   const fields = fieldsFromLabel(hubspot.actionType, node.label);
   if (!hubspot.actionType && !node.hubspot) return;

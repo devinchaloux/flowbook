@@ -3,7 +3,7 @@ import type { NodeType } from '../format';
 import { typeIcon } from '../shared/iconPaths';
 import { Icon } from '../shared/icons';
 import { stepTypeGroups } from '../shared/stepTypes';
-import { useActiveSheet } from '../store/editorStore';
+import { useActiveSheet, useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
 import { setTypeOfSelection } from './commands';
 import { nodeTypeInfo } from '../shared/theme';
@@ -11,8 +11,21 @@ import { nodeTypeInfo } from '../shared/theme';
 /** "/" menu: type to filter, arrows to move, Enter to change the selected steps' type. */
 export function TypeMenu() {
   const [query, setQuery] = useState('');
-  const [index, setIndex] = useState(0);
-  const kind = useActiveSheet()?.kind;
+  const sheet = useActiveSheet();
+  const kind = sheet?.kind;
+  // Starts on the type the step has, so Enter alone changes nothing.
+  const [index, setIndex] = useState(() => {
+    const id = useEditor.getState().selection.nodes[0];
+    const type = sheet?.nodes.find((n) => n.id === id)?.type;
+    return Math.max(
+      0,
+      type
+        ? stepTypeGroups(kind)
+            .flatMap((g) => g.types)
+            .indexOf(type)
+        : 0,
+    );
+  });
   const input = useRef<HTMLInputElement>(null);
   const close = () => useUi.getState().set({ typeMenuOpen: false });
 

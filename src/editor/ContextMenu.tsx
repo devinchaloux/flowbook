@@ -15,12 +15,18 @@ import {
   addChildOfSelection,
   addFreeNode,
   addSiblingOfSelection,
+  hasStepBefore,
+  separateFlowLabel,
+  startSeparateFlow,
   branchAction,
+  canSelectWorkflow,
   collapseAll,
   copySelectionToClipboard,
   deleteSelection,
   duplicateSelection,
   expandAll,
+  boxFlow,
+  flowToBox,
   groupSelection,
   insertOnConnector,
   linkToNewSheet,
@@ -28,6 +34,7 @@ import {
   openLinkedSheet,
   pasteFromClipboard,
   selectAll,
+  selectWorkflow,
   setColorOfSelection,
   setLineOfSelection,
   startEditingEdge,
@@ -165,6 +172,9 @@ export function CanvasContextMenu({ menu, zoom }: { menu: ContextMenuState; zoom
       <>
         <Item label="Add step here" onSelect={() => addFreeNode(menu.at)} />
         <Item label="Add decision here" onSelect={() => addFreeNode(menu.at, 'decision')} />
+        {sheet.nodes.length > 0 && (
+          <Item label={separateFlowLabel(sheet.kind)} onSelect={() => startSeparateFlow(menu.at)} />
+        )}
         <Item label="Paste" keys={`${modKey}+V`} onSelect={() => pasteFromClipboard(menu.at)} />
         {sheet.nodes.length > 0 && (
           <Item label="Copy sheet as picture" keys={`${modKey}+Shift+C`} onSelect={copyPicture} />
@@ -230,7 +240,9 @@ export function CanvasContextMenu({ menu, zoom }: { menu: ContextMenuState; zoom
           <>
             <Item label="Add next step" keys="Enter" onSelect={() => addChildOfSelection()} />
             <Item label="Add decision after" onSelect={() => addChildOfSelection('decision')} />
-            <Item label="Add a branch beside" keys="Tab" onSelect={addSiblingOfSelection} />
+            {hasStepBefore(one.id) && (
+              <Item label="Add a branch beside" keys="Tab" onSelect={addSiblingOfSelection} />
+            )}
           </>
         )}
         {branch && (
@@ -269,6 +281,9 @@ export function CanvasContextMenu({ menu, zoom }: { menu: ContextMenuState; zoom
         ) : (
           <>
             <Item label="Group" keys={`${modKey}+G`} onSelect={() => groupSelection()} />
+            {one && flowToBox(sheet, one.id) && (
+              <Item label="Box the whole flow" onSelect={boxFlow} />
+            )}
             <Item label="Put in a swimlane" onSelect={() => groupSelection('lane')} />
           </>
         )}
@@ -280,6 +295,7 @@ export function CanvasContextMenu({ menu, zoom }: { menu: ContextMenuState; zoom
             <Item label="Link to a new sheet" onSelect={() => linkToNewSheet(one.id)} />
           ))}
         <Separator />
+        {canSelectWorkflow() && <Item label="Select whole workflow" onSelect={selectWorkflow} />}
         <Item label="Copy" keys={`${modKey}+C`} onSelect={copySelectionToClipboard} />
         <Item label="Copy as picture" keys={`${modKey}+Shift+C`} onSelect={copyPicture} />
         <Item label="Duplicate" keys={`${modKey}+D`} onSelect={duplicateSelection} />

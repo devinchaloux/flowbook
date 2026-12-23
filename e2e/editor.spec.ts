@@ -83,12 +83,12 @@ test.describe('building with the keyboard', () => {
     expect(notify.y).toBeGreaterThan(partner.y + partner.height);
 
     // The "+" buttons say which key does the same.
-    await node(page, 'Form submitted').hover();
-    const plus = node(page, 'Form submitted').locator('xpath=..');
-    await expect(plus.locator('[data-quick-add="next"]')).toHaveAttribute('title', /\(Enter\)/);
+    await node(page, 'Enrich the contact').hover();
+    const plus = node(page, 'Enrich the contact').locator('xpath=..');
+    await expect(plus.locator('[data-quick-add="next"]')).toHaveAttribute('data-tip', /\(Enter\)/);
     await expect(plus.locator('[data-quick-add="beside-after"]')).toHaveAttribute(
-      'title',
-      /\(Tab\)/,
+      'data-tip',
+      'Branch beside (Tab)\nfrom “Form submitted”',
     );
   });
 

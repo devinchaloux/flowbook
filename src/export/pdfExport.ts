@@ -1,5 +1,3 @@
-import regularUrl from '@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf?url';
-import boldUrl from '@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.ttf?url';
 import { jsPDF } from 'jspdf';
 import { svg2pdf } from 'svg2pdf.js';
 import type { FlowbookFile, PaletteColor, SheetData } from '../format';
@@ -7,9 +5,12 @@ import { DEFAULT_PRIMARY, inkOn } from '../shared/brand';
 import { isContainer } from '../model/containers';
 import { startsOf } from '../model/visibility';
 import { legendEntries, showsLegend } from '../shared/legendEntries';
+import { base64, loadTypeface, type FontFiles } from '../shared/typefaceFiles';
+import { typefaceOf, typefaces, type TypefaceId } from '../shared/typefaces';
 import { webLinkName } from '../shared/webLink';
 import { describeStep, stepsWithDetails } from './appendix';
-import { itemsIn, toSvg } from './drawing';
+import { itemsIn, toSvg, type Drawing } from './drawing';
+import { fontRuns, type FontRun } from './fontRuns';
 import { exportStyle, sheetTitles } from './imageExport';
 import { drawSheet, type ExportState, type SheetDrawing } from './sheetDrawing';
 import { sectionSheet, Splitter, type Section } from './sections';
@@ -21,7 +22,8 @@ import { splitPlan, type Tile } from './tiles';
  * optional appendix with every step's notes and HubSpot fields, so a printed copy loses
  * nothing. Diagrams are vector drawings, so they stay sharp when zoomed or printed.
  *
- * Text uses Inter, embedded in the file (only the letters used), so the PDF looks the same in
+ * Text uses the brand's typeface, or Inter for brands that use a font on the reader's computer,
+ * embedded in the file (only the letters used), so the PDF looks the same in
  * Box's preview, on any computer and on paper.
  */
 
@@ -67,9 +69,8 @@ const STRIP_GAP = 24;
 const INK = '#1d2330';
 const MUTED = '#667085';
 const LINE = '#d9dee7';
-const FONT = 'Inter';
-/** The same Inter files, loaded into the page so text wraps exactly as it will print. */
-const MEASURE_FONT = 'Flowbook PDF';
+/** Used when the brand has no typeface, and for characters its typeface lacks, such as arrows. */
+const BACKUP: TypefaceId = 'inter';
 
 const statusLabels = {
   live: 'Live',
@@ -83,43 +84,6 @@ const statusColors = {
   proposed: ['#eaf1ff', '#2f5bd3'],
   deprecated: ['#fdecec', '#b42318'],
 } as const;
-
-// --- Fonts ------------------------------------------------------------------------------------
-
-let fonts: Promise<{ regular: ArrayBuffer; bold: ArrayBuffer }> | null = null;
-
-async function fetchFont(url: string): Promise<ArrayBuffer> {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`Couldn’t load the PDF font (${response.status}).`);
-  return response.arrayBuffer();
-}
-
-function loadFonts() {
-  fonts ??= (async () => {
-    const [regular, bold] = await Promise.all([fetchFont(regularUrl), fetchFont(boldUrl)]);
-    for (const [data, weight] of [
-      [regular, '400'],
-      [bold, '600'],
-    ] as const) {
-      const face = new FontFace(MEASURE_FONT, data.slice(0), { weight });
-      document.fonts.add(await face.load());
-    }
-    return { regular, bold };
-  })().catch((e: unknown) => {
-    fonts = null;
-    throw e;
-  });
-  return fonts;
-}
-
-function base64(data: ArrayBuffer): string {
-  const bytes = new Uint8Array(data);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  }
-  return btoa(binary);
-}
 
 // --- Pictures -----------------------------------------------------------------------------------
 
@@ -200,11 +164,15 @@ class Pdf {
   accent: string;
   paper: readonly [number, number];
   y = MARGIN;
+  private bold = false;
+  private inMain: (code: number) => boolean;
+  private inBackup: (code: number) => boolean;
 
   constructor(
     readonly file: FlowbookFile,
     readonly options: PdfOptions,
-    font: { regular: ArrayBuffer; bold: ArrayBuffer },
+    readonly typeface: TypefaceId,
+    fonts: ReadonlyMap<TypefaceId, FontFiles>,
   ) {
     this.paper = PAPER[options.paper];
     this.doc = new jsPDF({
@@ -213,12 +181,16 @@ class Pdf {
       orientation: 'portrait',
       compress: true,
     });
-    const regular = base64(font.regular);
-    this.doc.addFileToVFS('Inter-Regular.ttf', regular);
-    this.doc.addFileToVFS('Inter-SemiBold.ttf', base64(font.bold));
     // Regular and semibold only: italics (only placeholders use them) print upright.
-    this.doc.addFont('Inter-Regular.ttf', FONT, 'normal');
-    this.doc.addFont('Inter-SemiBold.ttf', FONT, 'bold');
+    for (const [id, { regular, bold }] of fonts) {
+      const { family } = typefaces[id];
+      this.doc.addFileToVFS(`${id}-Regular.ttf`, base64(regular));
+      this.doc.addFileToVFS(`${id}-SemiBold.ttf`, base64(bold));
+      this.doc.addFont(`${id}-Regular.ttf`, family, 'normal');
+      this.doc.addFont(`${id}-SemiBold.ttf`, family, 'bold');
+    }
+    this.inMain = this.glyphsOf(typeface);
+    this.inBackup = this.glyphsOf(BACKUP);
     this.accent = file.workbook.theme?.primary ?? DEFAULT_PRIMARY;
   }
 
@@ -249,9 +221,92 @@ class Pdf {
   }
 
   font(size: number, bold = false, color = INK) {
-    this.doc.setFont(FONT, bold ? 'bold' : 'normal');
+    this.bold = bold;
+    this.useFont(this.typeface);
     this.doc.setFontSize(size);
     this.doc.setTextColor(color);
+  }
+
+  private useFont(id: TypefaceId) {
+    this.doc.setFont(typefaces[id].family, this.bold ? 'bold' : 'normal');
+  }
+
+  /** Which characters a font has, read from the font file. */
+  private glyphsOf(id: TypefaceId): (code: number) => boolean {
+    // jsPDF's types leave out getFont's arguments and what it reads from a font file.
+    const getFont = this.doc.getFont.bind(this.doc) as unknown as (
+      family: string,
+      style: string,
+    ) => { metadata: { cmap: { unicode: { codeMap: Record<number, number> } } } };
+    const { metadata } = getFont(typefaces[id].family, 'normal');
+    const { codeMap } = metadata.cmap.unicode;
+    return (code) => !!codeMap[code];
+  }
+
+  runs = (text: string): FontRun[] => fontRuns(text, this.inMain, this.inBackup);
+
+  /** One line of text, with any characters the font lacks in the backup font. */
+  text(text: string, x: number, y: number, { align }: { align?: 'right' } = {}) {
+    const runs = this.runs(text);
+    if (!runs.some((r) => r.backup)) {
+      this.doc.text(text, x, y, { align });
+      return;
+    }
+    let at = align === 'right' ? x - this.textWidth(text) : x;
+    for (const run of runs) {
+      this.useFont(run.backup ? BACKUP : this.typeface);
+      this.doc.text(run.text, at, y);
+      at += this.doc.getTextWidth(run.text);
+    }
+    this.useFont(this.typeface);
+  }
+
+  textWidth(text: string): number {
+    let width = 0;
+    for (const run of this.runs(text)) {
+      this.useFont(run.backup ? BACKUP : this.typeface);
+      width += this.doc.getTextWidth(run.text);
+    }
+    this.useFont(this.typeface);
+    return width;
+  }
+
+  /** Text broken into lines that fit the width. */
+  wrap(text: string, width: number): string[] {
+    if (!this.runs(text).some((r) => r.backup))
+      return this.doc.splitTextToSize(text, width) as string[];
+    const lines: string[] = [];
+    for (const paragraph of text.split(/\r?\n/)) {
+      let line = '';
+      for (const word of paragraph.split(' ')) {
+        const longer = line ? `${line} ${word}` : word;
+        if (this.textWidth(longer) <= width) {
+          line = longer;
+          continue;
+        }
+        if (line) lines.push(line);
+        line = '';
+        // A word wider than the line is broken where it runs out of room.
+        for (const char of word) {
+          if (line && this.textWidth(line + char) > width) {
+            lines.push(line);
+            line = '';
+          }
+          line += char;
+        }
+      }
+      lines.push(line);
+    }
+    return lines;
+  }
+
+  /** A drawing as SVG, in the document's fonts. */
+  svg(drawing: Drawing): string {
+    return toSvg(drawing, {
+      fontFamily: typefaces[this.typeface].family,
+      boldAt: 550,
+      backup: { fontFamily: typefaces[BACKUP].family, runs: this.runs },
+    });
   }
 
   /** Wrapped text at the current position, moving down; starts a new page when it runs out. */
@@ -277,14 +332,14 @@ class Pdf {
   ) {
     this.font(size, bold, color);
     const lineHeight = size * 1.35;
-    const lines = this.doc.splitTextToSize(text, width) as string[];
+    const lines = this.wrap(text, width);
     for (const line of lines) {
       if (this.y + lineHeight > this.height - MARGIN - FOOTER) {
         this.newPage();
         onNewPage?.();
         this.font(size, bold, color);
       }
-      this.doc.text(line, MARGIN + indent, this.y + size * 0.95);
+      this.text(line, MARGIN + indent, this.y + size * 0.95);
       this.y += lineHeight;
     }
     this.y += gap;
@@ -324,7 +379,7 @@ class Pdf {
       this.doc.addImage(brandLogo.data, 'PNG', MARGIN, MARGIN + 8, box.width, box.height);
     } else if (theme?.name) {
       this.font(16, true, onBand);
-      this.doc.text(theme.name, MARGIN, MARGIN + 30);
+      this.text(theme.name, MARGIN, MARGIN + 30);
     }
 
     let y = brandHeader ? bandHeight + 70 : 230;
@@ -357,7 +412,7 @@ class Pdf {
     ].filter(Boolean);
     this.font(10, false, MUTED);
     lines.forEach((line, i) =>
-      this.doc.text(line, MARGIN, this.height - MARGIN - (lines.length - 1 - i) * 15),
+      this.text(line, MARGIN, this.height - MARGIN - (lines.length - 1 - i) * 15),
     );
   }
 
@@ -382,21 +437,21 @@ class Pdf {
       let y = MARGIN;
       if (i === 0) {
         this.font(20, true);
-        this.doc.text('Contents', MARGIN, y + 20);
+        this.text('Contents', MARGIN, y + 20);
         y += 50;
       }
       while (index < entries.length && y + 24 <= this.height - MARGIN - FOOTER) {
         const entry = entries[index++]!;
         this.font(11.5, false);
-        const title = this.doc.splitTextToSize(entry.title, this.width - 2 * MARGIN - 140)[0];
-        this.doc.text(title, MARGIN, y + 12);
+        const title = this.wrap(entry.title, this.width - 2 * MARGIN - 140)[0]!;
+        this.text(title, MARGIN, y + 12);
         if (entry.note) {
-          const at = MARGIN + this.doc.getTextWidth(title) + 8;
+          const at = MARGIN + this.textWidth(title) + 8;
           this.font(9, false, MUTED);
-          this.doc.text(entry.note, at, y + 12);
+          this.text(entry.note, at, y + 12);
         }
         this.font(11.5, false, MUTED);
-        this.doc.text(String(entry.page), this.width - MARGIN, y + 12, { align: 'right' });
+        this.text(String(entry.page), this.width - MARGIN, y + 12, { align: 'right' });
         this.doc.link(MARGIN, y, this.width - 2 * MARGIN, 18, { pageNumber: entry.page });
         this.doc.setDrawColor(LINE);
         this.doc.setLineWidth(0.5);
@@ -435,16 +490,16 @@ class Pdf {
     if (status && !part) {
       const [fill, ink] = statusColors[status];
       this.font(8, true, ink);
-      const w = this.doc.getTextWidth(statusLabels[status]) + 12;
+      const w = this.textWidth(statusLabels[status]) + 12;
       this.doc.setFillColor(fill);
       this.doc.roundedRect(x, metaY, w, 13, 6.5, 6.5, 'F');
-      this.doc.text(statusLabels[status], x + 6, metaY + 9.3);
+      this.text(statusLabels[status], x + 6, metaY + 9.3);
       x += w + 8;
     }
     if (meta.length) {
       this.font(9, false, MUTED);
-      this.doc.text(meta.join('  ·  '), x, metaY + 9.5);
-      x += this.doc.getTextWidth(meta.join('  ·  ')) + 8;
+      this.text(meta.join('  ·  '), x, metaY + 9.5);
+      x += this.textWidth(meta.join('  ·  ')) + 8;
     }
     if (sourceUrl && !part) {
       this.font(9, false, this.accent);
@@ -462,7 +517,7 @@ class Pdf {
 
   private legendWidth(entries: ReturnType<typeof legendEntries>): number {
     this.font(8.5);
-    return Math.min(220, Math.max(...entries.map((e) => this.doc.getTextWidth(e.label))) + 32);
+    return Math.min(220, Math.max(...entries.map((e) => this.textWidth(e.label))) + 32);
   }
 
   /** The color key, in the top right corner; returns where it ends. */
@@ -480,8 +535,8 @@ class Pdf {
       this.doc.setLineWidth(1);
       this.doc.roundedRect(x + 8, y + 1.5, 9, 9, 2, 2, 'FD');
       this.font(8.5);
-      const label = this.doc.splitTextToSize(entry.label, width - 32)[0];
-      this.doc.text(label, x + 24, y + 9);
+      const label = this.wrap(entry.label, width - 32)[0]!;
+      this.text(label, x + 24, y + 9);
     });
     return top + height;
   }
@@ -554,7 +609,7 @@ class Pdf {
         this.sheetHeader(sheet, { index: i + 1, count: pages.length });
       } else if (pages.length > 1) {
         this.font(8.5, false, MUTED);
-        this.doc.text(`Part 1 of ${pages.length}`, this.width - MARGIN, top - 4, {
+        this.text(`Part 1 of ${pages.length}`, this.width - MARGIN, top - 4, {
           align: 'right',
         });
       }
@@ -715,7 +770,7 @@ class Pdf {
     const top = this.sheetHeader(sheet);
     const last = parts.at(-1)!.page;
     this.font(9, false, MUTED);
-    this.doc.text(
+    this.text(
       last > first + 1
         ? `Overview. Pages ${first + 1} ${last > first + 2 ? 'to' : 'and'} ${last} show each part at a readable size.`
         : `Overview. Page ${last} shows each part at a readable size.`,
@@ -744,12 +799,12 @@ class Pdf {
       if (!box) continue;
       const label = `p. ${page}`;
       this.font(7, true, inkOn(this.accent));
-      const width = this.doc.getTextWidth(label) + 8;
+      const width = this.textWidth(label) + 8;
       const x = left + box.x * scale - 5;
       const y = area.y + box.y * scale - 7;
       this.doc.setFillColor(this.accent);
       this.doc.roundedRect(x, y, width, 11, 3, 3, 'F');
-      this.doc.text(label, x + 4, y + 7.9);
+      this.text(label, x + 4, y + 7.9);
       this.doc.link(x, y, width, 11, { pageNumber: page });
     }
 
@@ -770,10 +825,7 @@ class Pdf {
       const room = this.height - MARGIN - FOOTER - y;
       const size = Math.min(part.scale, (this.width - 2 * MARGIN) / d.width, room / d.height);
       await this.drawSvg(
-        new DOMParser().parseFromString(
-          toSvg(d, { fontFamily: FONT, boldAt: 550 }),
-          'image/svg+xml',
-        ).documentElement,
+        new DOMParser().parseFromString(this.svg(d), 'image/svg+xml').documentElement,
         MARGIN + (this.width - 2 * MARGIN - d.width * size) / 2,
         y,
         d.width * size,
@@ -789,7 +841,7 @@ class Pdf {
     await breathe();
     const { extent } = piece;
     const part = { ...drawing, items: itemsIn(drawing.items, new Set(piece.owned), extent) };
-    const svg = toSvg(part, { fontFamily: FONT, boldAt: 550 });
+    const svg = this.svg(part);
     this.doc.saveGraphicsState();
     this.doc.rect(x, y, extent.width * scale, extent.height * scale, null);
     this.doc.clip();
@@ -898,16 +950,18 @@ class Pdf {
       this.doc.setPage(page);
       this.font(8, false, MUTED);
       const y = this.height - MARGIN + 6;
-      this.doc.text(this.doc.splitTextToSize(left, this.width / 2)[0], MARGIN, y);
-      this.doc.text(`Page ${page} of ${total}`, this.width - MARGIN, y, { align: 'right' });
+      this.text(this.wrap(left, this.width / 2)[0]!, MARGIN, y);
+      this.text(`Page ${page} of ${total}`, this.width - MARGIN, y, { align: 'right' });
     }
   }
 }
 
 /** Build the PDF. `file` holds only the sheets to include (a deliverable snapshot). */
 export async function makePdf(file: FlowbookFile, options: PdfOptions): Promise<Blob> {
-  const font = await loadFonts();
-  const pdf = new Pdf(file, options, font);
+  const typeface = typefaceOf(file.workbook.theme) ?? BACKUP;
+  const fonts = new Map<TypefaceId, FontFiles>();
+  for (const id of new Set([typeface, BACKUP])) fonts.set(id, await loadTypeface(id));
+  const pdf = new Pdf(file, options, typeface, fonts);
   const { doc } = pdf;
   const { workbook } = file;
   doc.setProperties({
@@ -919,14 +973,17 @@ export async function makePdf(file: FlowbookFile, options: PdfOptions): Promise<
   doc.setLanguage('en-US');
 
   // Draw every sheet first, with the PDF's font, so page layout knows their sizes.
-  const style = exportStyle(workbook.theme, `'${MEASURE_FONT}'`);
+  const style = exportStyle(
+    workbook.theme,
+    [...fonts.keys()].map((id) => `'${typefaces[id].family}'`).join(', '),
+  );
   const titles = sheetTitles(file);
   const drawn: { sheet: SheetData; drawing: SheetDrawing; svg: string }[] = [];
   const draw = (sheet: SheetData, state: ExportState) =>
     drawSheet(sheet, { state, style, sheetTitles: titles, legend: false, margin: 4 });
   for (const sheet of file.sheets) {
     const drawing = await draw(sheet, { kind: options.state });
-    drawn.push({ sheet, drawing, svg: toSvg(drawing, { fontFamily: FONT, boldAt: 550 }) });
+    drawn.push({ sheet, drawing, svg: pdf.svg(drawing) });
   }
 
   if (options.cover) await pdf.cover();

@@ -103,7 +103,7 @@ test.describe('Accessibility', () => {
 
   test('the start screen and the Export dialog pass an automated check', async ({ page }) => {
     await page.goto('./');
-    await expect(page.locator('.template-picture img')).toHaveCount(5);
+    await expect(page.locator('.template-picture img')).toHaveCount(6);
     await expectAccessible(page, 'start screen');
     await page.getByRole('button', { name: /Decision tree/ }).click();
     await page.getByRole('button', { name: 'Export…' }).click();

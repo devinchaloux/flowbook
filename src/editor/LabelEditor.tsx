@@ -10,6 +10,7 @@ import {
   takeTypeAhead,
 } from './commands';
 import { LIMITS } from '../format';
+import { useEditor } from '../store/editorStore';
 import { BLANK } from '../shared/hubspot';
 
 /** Select the next "___" after the caret (or the first, from the end). False when none is left. */
@@ -42,6 +43,7 @@ export function LabelEditor({
   // Flow a render later, and a controlled field fed that way drops fast keystrokes.
   // Start from the store: a key typed to begin editing is already in the label there.
   const [text, setText] = useState(() => currentLabel(kind, id) ?? value);
+  const [seeded] = useState(() => useEditor.getState().editing?.seed !== undefined);
 
   useEffect(() => {
     // React Flow keeps a new node invisible until it has been measured, and an invisible
@@ -62,7 +64,10 @@ export function LabelEditor({
         // A pattern such as "Set property: ___ = ___" starts on its first blank.
         const blank = early ? -1 : el.value.indexOf(BLANK);
         if (blank >= 0) el.setSelectionRange(blank, blank + BLANK.length);
-        else {
+        else if (kind === 'edge' && !early && !seeded) {
+          // "Yes" is mostly replaced, by a region or a size.
+          el.select();
+        } else {
           const end = el.value.length + early.length;
           el.setSelectionRange(end, end);
         }
@@ -72,7 +77,7 @@ export function LabelEditor({
     };
     tryFocus();
     return () => cancelAnimationFrame(frame);
-  }, []);
+  }, [kind, seeded]);
 
   useEffect(() => {
     const el = ref.current;

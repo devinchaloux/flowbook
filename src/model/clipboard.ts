@@ -7,7 +7,7 @@ import {
   type FlowNodeData,
   type SheetData,
 } from '../format';
-import { dropMissingSheetLinks } from './graph';
+import { DEFAULT_SIZE, dropMissingSheetLinks, sizeOf, type Sizes } from './graph';
 
 /**
  * Copied nodes travel through the system clipboard as JSON text, so copy and paste works
@@ -48,6 +48,48 @@ export function parseFragment(text: string): Fragment | null {
   } catch {
     return null;
   }
+}
+
+/** Space between a pasted workflow and what is already on the sheet. */
+const PASTE_GAP = 80;
+
+/**
+ * How far to shift a paste. One step lands just off the original; several land beside what is
+ * on the sheet (below it, on a sheet that flows to the right), so they never cover it.
+ */
+export function pasteOffset(
+  sheet: SheetData,
+  fragment: Fragment,
+  sizes: Sizes,
+): { x: number; y: number } {
+  if (fragment.nodes.length < 2) return { x: 40, y: 40 };
+  const boxes = (nodes: FlowNodeData[]) =>
+    nodes.map((n) => {
+      const size = n.size ?? sizes[n.id] ?? sizeOf({}, n.id);
+      return {
+        left: n.position.x,
+        top: n.position.y,
+        right: n.position.x + Math.max(size.width, DEFAULT_SIZE.width),
+        bottom: n.position.y + size.height,
+      };
+    });
+  const there = boxes(sheet.nodes);
+  const copy = boxes(fragment.nodes);
+  const covers = copy.some((c) =>
+    there.some((t) => c.left < t.right && t.left < c.right && c.top < t.bottom && t.top < c.bottom),
+  );
+  if (!covers) return { x: 0, y: 0 };
+  return sheet.layoutDirection === 'right'
+    ? {
+        x: 0,
+        y:
+          Math.max(...there.map((b) => b.bottom)) + PASTE_GAP - Math.min(...copy.map((b) => b.top)),
+      }
+    : {
+        x:
+          Math.max(...there.map((b) => b.right)) + PASTE_GAP - Math.min(...copy.map((b) => b.left)),
+        y: 0,
+      };
 }
 
 /**
