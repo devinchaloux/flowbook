@@ -60,6 +60,17 @@ interface Named {
   how: string;
 }
 
+/** Other ways people write an action, that its label pattern doesn't cover. */
+const SPOKEN: Partial<Record<ActionType, RegExp>> = {
+  'Send internal notification': /^send internal notification to\s+(?<value>.+)$/is,
+  'Rotate owner': /^rotate owner to\s+(?<value>.+)$/is,
+  'Set property': /^set property:?\s+(?<property>.+?)\s+to\s+(?<value>.+)$/is,
+};
+function spokenFields(action: ActionType | undefined, label: string) {
+  const match = action && SPOKEN[action]?.exec(label.trim());
+  return match ? (match.groups as { property?: string; value?: string }) : null;
+}
+
 /** What one step names in its own fields. A field left empty is read from the label. */
 function namedBy(node: FlowNodeData): Named[] {
   const h = node.hubspot ?? {};
@@ -69,10 +80,12 @@ function namedBy(node: FlowNodeData): Named[] {
   if (node.type !== 'hubspot.action') return [];
   const typed = (h.actionType ?? inferActionType(node.label))?.trim().toLowerCase();
   const action: ActionType | undefined = actionTypes.find((a) => a.toLowerCase() === typed);
-  const read = fieldsFromLabel(action, node.label);
+  const read = fieldsFromLabel(action, node.label) ?? spokenFields(action, node.label);
   const property = h.property || read?.property || '';
   const value = h.value || read?.value || '';
   switch (action) {
+    case 'Create record':
+      return [];
     case 'Set property':
       return [{ kind: 'property', name: property, how: value ? `Set to ${value}` : 'Set' }];
     case 'Copy property value':
@@ -106,10 +119,29 @@ function namedBy(node: FlowNodeData): Named[] {
 
 const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/** Finds a name in free text as a whole, however its words are joined: "lead_status" too. */
+const mentionOf = (name: string) =>
+  new RegExp(
+    `(?<![\\p{L}\\p{N}_])${name
+      .split(/[\s_-]+/)
+      .filter(Boolean)
+      .map(escapeRegex)
+      .join('[\\s_-]*')}(?![\\p{L}\\p{N}_])`,
+    'iu',
+  );
+
+/** Steps that check something: their criteria and labels are read for names. */
+const CHECKS: Partial<Record<FlowNodeData['type'], string>> = {
+  'hubspot.trigger': 'In the trigger',
+  'hubspot.branch': 'In the branch',
+  'hubspot.delay': 'In the delay',
+  'hubspot.goal': 'In the goal',
+};
+
 /**
  * Every property, list, email and so on that steps name, with each step that uses it. Criteria
- * are free text, so they can't add names of their own, but they do count as a use of any
- * property another step names.
+ * and labels are free text, so they can't add names of their own, but they do count as a use of
+ * any property or list another step names.
  */
 export function assetsOf(file: FlowbookFile): Asset[] {
   const found = new Map<string, Asset>();
@@ -127,16 +159,16 @@ export function assetsOf(file: FlowbookFile): Asset[] {
   }
 
   for (const asset of found.values()) {
-    if (asset.kind !== 'property') continue;
-    const mention = new RegExp(
-      `(?<![\\p{L}\\p{N}_])${escapeRegex(asset.name)}(?![\\p{L}\\p{N}_])`,
-      'iu',
-    );
+    if (asset.kind !== 'property' && asset.kind !== 'list') continue;
+    const mention = mentionOf(asset.name);
     for (const sheet of file.sheets) {
       for (const node of sheet.nodes) {
-        if (!mention.test(node.hubspot?.criteria ?? '')) continue;
+        const inCriteria = mention.test(node.hubspot?.criteria ?? '');
+        const how = inCriteria ? 'In the criteria' : CHECKS[node.type];
+        const delay = node.type === 'hubspot.delay' ? (node.hubspot?.delay ?? '') : '';
+        if (!how || (!inCriteria && !mention.test(`${node.label}\n${delay}`))) continue;
         if (asset.uses.some((u) => u.sheetId === sheet.id && u.nodeId === node.id)) continue;
-        asset.uses.push({ ...refTo(sheet, node), how: 'In the criteria' });
+        asset.uses.push({ ...refTo(sheet, node), how });
       }
     }
   }
@@ -144,6 +176,60 @@ export function assetsOf(file: FlowbookFile): Asset[] {
   const kinds = Object.keys(assetKindNames);
   return [...found.values()].sort(
     (a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind) || a.name.localeCompare(b.name),
+  );
+}
+
+export interface Gap extends StepRef {
+  /** What the step doesn't say, e.g. "Which list". */
+  missing: string;
+}
+
+const MISSING: Partial<Record<ActionType, string>> = {
+  'Set property': 'Which property it sets',
+  'Copy property value': 'Which properties it copies',
+  'Send email': 'Which email',
+  'Send internal notification': 'Who is notified',
+  'Rotate owner': 'Which team or users',
+  'Add to list': 'Which list',
+  'Remove from list': 'Which list',
+  Webhook: 'Which URL',
+  'Custom code': 'What the code does',
+  'Enroll in another workflow': 'Which workflow',
+};
+
+/**
+ * HubSpot steps the lists can't read in full, so nobody takes the lists as complete when they
+ * aren't. `assets` is what `assetsOf` found.
+ */
+export function gapsOf(file: FlowbookFile, assets: readonly Asset[]): Gap[] {
+  const listed = new Set(assets.flatMap((a) => a.uses.map((u) => `${u.sheetId}:${u.nodeId}`)));
+  const missing = (sheet: SheetData, node: FlowNodeData): string | undefined => {
+    const h = node.hubspot ?? {};
+    switch (node.type) {
+      case 'hubspot.trigger':
+        return h.criteria?.trim() ? undefined : 'Enrollment criteria';
+      case 'hubspot.branch':
+        return listed.has(`${sheet.id}:${node.id}`) ? undefined : 'Which property it checks';
+      case 'hubspot.action': {
+        const typed = (h.actionType ?? inferActionType(node.label))?.trim().toLowerCase();
+        const action = actionTypes.find((a) => a.toLowerCase() === typed);
+        const named = namedBy(node);
+        if (!action) {
+          // Someone's own action type is fine, as long as it says what it works on.
+          if (named.some((n) => n.name.trim()) || h.value?.trim()) return undefined;
+          return h.actionType ? 'What it uses' : 'Which action it is';
+        }
+        return named.every((n) => n.name.trim()) ? undefined : MISSING[action];
+      }
+      default:
+        return undefined;
+    }
+  };
+  return file.sheets.flatMap((sheet) =>
+    sheet.nodes.flatMap((node) => {
+      const what = missing(sheet, node);
+      return what ? [{ ...refTo(sheet, node), missing: what }] : [];
+    }),
   );
 }
 

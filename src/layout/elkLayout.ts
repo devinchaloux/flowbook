@@ -78,6 +78,8 @@ function layeredOptions(sheet: SheetData): Record<string, string> {
     'elk.layered.spacing.edgeNodeBetweenLayers': '24',
     'elk.spacing.componentComponent': '80',
     'elk.edgeRouting': 'ORTHOGONAL',
+    // In a loop, follow the flow from where it starts, so it's the way back that points back.
+    'elk.layered.cycleBreaking.strategy': 'DEPTH_FIRST',
     'elk.edgeLabels.placement': 'CENTER',
     'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
     // Without this, steps line up with one side of their branches instead of the middle.

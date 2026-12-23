@@ -232,10 +232,16 @@ function sublineFor(node: FlowNodeData): string | undefined {
   }
 }
 
-/** The action type a label starts with, e.g. "Rotate owner among SMB reps" -> "Rotate owner". */
-export function inferActionType(label: string): string | undefined {
+/**
+ * The action type a label says: by its name, as in "Rotate owner among SMB reps", or by its
+ * pattern, as in "Notify the deal owner" or "Copy Company owner to Contact owner".
+ */
+export function inferActionType(label: string): ActionType | undefined {
   const text = label.trim().toLowerCase();
-  return actionTypes.find((a) => text.startsWith(a.toLowerCase()));
+  return (
+    actionTypes.find((a) => text.startsWith(a.toLowerCase())) ??
+    actionTypes.find((a) => fieldsFromLabel(a, label) !== null)
+  );
 }
 
 /** A step called just "End", "Stop" or "End of the workflow" is where the flow ends. */
