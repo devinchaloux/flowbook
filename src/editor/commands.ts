@@ -39,7 +39,14 @@ import { collapsibleSteps, hiddenAfter } from '../model/branches';
 import { deleteElements, type Deletion } from '../model/deleteSteps';
 import { nearestInDirection, type Direction } from '../model/navigation';
 import { addOutline, parseOutline } from '../model/outline';
-import { containerIdOf, groupNodes, isContainer, setContainer, ungroup } from '../model/containers';
+import {
+  containerIdOf,
+  containerRects,
+  groupNodes,
+  isContainer,
+  setContainer,
+  ungroup,
+} from '../model/containers';
 import {
   getActiveSheet,
   getCollapsed,
@@ -52,6 +59,7 @@ import {
   actionPatterns,
   delayFromLabel,
   isEndLabel,
+  fieldsAfterRename,
   fieldsFromLabel,
   inferActionType,
   type ActionType,
@@ -114,6 +122,7 @@ export function startEditingNode(id: string, options: { seed?: string; isNew?: b
     seed: options.seed,
     anchor: from && from !== id && findNode(sheet, from) ? from : id,
     guessAction: node.type === 'hubspot.action' && !node.hubspot?.actionType,
+    was: node,
   });
   // Adding a step and naming it are one undo step.
   if (options.isNew) useEditor.setState({ lastMerge: `label:${session}` });
@@ -197,8 +206,19 @@ export function commitEditing(): string | null {
   const sheet = getActiveSheet();
   const node = sheet && findNode(sheet, editing.id);
   if (!sheet || !node || node.label === editing.original) return null;
+  const fields = editing.was?.type === node.type && fieldsAfterRename(editing.was, node.label);
+  if (fields) {
+    // Part of the rename, so one Undo brings back both.
+    const merge = `label:${editing.session}`;
+    useEditor.setState({ lastMerge: merge });
+    store().editSheet((s) => void (findNode(s, editing.id)!.hubspot = fields), {
+      merge,
+      layout: true,
+      anchor: editing.anchor ?? editing.id,
+    });
+  }
   // A step added as a decision gets its branches the same way, once it asks its question.
-  const asks = editing.isNew && isDecision(node) && /\?\s*$/.test(node.label);
+  const asks = !editing.original.trim() && isDecision(node) && /\?\s*$/.test(node.label);
   const type = asks ? node.type : questionType(node);
   const delay = type ? null : delayFromLabel(node);
   if (delay) {
@@ -252,9 +272,14 @@ export function cancelEditing() {
   store().setEditing(null);
   if (editing.isNew) {
     // Adding the step and typing its label are one undo step.
-    const [parent] = sheet ? parentsOf(sheet, editing.id) : [];
+    const { id, anchor } = editing;
+    const [parent] = sheet ? parentsOf(sheet, id) : [];
+    const near = sheet ? [parent, ...childrenOf(sheet, id)] : [];
+    if (sheet && parent) near.push(...childrenOf(sheet, parent));
     store().undo();
-    if (parent) store().select({ nodes: [parent], edges: [] });
+    // Back to the step it was added from. A loose step wasn't added from any.
+    const from = anchor !== id && near.includes(anchor) ? anchor : parent;
+    store().select({ nodes: from ? [from] : [], edges: [] });
   } else if (current !== editing.original) store().undo();
 }
 
@@ -269,21 +294,30 @@ function becomeHubspot(sheet: SheetData) {
   if (sheet.nodes.length === 0 && sheet.kind === 'flowchart') sheet.kind = 'hubspotWorkflow';
 }
 
+/** What each empty sheet was last started as, so Enter after an Undo starts it that way again. */
+const startedAs = new Map<string, SheetData['kind']>();
+
+/** The usual next step on a sheet: a HubSpot workflow is made of actions. */
+const plainType = (kind: SheetData['kind']): NodeType =>
+  kind === 'hubspotWorkflow' ? 'hubspot.action' : 'process';
+
 /** Add a node where nothing is connected yet (empty sheet, double-click, toolbar). */
 export function addFreeNode(position: { x: number; y: number }, type?: NodeType) {
   const sheet = getActiveSheet();
   if (!sheet) return;
-  const node = makeNode(
-    type ?? (sheet.nodes.length === 0 ? firstNodeType(sheet.kind) : 'process'),
-    '',
-    position,
-  );
+  if (sheet.nodes.length === 0 && !type) {
+    startSheetAs(startedAs.get(sheet.id) ?? sheet.kind, position);
+    return;
+  }
+  const node = makeNode(type ?? plainType(sheet.kind), '', position);
+  // What is there stays put, and the view goes to the new step.
+  const still = sheet.nodes.find((n) => !isContainer(n));
   store().editSheet(
     (s) => {
       if (node.type === 'hubspot.trigger') becomeHubspot(s);
       s.nodes.push(node);
     },
-    { layout: sheet.nodes.length > 0, anchor: node.id },
+    { layout: sheet.nodes.length > 0, anchor: still?.id ?? node.id },
   );
   startEditingNode(node.id, { isNew: true });
 }
@@ -292,6 +326,7 @@ export function addFreeNode(position: { x: number; y: number }, type?: NodeType)
 export function startSheetAs(kind: SheetData['kind'], position: { x: number; y: number }) {
   const sheet = getActiveSheet();
   if (!sheet || sheet.nodes.length > 0) return;
+  startedAs.set(sheet.id, kind);
   const node = makeNode(firstNodeType(kind), '', position);
   // One edit, so Undo or Escape brings back the empty sheet as it was.
   store().editSheet(
@@ -313,6 +348,14 @@ export const separateFlowLabel = (kind: SheetData['kind'] | undefined) =>
  * (below it, on a sheet that flows to the right).
  */
 export function startSeparateFlow(position?: { x: number; y: number }) {
+  const { editing } = store();
+  if (editing) {
+    const blank = editing.isNew && !currentLabel(editing.kind, editing.id)?.trim();
+    // A separate flow is what is being started already: go on naming it.
+    if (blank && !parentsOf(getActiveSheet()!, editing.id).length) return;
+    if (blank) cancelEditing();
+    else commitEditing();
+  }
   const sheet = getActiveSheet();
   if (!sheet) return;
   let at = position;
@@ -392,20 +435,16 @@ function addInsideContainer(containerId: string, type?: NodeType) {
   const sheet = getActiveSheet();
   if (!sheet) return;
   const sizes = store().sizes;
-  const node = makeNode(
-    type ?? (sheet.kind === 'hubspotWorkflow' ? 'hubspot.action' : 'process'),
-    '',
-    {
-      x: 0,
-      y: 0,
-    },
-  );
+  // Starting at the box's corner, or the box would first stretch to reach the step.
+  const box = containerRects(sheet, sizes).get(containerId);
+  const node = makeNode(type ?? plainType(sheet.kind), '', { x: box?.x ?? 0, y: box?.y ?? 0 });
+  const still = sheet.nodes.find((n) => n.parentId === containerId);
   store().editSheet(
     (s) => {
       s.nodes.push(node);
       setContainer(s, node.id, containerId, sizes, true);
     },
-    { layout: true, anchor: containerId },
+    { layout: true, anchor: still?.id ?? containerId },
   );
   startEditingNode(node.id, { isNew: true });
 }
@@ -656,10 +695,18 @@ export function setTypeOfSelection(type: NodeType) {
   if (ids.size === 0) return;
   store().editSheet(
     (s) => {
-      for (const n of s.nodes) if (ids.has(n.id)) n.type = type;
+      // A group or lane in the selection stays one.
+      for (const n of s.nodes) if (ids.has(n.id) && !isContainer(n)) n.type = type;
     },
     { layout: true },
   );
+}
+
+/** After changing how a step looks before it has a name: back to naming it. */
+export function resumeNaming() {
+  const id = singleSelectedNode();
+  const sheet = getActiveSheet();
+  if (id && sheet && !store().editing && unnamed(sheet, [id])) startEditingNode(id);
 }
 
 /** Color the selected steps. */
@@ -927,9 +974,11 @@ export function addOutlineText(text: string, origin: { x: number; y: number }): 
     },
     { layout: true, anchor: parent?.id },
   );
-  if (ids.length) store().select({ nodes: ids, edges: [] });
+  // The last one is selected, so Enter goes on from the end of the list.
+  if (ids.length) store().select({ nodes: [ids.at(-1)!], edges: [] });
   // On a sheet that was empty, show the whole new diagram.
-  if (sheet.nodes.length === 0) store().requestLayout(null, { fit: true });
+  if (sheet.nodes.length === 0) store().requestLayout(null, { fit: true, arriving: true });
+  else if (ids.length) store().showSteps(ids);
   return ids.length;
 }
 
@@ -1014,10 +1063,10 @@ export function distributeSelection(axis: DistributeAxis) {
 }
 
 /** One-off automatic layout (also used on Freeform sheets). */
-export function tidyUp() {
+export function tidyUp(options: { fit?: boolean } = {}) {
   // Record an undo step first, so the layout can be undone.
   store().editSheet((s) => void (s.nodes = [...s.nodes]));
-  store().requestLayout(store().selection.nodes[0] ?? null);
+  store().requestLayout(store().selection.nodes[0] ?? null, options);
 }
 
 export const NEW_NODE_OFFSET = { x: DEFAULT_SIZE.width / 2, y: DEFAULT_SIZE.height / 2 };

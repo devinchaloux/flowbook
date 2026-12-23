@@ -49,9 +49,12 @@ export function useAutoLayout(sheet: SheetData) {
           ? computeLayout(shown.sheet, useEditor.getState().sizes, anchor)
           : null,
       ])
-        .then(async ([own, drawn]): Promise<unknown> => {
+        .then(async ([laid, drawn]): Promise<unknown> => {
           // Undo or redo while ELK worked: the sheet it laid out is gone.
           if (historyMoveCount() !== moves) return;
+          // A step being named may have moved since, to stay centered as its size changed.
+          const now = getActiveSheet();
+          const own = now?.id === current.id ? lineUp(laid, now, anchor) : laid;
           if (drawn) {
             if (!store.layoutViewOnly) applyLayout(own);
             return glideTo(drawn, moves, draw);
@@ -115,6 +118,7 @@ function glideTo(
   const still =
     !sheet ||
     sheet.nodes.length >= LARGE_SHEET ||
+    useEditor.getState().arriving ||
     useEditor.getState().editing !== null ||
     matchMedia('(prefers-reduced-motion: reduce)').matches;
   const from = new Map(sheet?.nodes.map((n) => [n.id, n.position]));

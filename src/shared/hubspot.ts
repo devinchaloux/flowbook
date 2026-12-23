@@ -238,6 +238,8 @@ function sublineFor(node: FlowNodeData): string | undefined {
  */
 export function inferActionType(label: string): ActionType | undefined {
   const text = label.trim().toLowerCase();
+  // A sequence isn't a workflow, though the label starts the same way.
+  if (/^enroll in (?:an? |the )?sequence\b/.test(text)) return undefined;
   return (
     actionTypes.find((a) => text.startsWith(a.toLowerCase())) ??
     actionTypes.find((a) => fieldsFromLabel(a, label) !== null)
@@ -253,7 +255,7 @@ export function isEndLabel(label: string): boolean {
 
 /** "Wait 2 days", "Delay for 1 business day": how long, or nothing for "Wait until Monday". */
 const DELAY_LABEL =
-  /^(?:wait|delay)(?::|\s+for)?\s+(?:((?:\d+|an?|one|two|three)\s+(?:business\s+)?(?:minute|hour|day|week|month)s?)\b|until\b)/i;
+  /^(?:wait|delay)(?::|\s+for)?\s+(?:((?:\d+|an?|one|two|three)\s+(?:business\s+)?(?:min|minute|hr|hour|day|week|month)s?)\b|until\b)/i;
 
 /**
  * A HubSpot action whose label says to wait is a delay, with its time filled in. Null when it
@@ -261,7 +263,45 @@ const DELAY_LABEL =
  */
 export function delayFromLabel(node: Pick<FlowNodeData, 'type' | 'label' | 'hubspot'>) {
   if (node.type !== 'hubspot.action' || node.hubspot?.actionType) return null;
-  const match = DELAY_LABEL.exec(node.label.trim());
+  return delayIn(node.label);
+}
+
+/** How long a label says to wait: null when it says nothing, no time for "Wait until Monday". */
+function delayIn(label: string) {
+  const match = DELAY_LABEL.exec(label.trim());
   if (!match) return null;
   return match[1] ? { delayKind: 'fixed' as const, delay: match[1] } : {};
+}
+
+type ReadFields = Pick<HubspotFieldsData, 'actionType' | 'delayKind' | 'delay' | TextKey>;
+
+/** The fields a step's label fills in by itself, or null when it says nothing about them. */
+function fieldsRead(type: NodeType, label: string): ReadFields | null {
+  if (type === 'hubspot.delay') return delayIn(label);
+  if (type !== 'hubspot.action') return null;
+  const actionType = inferActionType(label);
+  return actionType ? { actionType, ...fieldsFromLabel(actionType, label) } : null;
+}
+
+const readKeys = ['actionType', 'delayKind', 'delay', 'objectType', 'property', 'value'] as const;
+
+/**
+ * A renamed step's fields, when the old label had filled them in and the new one says
+ * something else: "Wait 3 days" that becomes "Wait 1 week". Null when they should stay:
+ * someone set them by hand, or the new label says nothing about them.
+ */
+export function fieldsAfterRename(
+  was: Pick<FlowNodeData, 'type' | 'label' | 'hubspot'>,
+  label: string,
+): HubspotFieldsData | null {
+  const before = fieldsRead(was.type, was.label);
+  const after = fieldsRead(was.type, label);
+  if (!before || !after) return null;
+  if (readKeys.some((key) => (was.hubspot?.[key] || undefined) !== (before[key] || undefined)))
+    return null;
+  const fields: HubspotFieldsData = { ...was.hubspot };
+  for (const key of readKeys) delete fields[key];
+  for (const [key, value] of Object.entries(after))
+    if (value) Object.assign(fields, { [key]: value });
+  return fields;
 }

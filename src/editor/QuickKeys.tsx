@@ -65,6 +65,9 @@ export function QuickKeys({ sheet }: { sheet: SheetData }) {
     <Panel position="bottom-center" className="quick-keys">
       {!empty && (
         <button
+          // While a step is being named, keep the keyboard there until the click lands: ending
+          // that on the way down changes the keys, and the button slides from under the pointer.
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => startSeparateFlow()}
           title="Start another flow on this sheet, not connected to the others"
         >

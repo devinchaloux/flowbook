@@ -409,7 +409,6 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: center;
-  pointer-events: auto;
   cursor: pointer;
   transition: opacity 0.12s;
 }
@@ -450,6 +449,8 @@ kbd {
 .react-flow__node:hover .shape .react-flow__handle.quick-add,
 .shape.selected .react-flow__handle.quick-add {
   opacity: 1;
+  /* Only while it shows: otherwise the connector it sits on takes the click. */
+  pointer-events: auto;
 }
 /* With several steps selected, a "+" on every side of each would bury the diagram. */
 .canvas.multi .react-flow__node:not(:hover) .shape.selected .quick-add {
@@ -497,6 +498,10 @@ kbd {
 /* Pointing at another step: only that one shows its "+", so two never stack in one gap. */
 .react-flow:has(.react-flow__node:not(.selected):hover) .shape.selected .quick-add:not(:hover) {
   opacity: 0;
+}
+/* While a label is being typed, a pointer left on a "+" doesn't cover it with a tip. */
+.react-flow:has(.label-editor) .shape .react-flow__handle.quick-add:hover::after {
+  display: none;
 }
 /* While a connector is being dragged, steps show where it can attach. */
 .react-flow__node:hover .shape .react-flow__handle.anchor.connectingto,

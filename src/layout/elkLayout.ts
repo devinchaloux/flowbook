@@ -89,13 +89,23 @@ function layeredOptions(sheet: SheetData): Record<string, string> {
   };
 }
 
-function elkEdge(e: SheetData['edges'][number]): ElkExtendedEdge {
-  return {
+/**
+ * Connectors for ELK. It gives labels a row of their own, so a branch without one gets a blank
+ * of the same height when another from its step has one: without it, that branch would sit
+ * higher than the rest.
+ */
+function elkEdges(edges: SheetData['edges']): ElkExtendedEdge[] {
+  const labeled = new Set(edges.filter((e) => e.label).map((e) => e.source));
+  return edges.map((e) => ({
     id: e.id,
     sources: [e.source],
     targets: [e.target],
-    labels: e.label ? [{ text: e.label, ...labelSize(e.label) }] : [],
-  };
+    labels: e.label
+      ? [{ text: e.label, ...labelSize(e.label) }]
+      : labeled.has(e.source)
+        ? [{ text: ' ', width: 1, height: labelSize('').height }]
+        : [],
+  }));
 }
 
 const round = (n: number | undefined) => Math.round(n ?? 0);
@@ -292,9 +302,7 @@ async function groupLayout(sheet: SheetData, sizes: Sizes): Promise<Positions> {
     const pad = paddingOf(byId.get(id)!.containerStyle, sheet.layoutDirection);
     const inner = await layoutOf(
       ids.map(leaf),
-      edges
-        .filter((e) => groupOf.get(e.source) === id && groupOf.get(e.target) === id)
-        .map(elkEdge),
+      elkEdges(edges.filter((e) => groupOf.get(e.source) === id && groupOf.get(e.target) === id)),
       {
         'elk.padding': `[top=${pad.top},left=${pad.left},bottom=${pad.bottom},right=${pad.right}]`,
       },
@@ -321,10 +329,10 @@ async function groupLayout(sheet: SheetData, sizes: Sizes): Promise<Positions> {
     ]);
     return id;
   };
-  const outer = between.map((e) => ({
-    ...elkEdge(e),
-    sources: [portFor(e.id, e.source, 'out')],
-    targets: [portFor(e.id, e.target, 'in')],
+  const outer = elkEdges(between).map((edge, i) => ({
+    ...edge,
+    sources: [portFor(edge.id, between[i]!.source, 'out')],
+    targets: [portFor(edge.id, between[i]!.target, 'in')],
   }));
 
   // ELK keeps what is side by side in the order given here. Groups come first in the sheet, to
@@ -393,7 +401,7 @@ async function laneLayout(sheet: SheetData, sizes: Sizes): Promise<Positions> {
     id: 'root',
     layoutOptions: layeredOptions(sheet),
     children: steps.map((n) => ({ id: n.id, ...sizeOf(sizes, n.id) })),
-    edges: sheet.edges.filter((e) => stepIds.has(e.source) && stepIds.has(e.target)).map(elkEdge),
+    edges: elkEdges(sheet.edges.filter((e) => stepIds.has(e.source) && stepIds.has(e.target))),
   });
 
   const flat = new Map(

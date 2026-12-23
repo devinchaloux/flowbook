@@ -18,6 +18,8 @@ A first-visit pass, from opening the app to a client reading their copy on a lap
 
 A pass building a HubSpot workflow from an empty sheet, by hand and from a list, fixed: steps after a question stay HubSpot steps; Enter and Tab name a blank Yes or No before adding more; a next step goes between two connected ones (and makes room for itself on Freeform sheets); a step called "End" is an End step; arrow keys follow the flow; a pasted list connects its lines in order, reads Yes and No however they are written, and brings branches back together.
 
+A pass on starting something new, with five testers each building a different diagram, fixed: the step toolbar shows while a step is being named; a step grows around its middle; templates, the example and pasted lists appear finished instead of assembling on screen; Enter goes on from the end of a pasted list and after an Undo or Redo; a double-click on empty canvas, a drag near the edge or a click on a step no longer moves the diagram; a click on a connector selects it instead of adding a step; renaming "Wait 3 days" or an action updates its fields; and Enter in "Save changes?" saves. Left for later: dragging a step to another place in a straight run (it snaps back, or becomes a branch).
+
 ## Verdict
 
 Phases 6.1–6.4 fixed the structure. Scrolling, quick-add "+", context menus, the toolbar on the selection, the details panel that opens on demand, find and the menu bar all work. For someone who knows the keys, Flowbook is now fast: a 10-step HubSpot flow takes **1 click and 25 key presses** plus the step names.

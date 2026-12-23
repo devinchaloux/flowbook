@@ -13,9 +13,10 @@ import { useActiveSheet, useEditor, useShownSheet } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
 import { placeToolbar, type Box } from './toolbarPlacement';
 import { ActionPicker } from './ActionPicker';
-import { focusCanvas } from './canvasHandle';
+import { byPointer, focusCanvas } from './canvasHandle';
 import { Choice, ToolMenu } from './ToolMenu';
 import {
+  commitEditing,
   deleteSelection,
   groupSelection,
   insertOnConnector,
@@ -23,6 +24,7 @@ import {
   linkToNewSheet,
   openDetails,
   openLinkedSheet,
+  resumeNaming,
   setColorOfSelection,
   setLineOfSelection,
   setLinkOf,
@@ -55,6 +57,12 @@ function Toolbar({ label, children }: { label: string; children: ReactNode }) {
       className="selection-toolbar"
       role="toolbar"
       aria-label={label}
+      // While a label is being typed, a click finishes it. Not on the way down: the step
+      // changes size then, and the toolbar moves from under the pointer.
+      onMouseDownCapture={(e) => {
+        if (useEditor.getState().editing) e.preventDefault();
+      }}
+      onClickCapture={() => void commitEditing()}
       onKeyDown={(e) => {
         const target = e.target as HTMLElement;
         if (target.closest('[role="menu"], [role="dialog"]')) return;
@@ -165,7 +173,8 @@ function SelectionAnchor({
         view: { width, height },
         zoom,
         steps,
-        labels: boxesOf('.edge-label'),
+        // A group's name is as much in the way as a connector's.
+        labels: [...boxesOf('.edge-label'), ...boxesOf('.container-header')],
         panels: boxesOf('.react-flow__panel'),
       });
       el.style.transform = `translate(${Math.round(spot.x)}px, ${Math.round(spot.y)}px)`;
@@ -190,12 +199,11 @@ function SelectionAnchor({
 export function StepToolbar() {
   const sheet = useActiveSheet();
   const selection = useEditor((s) => s.selection);
-  const editing = useEditor((s) => s.editing !== null);
   const menuOpen = useUi((s) => s.contextMenu !== null || s.typeMenuOpen);
   const sheets = useEditor((s) => s.doc?.file.sheets ?? []);
   // Drawn places: with branches collapsed, steps aren't where the sheet has them.
   const shown = useShownSheet(sheet);
-  if (!sheet || !shown || editing || menuOpen || selection.nodes.length === 0) return null;
+  if (!sheet || !shown || menuOpen || selection.nodes.length === 0) return null;
   const nodes = selection.nodes
     .map((id) => findNode(sheet, id))
     .filter((n): n is FlowNodeData => !!n);
@@ -233,6 +241,7 @@ export function StepToolbar() {
                       onSelect={() => {
                         setTypeOfSelection(t);
                         close();
+                        resumeNaming();
                       }}
                     />
                   ))}
@@ -261,6 +270,7 @@ export function StepToolbar() {
                   onClick={() => {
                     setColorOfSelection(c);
                     close();
+                    resumeNaming();
                   }}
                 />
               ))}
@@ -272,7 +282,11 @@ export function StepToolbar() {
             aria-pressed={large}
             title="Large text"
             tabIndex={-1}
-            onClick={() => setTextSizeOfSelection(!large)}
+            onClick={(e) => {
+              setTextSizeOfSelection(!large);
+              if (byPointer(e)) focusCanvas();
+              resumeNaming();
+            }}
           >
             <ALargeSmall size={ICON} aria-hidden />
             <span className="sr-only">Large text</span>

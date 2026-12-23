@@ -1,7 +1,7 @@
 import { produce, type Draft } from 'immer';
 import { create } from 'zustand';
 import type { DriveFile } from '../files/driveApi';
-import type { FlowbookFile, SheetData } from '../format';
+import type { FlowbookFile, FlowNodeData, SheetData } from '../format';
 import {
   changedSteps,
   collapsibleSteps,
@@ -57,6 +57,8 @@ export interface Editing {
   anchor?: string;
   /** An action nobody had picked yet: what it does is read from the label as it is typed. */
   guessAction?: boolean;
+  /** The step as it was, to tell whether its HubSpot fields came from its old label. */
+  was?: FlowNodeData;
 }
 
 export interface LogEntry {
@@ -107,6 +109,11 @@ interface EditorState {
   layoutAnchor: string | null;
   /** Fit the whole sheet in view once the next layout lands (new sheets from templates). */
   fitPending: boolean;
+  /**
+   * A whole diagram was just put on the sheet (a template, a pasted list). It stays hidden
+   * until it is laid out and in view, so nobody watches it put itself together.
+   */
+  arriving: boolean;
   /** Steps to bring into view once the next layout lands (what was just pasted). */
   showPending: readonly string[] | null;
   saveState: SaveState;
@@ -140,7 +147,7 @@ interface EditorState {
   setPlaced(sheetId: string, placed: Positions | null): void;
   /** Lay out the other Tidy sheets again when they are next opened: their text changed size. */
   relayoutSheets(): void;
-  requestLayout(anchor?: string | null, options?: { fit?: boolean }): void;
+  requestLayout(anchor?: string | null, options?: { fit?: boolean; arriving?: boolean }): void;
   fitDone(): void;
   showSteps(ids: readonly string[] | null): void;
   layoutDone(): void;
@@ -158,6 +165,8 @@ export const nextEditSession = () => ++editSession;
  */
 let historyMoves = 0;
 export const historyMoveCount = () => historyMoves;
+/** The count when steps were last measured. */
+let sizedAfter = 0;
 
 function activeSheetOf(file: FlowbookFile, id: string | null): SheetData | undefined {
   return file.sheets.find((s) => s.id === id) ?? file.sheets[0];
@@ -218,6 +227,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
   layoutRunning: false,
   layoutAnchor: null,
   fitPending: false,
+  arriving: false,
   showPending: null,
   saveState: 'idle',
   log: [],
@@ -336,7 +346,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
       layoutViewOnly: false,
       layoutAnchor: null,
     });
-    showChanges(doc.file);
+    showChanges(doc.file, selection);
   },
 
   redo() {
@@ -359,7 +369,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
       layoutViewOnly: false,
       layoutAnchor: null,
     });
-    showChanges(doc.file);
+    showChanges(doc.file, selection);
   },
 
   setActiveSheet(id, back = null) {
@@ -410,8 +420,30 @@ export const useEditor = create<EditorState>()((set, get) => ({
         grew = true;
       next[id] = size;
     }
-    const doc = get().doc;
-    const tidy = doc && activeSheetOf(doc.file, get().activeSheetId)?.layoutMode === 'tidy';
+    const { doc, branches } = get();
+    const sheet = doc ? activeSheetOf(doc.file, get().activeSheetId) : undefined;
+    const tidy = sheet?.layoutMode === 'tidy';
+    // An undo brings back a step's place along with its size, so it's in the middle already.
+    const undone = sizedAfter !== historyMoves;
+    sizedAfter = historyMoves;
+    const worked = get().editing?.id ?? get().selection.nodes[0];
+    const from = worked ? current[worked] : undefined;
+    const to = worked ? sizes[worked] : undefined;
+    if (tidy && grew && from && to && !undone && !branches[sheet.id]?.placed) {
+      // Being named, a step grows and shrinks around its middle, not away from its left edge.
+      const down = sheet.layoutDirection === 'down';
+      const dx = down ? Math.round((from.width - to.width) / 2) : 0;
+      const dy = down ? 0 : Math.round((from.height - to.height) / 2);
+      if (dx || dy)
+        get().editSheet(
+          (s) => {
+            const node = s.nodes.find((n) => n.id === worked);
+            if (node && !isContainer(node))
+              node.position = { x: node.position.x + dx, y: node.position.y + dy };
+          },
+          { history: false },
+        );
+    }
     // A node that changed size (e.g. a longer label) needs a fresh layout on Tidy sheets.
     set({ sizes: next, ...(grew && tidy ? { layoutPending: true, layoutViewOnly: false } : {}) });
   },
@@ -462,11 +494,12 @@ export const useEditor = create<EditorState>()((set, get) => ({
       layoutViewOnly: false,
       layoutAnchor: anchor,
       ...(options.fit ? { fitPending: true } : {}),
+      ...(options.arriving ? { arriving: true } : {}),
     });
   },
 
   fitDone() {
-    set({ fitPending: false });
+    set({ fitPending: false, arriving: false });
   },
 
   showSteps(showPending) {
@@ -543,11 +576,28 @@ function reveal(ids: string[]) {
   useEditor.getState().setCollapsed(revealAll(sheet, getCollapsed(), hidden));
 }
 
-/** After an undo or redo: open the branches where something changed, so it can be seen. */
-function showChanges(before: FlowbookFile) {
+/**
+ * After an undo or redo: open the branches where something changed, so it can be seen, and
+ * keep a step selected, so Enter goes on from there instead of starting a loose step.
+ */
+function showChanges(before: FlowbookFile, selected: Selection) {
   const sheet = getActiveSheet();
   const old = before.sheets.find((s) => s.id === sheet?.id);
-  if (sheet && old && getShownSheet()?.partial) reveal(changedSteps(old, sheet));
+  if (!sheet || !old) return;
+  if (getShownSheet()?.partial) reveal(changedSteps(old, sheet));
+  const had = new Set(old.nodes.map((n) => n.id));
+  const { nodes, edges } = useEditor.getState().selection;
+  const back = sheet.nodes.filter((n) => !had.has(n.id) && !isContainer(n));
+  let next: string | undefined;
+  if (back.length === 1) next = back[0]!.id;
+  else if (nodes.length + edges.length === 0) {
+    // What was selected is gone: the step it came after. Or the last one that came back.
+    const has = new Set(sheet.nodes.map((n) => n.id));
+    next =
+      old.edges.find((e) => selected.nodes.includes(e.target) && has.has(e.source))?.source ??
+      back.at(-1)?.id;
+  }
+  if (next) useEditor.getState().select({ nodes: [next], edges: [] });
 }
 
 export function isDirty(doc: OpenDoc | null): boolean {

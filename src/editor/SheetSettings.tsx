@@ -68,7 +68,8 @@ export function SheetSettings({ sheet }: { sheet: SheetData }) {
                 'direction',
                 (s) => (s.layoutDirection = e.target.value as SheetData['layoutDirection']),
               );
-              tidyUp();
+              // Turned, the diagram has another shape: show it from its start again.
+              tidyUp({ fit: true });
             }}
           >
             <option value="down">Top to bottom</option>

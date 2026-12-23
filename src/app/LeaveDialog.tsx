@@ -14,7 +14,11 @@ export function LeaveDialog({ answer }: { answer: (choice: LeaveChoice) => void 
   const saveState = useEditor((s) => s.saveState);
   const error = useUi((s) => s.error);
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => dialog.current?.showModal(), []);
+  useEffect(() => {
+    dialog.current?.showModal();
+    // The browser would start on the first button, and Enter would throw the work away.
+    dialog.current?.querySelector<HTMLElement>('.primary')?.focus();
+  }, []);
   const title = doc?.file.workbook.title.trim() || 'Untitled workbook';
 
   const button = (choice: LeaveChoice, label: string, className?: string) => (

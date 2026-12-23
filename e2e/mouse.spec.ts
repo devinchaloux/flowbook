@@ -67,6 +67,9 @@ class Mouse {
   async click(target: Locator) {
     this.clicks += 1;
     await this.onCanvas(target);
+    // A "+" shows once its step is pointed at.
+    if (await target.evaluate((el) => el.matches('.quick-add')))
+      await target.locator('xpath=..').hover();
     await target.click();
   }
   async dblclick(target: Locator) {
@@ -81,6 +84,8 @@ class Mouse {
   /** Press on `handle`, move, and let go at `to`. */
   async drag(handle: Locator, to: { x: number; y: number }) {
     this.clicks += 1;
+    // A "+" shows once its step is pointed at.
+    await handle.locator('xpath=..').hover();
     await handle.hover();
     const at = center((await handle.boundingBox())!);
     await this.page.mouse.move(at.x, at.y);

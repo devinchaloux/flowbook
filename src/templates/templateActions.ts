@@ -31,7 +31,7 @@ function openNew(file: FlowbookFile, note: string, { saved = false } = {}) {
     savedFile: saved ? file : null,
   });
   useUi.getState().set({ error: null, conflict: null, templatesOpen: false });
-  editor().requestLayout(null, { fit: true });
+  editor().requestLayout(null, { fit: true, arriving: true });
   editor().note(note);
 }
 
@@ -68,7 +68,7 @@ export function addSheetFromTemplate(template: Template) {
     });
   } else editor().edit((f) => void f.sheets.push(sheet));
   editor().setActiveSheet(sheet.id);
-  editor().requestLayout(null, { fit: true });
+  editor().requestLayout(null, { fit: true, arriving: true });
   useUi.getState().set({ templatesOpen: false });
 }
 

@@ -129,7 +129,9 @@ test.describe('Fixes from the second UX review', () => {
     await typeLabel(page, 'How many employees does the company have?');
     await settled(page);
     const after = (await node(page, 'How many employees does the company have?').boundingBox())!;
-    expect(Math.abs(after.x - before.x)).toBeLessThan(3);
+    // Around its middle: a longer name makes it wider on both sides.
+    const middle = (box: typeof after) => box.x + box.width / 2;
+    expect(Math.abs(middle(after) - middle(before))).toBeLessThan(3);
     expect(Math.abs(after.y - before.y)).toBeLessThan(3);
   });
 });
