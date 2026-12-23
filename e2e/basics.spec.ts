@@ -122,9 +122,10 @@ test('copies the selected steps, or the sheet, as a picture', async ({ page, con
 
   await node(page, 'Second').click();
   await menu(page, 'Edit', 'Copy as picture');
-  await expect
-    .poll(async () => (await copied())?.height ?? sheet.height)
-    .toBeLessThan(sheet.height);
+  // Reading fails while the new picture is still being written, so try until it's there.
+  await expect(async () => {
+    expect((await copied())!.height).toBeLessThan(sheet.height);
+  }).toPass();
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 

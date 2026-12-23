@@ -15,7 +15,7 @@ const groups: { name: string; shortcuts: [string, string][] }[] = [
       [`${mod}+arrow`, 'Add a connected step in that direction'],
       ['Enter (on a group)', 'Add a step inside it'],
       ['A label ending in ?', 'Makes the step a decision with Yes and No'],
-      ['Paste a list', 'Each line becomes a step; indentation makes branches'],
+      ['Paste a list', 'Each line becomes the next step; lines under a question are its branches'],
     ],
   },
   {
@@ -46,7 +46,7 @@ const groups: { name: string; shortcuts: [string, string][] }[] = [
   {
     name: 'Select',
     shortcuts: [
-      ['Arrow keys', 'Move between steps'],
+      ['Arrow keys', 'Move along the flow and between branches'],
       ['Shift+Tab', 'Select the step before'],
       [`Shift+click or ${mod}+click`, 'Add a step to the selection'],
       ['Drag on empty space', 'Select an area'],

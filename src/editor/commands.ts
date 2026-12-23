@@ -43,6 +43,7 @@ import { useUi } from '../store/uiStore';
 import {
   actionPatterns,
   delayFromLabel,
+  isEndLabel,
   fieldsFromLabel,
   inferActionType,
   type ActionType,
@@ -166,10 +167,18 @@ export function questionType(node: { type: NodeType; label: string }): NodeType 
   return null;
 }
 
+/** A plain step called just "End" is where the flow ends. Null when it isn't. */
+export function endType(node: { type: NodeType; label: string }): NodeType | null {
+  if (!isEndLabel(node.label)) return null;
+  if (node.type === 'process') return 'terminal';
+  if (node.type === 'hubspot.action') return 'hubspot.end';
+  return null;
+}
+
 /**
  * Finish editing. A step whose new label ends in "?" becomes a decision and, if nothing
  * follows it yet, gets Yes and No branches: one undo step of its own, so Undo keeps the
- * label. "Wait 2 days" becomes a delay the same way. Returns the Yes branch it added, if any.
+ * label. "Wait 2 days" becomes a delay and "End" an end step the same way. Returns the Yes branch it added, if any.
  */
 export function commitEditing(): string | null {
   const editing = store().editing;
@@ -188,6 +197,18 @@ export function commitEditing(): string | null {
         if (!n) return;
         n.type = 'hubspot.delay';
         if (delay.delay) n.hubspot = { ...n.hubspot, ...delay };
+      },
+      { layout: true, anchor: editing.anchor ?? editing.id },
+    );
+  }
+  const end = childrenOf(sheet, node.id).length === 0 ? endType(node) : null;
+  if (end) {
+    store().editSheet(
+      (s) => {
+        const n = findNode(s, editing.id);
+        if (!n) return;
+        n.type = end;
+        delete n.hubspot;
       },
       { layout: true, anchor: editing.anchor ?? editing.id },
     );
@@ -229,6 +250,11 @@ export function cancelEditing() {
 // ---------------------------------------------------------------------------
 // Building
 
+/** An empty flowchart that starts with a HubSpot trigger is a HubSpot workflow. */
+function becomeHubspot(sheet: SheetData) {
+  if (sheet.nodes.length === 0 && sheet.kind === 'flowchart') sheet.kind = 'hubspotWorkflow';
+}
+
 /** Add a node where nothing is connected yet (empty sheet, double-click, toolbar). */
 export function addFreeNode(position: { x: number; y: number }, type?: NodeType) {
   const sheet = getActiveSheet();
@@ -238,14 +264,28 @@ export function addFreeNode(position: { x: number; y: number }, type?: NodeType)
     '',
     position,
   );
-  store().editSheet((s) => void s.nodes.push(node), {
-    layout: sheet.nodes.length > 0,
-    anchor: node.id,
-  });
+  store().editSheet(
+    (s) => {
+      if (node.type === 'hubspot.trigger') becomeHubspot(s);
+      s.nodes.push(node);
+    },
+    { layout: sheet.nodes.length > 0, anchor: node.id },
+  );
   startEditingNode(node.id, { isNew: true });
 }
 
-/** Enter: add the next step after the selected one. A decision with no branches gets Yes and No. */
+/** The first of these steps still waiting for a label. */
+const unnamed = (sheet: SheetData, ids: string[]) =>
+  ids.find((id) => {
+    const node = findNode(sheet, id);
+    return node && !node.label.trim() && !isContainer(node);
+  });
+
+/**
+ * Enter: add the next step after the selected one. A decision with no branches gets Yes and
+ * No. When a step after it is still unnamed (a fresh Yes, say), that one is named first, and
+ * when one step already follows, the new one goes in between.
+ */
 export function addChildOfSelection(type?: NodeType) {
   const id = singleSelectedNode();
   const sheet = getActiveSheet();
@@ -253,6 +293,20 @@ export function addChildOfSelection(type?: NodeType) {
   const parent = findNode(sheet, id);
   if (isContainer(parent)) {
     addInsideContainer(id, type);
+    return;
+  }
+  const after = childrenOf(sheet, id);
+  const blank = type ? undefined : unnamed(sheet, after);
+  if (blank) {
+    openBranch(id);
+    startEditingNode(blank);
+    return;
+  }
+  const between =
+    after.length === 1 && !isDecision(parent) && sheet.edges.find((e) => e.source === id);
+  if (between) {
+    openBranch(id);
+    insertOnConnector(between.id, type);
     return;
   }
   let created = '';
@@ -335,7 +389,19 @@ export function moveToContainer(nodeId: string, containerId: string | null) {
 /** Tab: add a branch beside the selected step, under the same parent. */
 export function addSiblingOfSelection() {
   const id = singleSelectedNode();
-  if (!id) return;
+  const sheet = getActiveSheet();
+  if (!id || !sheet) return;
+  const [parent] = parentsOf(sheet, id);
+  const blank =
+    parent &&
+    unnamed(
+      sheet,
+      childrenOf(sheet, parent).filter((other) => other !== id),
+    );
+  if (blank && findNode(sheet, id)!.label.trim()) {
+    startEditingNode(blank);
+    return;
+  }
   let created = '';
   const sizes = store().sizes;
   store().editSheet((s) => void (created = addSibling(s, id, { sizes })), {
@@ -705,18 +771,33 @@ export function copySelectionText(): string | null {
 }
 
 /**
+ * Read an outline for where it will go: a sheet, or under one of its steps. A list with a
+ * trigger on an empty flowchart is read as a HubSpot workflow.
+ */
+export function readOutline(text: string, sheet: SheetData, parent: FlowNodeData | undefined) {
+  const underDecision = isDecision(parent);
+  const read = (hubspot: boolean) => parseOutline(text, { hubspot, underDecision });
+  const hubspot = sheet.kind === 'hubspotWorkflow' || !!parent?.type.startsWith('hubspot.');
+  const items = read(hubspot);
+  if (hubspot || sheet.nodes.length > 0 || sheet.kind !== 'flowchart') return { items, hubspot };
+  if (!items.some((i) => i.type === 'hubspot.trigger')) return { items, hubspot };
+  return { items: read(true), hubspot: true };
+}
+
+/**
  * Add steps from an indented outline. With one step selected they hang from it; otherwise
  * they start at `origin`. Returns how many steps were added.
  */
 export function addOutlineText(text: string, origin: { x: number; y: number }): number {
   const sheet = getActiveSheet();
   if (!sheet) return 0;
-  const items = parseOutline(text, { hubspot: sheet.kind === 'hubspotWorkflow' });
   const parentId = singleSelectedNode() ?? undefined;
   const parent = parentId ? findNode(sheet, parentId) : undefined;
+  const { items, hubspot } = readOutline(text, sheet, parent);
   let ids: string[] = [];
   store().editSheet(
     (s) => {
+      if (hubspot) becomeHubspot(s);
       ids = addOutline(s, items, {
         origin: parent ? parent.position : origin,
         ...(parent ? { parentId: parent.id } : {}),

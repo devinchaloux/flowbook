@@ -16,6 +16,8 @@ A first-visit pass, from opening the app to a client reading their copy on a lap
 
 **M7** is fixed too: grouping keeps branches in order and at their usual distance, by laying out each group on its own first.
 
+A pass building a HubSpot workflow from an empty sheet, by hand and from a list, fixed: steps after a question stay HubSpot steps; Enter and Tab name a blank Yes or No before adding more; a next step goes between two connected ones (and makes room for itself on Freeform sheets); a step called "End" is an End step; arrow keys follow the flow; a pasted list connects its lines in order, reads Yes and No however they are written, and brings branches back together.
+
 ## Verdict
 
 Phases 6.1–6.4 fixed the structure. Scrolling, quick-add "+", context menus, the toolbar on the selection, the details panel that opens on demand, find and the menu bar all work. For someone who knows the keys, Flowbook is now fast: a 10-step HubSpot flow takes **1 click and 25 key presses** plus the step names.
