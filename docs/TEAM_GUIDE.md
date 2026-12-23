@@ -58,7 +58,7 @@ Clients don't need an account, Box access to the working file, or Flowbook insta
 
 ## Day to day
 
-- **Saving.** A new workbook shows **Save to Box** once you've changed it: save it into your Box folder. If you hadn't named the workbook, it takes the file's name. After that, Flowbook saves a moment after each change (turn this off under **File → Autosave**). **Ctrl+S** (Windows) or **Cmd+S** (Mac) saves now.
+- **Saving.** A new workbook shows **Save to computer** once you've changed it: save it into your Box folder in Finder or File Explorer, so the team can reach it. If you hadn't named the workbook, it takes the file's name. After that, Flowbook saves a moment after each change (turn this off under **File → Autosave**). **Ctrl+S** (Windows) or **Cmd+S** (Mac) saves now.
 - **Two people, one file.** Box doesn't merge changes. If someone saved after you opened the file, Flowbook says **"This file changed after you opened it"** and lets you choose: save yours as a copy, load theirs, or overwrite. Agree who edits which workbook.
 - **A closed tab or a crash.** Unsaved work comes back under **Unsaved work** on the start screen.
 - **Big flows.** Flowbook handles sheets of several hundred steps. Past about 150 steps, a flow is easier for clients to read as several sheets joined by link steps (the **Link** button on a step's toolbar).
