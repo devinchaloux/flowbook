@@ -203,6 +203,8 @@ function Entry({ entry, run }: { entry: MenuEntry; run: (action: () => unknown) 
       aria-keyshortcuts={entry.keys}
       disabled={entry.disabled}
       tabIndex={-1}
+      onPointerEnter={entry.prepare}
+      onFocus={entry.prepare}
       onClick={() => run(entry.run)}
     >
       <span className="menu-check" aria-hidden>

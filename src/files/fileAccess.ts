@@ -1,5 +1,6 @@
 import { createStore, del, get, set } from 'idb-keyval';
 import { FILE_EXTENSION } from '../format';
+import type { DriveFile } from './driveApi';
 import { deleteHandle, getHandle, putHandle } from './handleStore';
 
 /**
@@ -24,12 +25,15 @@ export interface OpenedFile {
   lastModified: number;
   /** Present only when the browser can save back to this file. */
   handle?: FileSystemFileHandle;
+  /** Present when the file is in Google Drive. */
+  drive?: DriveFile;
 }
 
 export interface SavedFile {
   name: string;
   lastModified: number;
   handle?: FileSystemFileHandle;
+  drive?: DriveFile;
   /** True when the browser could only download a copy. */
   downloaded: boolean;
 }
@@ -49,7 +53,8 @@ export function isAbort(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError';
 }
 
-async function readHandle(handle: FileSystemFileHandle): Promise<OpenedFile> {
+/** Read a file we already have. */
+export async function readHandle(handle: FileSystemFileHandle): Promise<OpenedFile> {
   const file = await handle.getFile();
   return {
     name: file.name,
@@ -222,6 +227,8 @@ export interface RecentFile {
   id: string;
   name: string;
   openedAt: number;
+  /** Set when it's in Google Drive. Then there is no handle. */
+  drive?: DriveFile;
 }
 
 /** Thrown when a recent file can't be reopened; the message says why and what to do. */
@@ -251,7 +258,7 @@ async function rememberRecent(handle: FileSystemFileHandle): Promise<void> {
   const existing = await listRecent();
   // Files in different folders can share a name, so compare the handles themselves.
   let id: string | undefined;
-  for (const item of existing.filter((i) => i.name === handle.name)) {
+  for (const item of existing.filter((i) => !i.drive && i.name === handle.name)) {
     const saved = await getHandle(handleKey(item.id));
     if (saved && (await saved.isSameEntry(handle))) {
       id = item.id;
@@ -260,8 +267,16 @@ async function rememberRecent(handle: FileSystemFileHandle): Promise<void> {
   }
   id ??= crypto.randomUUID();
   await putHandle(handleKey(id), handle);
-  const others = existing.filter((i) => i.id !== id);
-  const next = [{ id, name: handle.name, openedAt: Date.now() }, ...others];
+  await putFirst({ id, name: handle.name, openedAt: Date.now() });
+}
+
+export async function rememberRecentDrive(drive: DriveFile): Promise<void> {
+  await putFirst({ id: `drive:${drive.id}`, name: drive.name, openedAt: Date.now(), drive });
+}
+
+async function putFirst(item: RecentFile): Promise<void> {
+  if (!recentStore) return;
+  const next = [item, ...(await listRecent()).filter((i) => i.id !== item.id)];
   for (const dropped of next.slice(MAX_RECENT)) await deleteHandle(handleKey(dropped.id));
   await set(RECENT_KEY, next.slice(0, MAX_RECENT), recentStore);
 }

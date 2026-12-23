@@ -1,12 +1,14 @@
 import { Download, Redo2, Share2, SlidersHorizontal, Undo2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { LIMITS } from '../format';
-import { isDirty, useEditor } from '../store/editorStore';
+import { hasHome, isDirty, useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
 import { modKey } from '../shared/useCanvasZoom';
 import { MenuBar } from './MenuBar';
 import { supportsSaveInPlace } from '../files/fileAccess';
-import { save } from '../files/fileActions';
+import { prepareDrive } from '../files/driveAuth';
+import { driveAvailable } from '../files/driveConfig';
+import { save, saveAs, saveToDrive } from '../files/fileActions';
 
 /**
  * The app bar: the app's name, its menus, the workbook's name and settings, then undo and
@@ -76,21 +78,25 @@ function SaveStatus() {
   if (saveState === 'saving') text = 'Saving…';
   else if (saveState === 'conflict') text = 'File changed by someone else';
   else if (saveState === 'error') text = 'Not saved: click Save';
-  else if (isDirty(doc)) text = doc.handle ? 'Unsaved changes' : 'Not saved yet';
+  else if (saveState === 'signin') text = 'Not saved';
+  else if (isDirty(doc)) text = hasHome(doc) ? 'Unsaved changes' : 'Not saved yet';
   else
     text = doc.savedAt
-      ? `Saved ${doc.savedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+      ? `Saved ${doc.drive ? 'to Drive ' : ''}${doc.savedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
       : 'No changes';
   // A workbook that has never been saved can't autosave: once it has changes, ask for the
   // first save.
-  const firstSave = !doc.handle && changed && saveState === 'idle';
+  const firstSave = !hasHome(doc) && changed && saveState === 'idle';
   return (
-    <div className={`save-status save-${saveState}`} title={doc.fileName}>
+    <div
+      className={`save-status save-${saveState}${firstSave && driveAvailable ? ' two-places' : ''}`}
+      title={doc.fileName}
+    >
       <span aria-live="polite">{text}</span>
       {firstSave && (
         <button
           className="first-save"
-          onClick={() => void save()}
+          onClick={() => void saveAs()}
           title={
             supportsSaveInPlace
               ? 'Save to your Box folder to keep your work. After that, Flowbook saves as you go.'
@@ -98,6 +104,26 @@ function SaveStatus() {
           }
         >
           {supportsSaveInPlace ? 'Save to Box' : 'Download a copy'}
+        </button>
+      )}
+      {firstSave && driveAvailable && (
+        <button
+          className="first-save"
+          onPointerEnter={prepareDrive}
+          onFocus={prepareDrive}
+          onClick={() => void saveToDrive()}
+          title="Save to Google Drive to keep your work. After that, Flowbook saves as you go."
+        >
+          Save to Drive
+        </button>
+      )}
+      {saveState === 'signin' && (
+        <button
+          className="first-save"
+          onClick={() => void save()}
+          title="Google asks apps to sign in again about once an hour. Your changes are kept in this browser until then."
+        >
+          Reconnect to Drive
         </button>
       )}
     </div>

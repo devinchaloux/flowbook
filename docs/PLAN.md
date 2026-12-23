@@ -323,6 +323,7 @@ A review after Phase 5 found the editor slow to use: it is built like a form wit
 | 2026-12-21 | **Deleting a step closes the gap only when there is one way to.** What led to it then leads to the one step that followed, keeping its label. When several steps followed, they stay unconnected and a notice offers Undo or deleting them too.            |
 | 2026-12-21 | **Format additions for Create task:** HubSpot fields gain an optional `assignee` and `due`. Other actions rename the existing `value` on screen only. All optional, so no version bump.                                                                    |
 | 2026-12-22 | **Format additions for handoffs:** steps gain an optional `openQuestion` (clients see it) and `internalNotes` (removed when a client copy is made). Both optional, so no version bump. The workbook summary is worked out from the steps and never stored. |
+| 2026-12-23 | **Google Drive is in V1; Box sign-in waits for V2 or later.** Drive works from the browser alone, while Box needs a server to hold a secret. Flowbook asks only for files it made or that were picked in it. See [`GOOGLE_DRIVE.md`](GOOGLE_DRIVE.md).     |
 
 ## 8. Open questions (none block Phase 0)
 

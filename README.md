@@ -8,7 +8,7 @@ Flowbook works like a spreadsheet workbook. A **workbook** holds many **sheets**
 
 ## How it works
 
-- **No accounts, no database.** Flowbook is a web app hosted for free on GitHub Pages, and it installs as an app that works offline. A workbook is a `.flowbook` file you keep in Box, and you open and save it like a document. Who can see and edit it is set by the Box folder.
+- **No accounts, no database.** Flowbook is a web app hosted for free on GitHub Pages, and it installs as an app that works offline. A workbook is a `.flowbook` file you keep in Box, and you open and save it like a document. Who can see and edit it is set by the Box folder. It can also open from and save to Google Drive, once set up ([`docs/GOOGLE_DRIVE.md`](docs/GOOGLE_DRIVE.md)).
 - **Build fast.** Use the keyboard to add nodes and branches, and let auto-layout keep the diagram tidy. You can also paste an indented outline to turn it into a tree, or start from a template.
 - **Speak RevOps.** It has node types for enrollment triggers, if/then branches, delays, property updates, tasks, emails and links to other workflows. Group steps or put them in swimlanes, and link a step to another sheet.
 - **Read-only deliverables for clients.** Export the whole workbook or chosen sheets as:
@@ -68,7 +68,7 @@ Folders build on each other in one direction, and `npm run lint` checks it: the 
 
 ## Public repository: what not to commit
 
-This repository is public. The **code** is public, but **workbooks never come here**. They stay in Box, and the app never sends them to a server.
+This repository is public. The **code** is public, but **workbooks never come here**. They stay in Box, on your computer or in your own Google Drive. The app sends them nowhere else.
 
 - Never commit `.flowbook` files from real work, client exports, screenshots or HubSpot data.
 - Never commit secrets.

@@ -27,6 +27,11 @@ export default defineConfig({
   webServer: {
     command: `npm run build && npx vite preview --port ${port} --strictPort`,
     url: `http://localhost:${port}/flowbook/`,
+    // Made-up values, so Google Drive is on. The Drive tests answer in Google's place.
+    env: {
+      VITE_GOOGLE_CLIENT_ID: '1234567890-test.apps.googleusercontent.com',
+      VITE_GOOGLE_API_KEY: 'test-key',
+    },
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },
