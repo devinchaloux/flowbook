@@ -1,5 +1,6 @@
 import {
   createSheet,
+  HUBSPOT_LIMITS,
   type ContainerStyle,
   type FlowNodeData,
   type NodeType,
@@ -882,7 +883,7 @@ function fillActionFields(node: FlowNodeData) {
   if (!hubspot.actionType && !node.hubspot) return;
   for (const [key, value] of Object.entries(fields ?? {})) {
     const k = key as 'objectType' | 'property' | 'value';
-    if (value) hubspot[k] = value;
+    if (value) hubspot[k] = value.slice(0, HUBSPOT_LIMITS[k]);
     else delete hubspot[k];
   }
   if (!hubspot.actionType) delete hubspot.actionType;

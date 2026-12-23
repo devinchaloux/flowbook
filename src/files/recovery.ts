@@ -1,4 +1,4 @@
-import { createStore, del, entries, set } from 'idb-keyval';
+import { createStore, del, entries, get, set } from 'idb-keyval';
 import { deleteHandle, getHandle, putHandle } from './handleStore';
 
 /**
@@ -38,6 +38,10 @@ export async function deleteDraft(workbookId: string): Promise<void> {
   if (!store) return;
   await del(workbookId, store);
   await deleteHandle(handleKey(workbookId));
+}
+
+export async function getDraft(workbookId: string): Promise<RecoveryDraft | undefined> {
+  return store ? get<RecoveryDraft>(workbookId, store) : undefined;
 }
 
 export async function listDrafts(): Promise<RecoveryDraft[]> {
