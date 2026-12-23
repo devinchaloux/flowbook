@@ -1516,3 +1516,10 @@ dialog.settings[aria-label='Settings'] .tab-panel {
   stroke-width: 1px;
   vector-effect: non-scaling-stroke;
 }
+
+/* The diagram itself is in the workbook's font, as clients see it; the tools around it aren't. */
+.canvas .react-flow__nodes,
+.canvas .react-flow__edgelabel-renderer,
+.canvas .legend {
+  font-family: var(--brand-font);
+}

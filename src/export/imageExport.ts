@@ -1,12 +1,14 @@
 import type { BrandThemeData, FlowbookFile, SheetData } from '../format';
-import { brandStyle, fontStacks } from '../shared/brand';
+import { brandStyle, fontStackOf } from '../shared/brand';
+import { typefaceCss, typefaceReady } from '../shared/typefaceFiles';
+import { typefaceOf } from '../shared/typefaces';
 import { toSvg } from './drawing';
 import { drawSheet, type ExportState, type SheetDrawing } from './sheetDrawing';
 
 /**
  * PNG and SVG pictures of one sheet, for slides and documents. Both are drawn from the same
- * shapes as the PDF, with the brand's font (one already on the computer, so the SVG shows it
- * on most machines) and a white background.
+ * shapes as the PDF, with the brand's font and a white background. A font that comes with Flowbook
+ * travels inside the SVG.
  */
 
 export type ImageFormat = 'png' | 'svg';
@@ -14,7 +16,7 @@ export type ImageFormat = 'png' | 'svg';
 export function exportStyle(theme: BrandThemeData | undefined, fontFamily?: string) {
   return {
     ...brandStyle(theme),
-    fontFamily: fontFamily ?? fontStacks[theme?.font ?? 'system'],
+    fontFamily: fontFamily ?? fontStackOf(theme),
   } as React.CSSProperties;
 }
 
@@ -29,6 +31,8 @@ export async function sheetSvg(
   { legend = true }: { legend?: boolean } = {},
 ): Promise<{ svg: string; drawing: SheetDrawing }> {
   const theme = file.workbook.theme;
+  const typeface = typefaceOf(theme);
+  await typefaceReady(typeface);
   const drawing = await drawSheet(sheet, {
     state,
     style: exportStyle(theme),
@@ -36,7 +40,8 @@ export async function sheetSvg(
     legend,
   });
   const svg = toSvg(drawing, {
-    fontFamily: fontStacks[theme?.font ?? 'system'],
+    fontFamily: fontStackOf(theme),
+    fontCss: typeface && (await typefaceCss(typeface)),
     background: '#ffffff',
     title: sheet.title,
   });

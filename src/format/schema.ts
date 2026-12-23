@@ -66,7 +66,10 @@ export const BrandTheme = z.object({
     .default('#2f5bd3'),
   /** Plain white header, or a header in the main color. */
   header: HeaderStyle.default('light'),
+  /** A font on the reader's computer; also what shows if `typeface` isn't known. */
   font: BrandFont.default('system'),
+  /** A font that comes with Flowbook (see typefaces.ts). Any text, so that new ones can be added. */
+  typeface: z.string().max(40).optional(),
 });
 
 export const Point = z.object({ x: z.number(), y: z.number() });
