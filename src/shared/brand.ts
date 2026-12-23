@@ -1,6 +1,7 @@
 import type { BrandFont, BrandThemeData } from '../format';
+import { typefaceOf, typefaces } from './typefaces';
 
-/** Font choices use fonts already on the reader's computer, so nothing is downloaded. */
+/** Fonts already on the reader's computer, so they differ from one computer to the next. */
 export const fontStacks: Record<BrandFont, string> = {
   system: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
   humanist: "Seravek, 'Gill Sans Nova', Ubuntu, Calibri, 'DejaVu Sans', sans-serif",
@@ -9,11 +10,19 @@ export const fontStacks: Record<BrandFont, string> = {
 };
 
 export const fontNames: Record<BrandFont, string> = {
-  system: 'Clean',
+  system: 'Clean (default)',
   humanist: 'Humanist',
   geometric: 'Geometric',
   serif: 'Serif',
 };
+
+/** The CSS font for a brand: its typeface, or a font on the reader's computer. */
+export function fontStackOf(theme: BrandThemeData | undefined): string {
+  const id = typefaceOf(theme);
+  if (!id) return fontStacks[theme?.font ?? 'system'];
+  // Characters it lacks, such as arrows in some typefaces, come from the computer's font.
+  return `'${typefaces[id].family}', ${fontStacks.system}`;
+}
 
 export const DEFAULT_PRIMARY = '#2f5bd3';
 
@@ -67,6 +76,6 @@ export function brandStyle(theme: BrandThemeData | undefined): Record<string, st
     '--accent-ink': inkOn(primary),
     '--accent-text': readableOnWhite(primary),
     '--accent-soft': `rgba(${r}, ${g}, ${b}, 0.12)`,
-    '--brand-font': fontStacks[theme?.font ?? 'system'],
+    '--brand-font': fontStackOf(theme),
   };
 }

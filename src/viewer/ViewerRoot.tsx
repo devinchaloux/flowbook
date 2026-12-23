@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { parseFlowbook, type FlowbookFile } from '../format';
 import { decodeFragment } from '../share/link';
+import { typefaceReady } from '../shared/typefaceFiles';
+import { typefaceOf } from '../shared/typefaces';
 import { documentPart } from './sheetHistory';
 import { ViewerApp } from './ViewerApp';
 
@@ -11,11 +13,17 @@ import { ViewerApp } from './ViewerApp';
  */
 const embeddedData = () => document.getElementById('flowbook-data')?.textContent?.trim();
 
-async function loadSnapshot(): Promise<FlowbookFile | null> {
+async function readSnapshot(): Promise<FlowbookFile | null> {
   const embedded = embeddedData();
   if (embedded) return parseFlowbook(embedded);
   if (documentPart(location.hash)) return decodeFragment(location.hash);
   return null;
+}
+
+async function loadSnapshot(): Promise<FlowbookFile | null> {
+  const file = await readSnapshot();
+  await typefaceReady(typefaceOf(file?.workbook.theme));
+  return file;
 }
 
 export function ViewerRoot() {
