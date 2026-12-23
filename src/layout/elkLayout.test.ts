@@ -182,6 +182,23 @@ describe('computeLayout', () => {
     },
   );
 
+  it.each([['goal first'], ['trigger first']])(
+    'keeps each goal just before its own flow: %s',
+    async (listed) => {
+      const sheet = createSheet('Test', 'hubspotWorkflow');
+      const labels = ['1', '2'].map((n) => {
+        const goal = makeNode('hubspot.goal', `Goal ${n}`, { x: 0, y: 0 });
+        const trigger = makeNode('hubspot.trigger', `Flow ${n}`, { x: 0, y: 0 });
+        sheet.nodes.push(...(listed === 'goal first' ? [goal, trigger] : [trigger, goal]));
+        addChild(sheet, trigger.id, { label: 'Step' });
+        return [goal, trigger];
+      });
+      const p = await computeLayout(sheet, {});
+      const x = labels.flat().map((n) => p[n.id]!.x);
+      expect(x).toEqual([...x].sort((a, b) => a - b));
+    },
+  );
+
   it('folds many loose steps into rows, and keeps a goal beside its flow', async () => {
     const sheet = createSheet('Test');
     for (let i = 0; i < 9; i++) sheet.nodes.push(makeNode('process', `${i}`, { x: 0, y: 0 }));

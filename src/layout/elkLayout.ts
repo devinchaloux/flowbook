@@ -209,9 +209,11 @@ function placeFlows(result: ElkNode, sheet: SheetData, groupOf: Map<string, stri
 
   const types = new Map(sheet.nodes.map((n) => [n.id, n.type]));
   const isGoal = (f: ElkNode[]) => f.length === 1 && types.get(f[0]!.id) === 'hubspot.goal';
+  // A sheet that opens with a goal lists each one before its flow already.
+  const goalsFirst = isGoal([...flows.values()][0]!);
   const ordered: ElkNode[][] = [];
   for (const f of flows.values()) {
-    if (isGoal(f) && ordered.length) ordered.splice(-1, 0, f);
+    if (isGoal(f) && ordered.length && !goalsFirst) ordered.splice(-1, 0, f);
     else ordered.push(f);
   }
 
