@@ -22,6 +22,7 @@ import {
   addSibling,
   childrenOf,
   connect,
+  descendantsOf,
   findNode,
   flowOf,
   insertBefore,
@@ -37,6 +38,7 @@ import {
 } from '../model/graph';
 import { collapsibleSteps, hiddenAfter } from '../model/branches';
 import { deleteElements, type Deletion } from '../model/deleteSteps';
+import { moveInRun, placeInRun, type DropSpot } from '../model/moveStep';
 import { nearestInDirection, type Direction } from '../model/navigation';
 import { addOutline, parseOutline } from '../model/outline';
 import {
@@ -1071,14 +1073,39 @@ export function tidyUp(options: { fit?: boolean } = {}) {
 
 export const NEW_NODE_OFFSET = { x: DEFAULT_SIZE.width / 2, y: DEFAULT_SIZE.height / 2 };
 
+/** Where a drop would move one step by itself. A collapsed one always brings its branch. */
+function placeAlone(sheet: SheetData, nodeId: string, spot: DropSpot): DropSpot | null {
+  return getCollapsed().has(nodeId) ? null : placeInRun(sheet, nodeId, spot);
+}
+
+/** Whether letting go of a dragged step here does anything, so the spot can be shown. */
+export function canDrop(nodeId: string, spot: DropSpot): boolean {
+  const sheet = getActiveSheet();
+  if (!sheet) return false;
+  if (placeAlone(sheet, nodeId, spot)) return true;
+  // With what follows it, a step can go under any step that isn't one of those.
+  return spot.kind === 'onto' && !descendantsOf(sheet, nodeId).has(spot.id);
+}
+
 /**
- * A step let go after a drag on a Tidy sheet. Dropped on another step, it follows that step
- * (bringing what follows it); dropped elsewhere, it takes its new place among the steps
- * beside it. Either way, layout then puts every step back in tidy rows.
+ * A step let go after a drag on a Tidy sheet. Dropped into a run (on a connector, say), it
+ * moves there by itself. Dropped on another step, it follows that step (bringing what follows
+ * it); dropped elsewhere, it takes its new place among the steps beside it. Either way,
+ * layout then puts every step back in tidy rows.
  */
-export function dropInTidy(nodeId: string, onto: string | null, merge: string) {
+export function dropInTidy(nodeId: string, spot: DropSpot | null, merge: string) {
   const sheet = getActiveSheet();
   if (!sheet || !findNode(sheet, nodeId)) return;
+  const place = spot && placeAlone(sheet, nodeId, spot);
+  if (place) {
+    const still =
+      place.kind === 'edge' ? sheet.edges.find((e) => e.id === place.id)!.source : place.id;
+    if (place.kind !== 'before') openBranch(still);
+    store().editSheet((s) => void moveInRun(s, nodeId, place), { merge });
+    store().requestLayout(still);
+    return;
+  }
+  const onto = spot?.kind === 'onto' ? spot.id : null;
   if (onto) openBranch(onto);
   const [parent] = parentsOf(sheet, nodeId);
   const sizes = store().sizes;

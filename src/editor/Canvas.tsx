@@ -20,6 +20,7 @@ import { preloadLayout } from '../layout/elkLayout';
 import { collapsibleSteps, positionsOf } from '../model/branches';
 import { containerRects, isContainer, updateMembership } from '../model/containers';
 import { DEFAULT_SIZE, childrenOf, descendantsOf, findNode, sizeOf } from '../model/graph';
+import type { DropSpot } from '../model/moveStep';
 import type { Guide } from '../model/guides';
 import {
   getActiveSheet,
@@ -35,6 +36,7 @@ import {
   addFreeNode,
   alignSelection,
   connectNodes,
+  canDrop,
   dropInTidy,
   movingBranches,
   reconnect,
@@ -136,6 +138,9 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
   const wrapper = useRef<HTMLDivElement>(null);
   const dragSession = useRef(0);
   const dragging = useRef(false);
+  // The step being dragged over a Tidy sheet: connectors don't make way for it, or the one it
+  // is about to land on would slip out from under it.
+  const [lifted, setLifted] = useState<string | null>(null);
   // Dragging a step to an edge scrolls the canvas, but not a step that was already there.
   const [scrollsAtEdge, setScrollsAtEdge] = useState(true);
   const freeform = sheet.layoutMode === 'freeform';
@@ -235,11 +240,11 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
 
   const ways = useMemo(() => {
     const steps = shown.sheet.nodes
-      .filter((n) => !isContainer(n))
+      .filter((n) => !isContainer(n) && n.id !== lifted)
       .map((n) => [n.id, { ...n.position, ...sizeOf(sizes, n.id) }] as const);
     const groups = groupBoxes(shown.sheet.nodes, containerRects(shown.sheet, sizes));
     return routeEdges(shown.sheet.edges, new Map(steps), sheet.layoutDirection, groups);
-  }, [shown.sheet, sizes, sheet.layoutDirection]);
+  }, [shown.sheet, sizes, sheet.layoutDirection, lifted]);
 
   const edges = useMemo((): LabeledFlowEdge[] => {
     const selected = new Set(selection.edges);
@@ -433,10 +438,18 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         }}
         onNodeDrag={(event, node, dragged) => {
           if (freeform) return;
-          showDropTarget(dragged.length === 1 ? dropTargetOf(event, node.id) : null);
+          if (dragged.length !== 1 || node.type !== 'shape') return showDropTarget(null);
+          if (lifted !== node.id) setLifted(node.id);
+          showDropTarget(dropSpotOf(event, node.id, down));
         }}
         onNodeDragStop={(event, node, dragged) => {
           dragging.current = false;
+          // Found before anything moves: connectors go round the step again once it is let go.
+          const spot =
+            !freeform && dragged.length === 1 && node.type === 'shape'
+              ? dropSpotOf(event, node.id, down)
+              : null;
+          setLifted(null);
           setGuides([]);
           const store = useEditor.getState();
           const merge = `drag:${dragSession.current}`;
@@ -456,7 +469,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
           if (freeform) return;
           showDropTarget(null);
           if (dragged.length === 1 && node.type === 'shape') {
-            dropInTidy(node.id, dropTargetOf(event, node.id), merge);
+            dropInTidy(node.id, spot, merge);
           } else {
             // Several steps or a group: Tidy puts them back where they belong.
             store.requestLayout(node.id);
@@ -624,28 +637,88 @@ function ZoomLevel({ canvas }: { canvas: React.RefObject<HTMLDivElement | null> 
   return null;
 }
 
-/** The step under the pointer during a drag, other than the one being dragged. */
-function dropTargetOf(event: MouseEvent | TouchEvent, dragged: string): string | null {
+/** How near a connector the pointer has to be for a dragged step to land on it, in pixels. */
+const NEAR_EDGE = 30;
+/** How far past the first or last step of a run still counts as its start or end. */
+const PAST_END = 90;
+
+/** What a dragged step would land on if it were let go here, if that does anything. */
+function dropSpotOf(
+  event: MouseEvent | TouchEvent,
+  dragged: string,
+  down: boolean,
+): DropSpot | null {
   const point = 'changedTouches' in event ? event.changedTouches[0]! : event;
-  for (const el of document.elementsFromPoint(point.clientX, point.clientY)) {
-    const step = el.closest<HTMLElement>('.react-flow__node-shape');
-    if (!step || step.dataset.id === dragged) continue;
-    const id = step.dataset.id ?? null;
-    // A step can't go under one that follows it, so that one isn't a place to drop it.
+  const at = { x: point.clientX, y: point.clientY };
+  for (const el of document.elementsFromPoint(at.x, at.y)) {
+    const id = el.closest<HTMLElement>('.react-flow__node-shape')?.dataset.id;
+    if (!id || id === dragged) continue;
+    const spot: DropSpot = { kind: 'onto', id };
+    return canDrop(dragged, spot) ? spot : null;
+  }
+
+  let best: DropSpot | null = null;
+  let nearest = NEAR_EDGE;
+  for (const el of document.querySelectorAll<SVGElement>('.react-flow__edge')) {
+    const spot: DropSpot = { kind: 'edge', id: el.dataset.id ?? '' };
+    const path = el.querySelector<SVGPathElement>('.edge-path');
+    const away = path ? distanceTo(path, at, nearest) : Infinity;
+    if (away >= nearest || !canDrop(dragged, spot)) continue;
+    best = spot;
+    nearest = away;
+  }
+  if (best) return best;
+
+  // Just past the end of its run, or just before the start.
+  for (const el of document.querySelectorAll<HTMLElement>('.react-flow__node-shape')) {
+    const id = el.dataset.id;
+    if (!id || id === dragged) continue;
+    const box = el.getBoundingClientRect();
+    const beside = down ? at.x < box.left || at.x > box.right : at.y < box.top || at.y > box.bottom;
+    if (beside) continue;
+    const after = down ? at.y - box.bottom : at.x - box.right;
+    const before = down ? box.top - at.y : box.left - at.x;
+    const kind = after >= 0 && after < PAST_END ? 'onto' : 'before';
+    if (kind === 'before' && !(before >= 0 && before < PAST_END)) continue;
+    // Past the end of another run isn't on it: only its own run goes on into the space there.
     const sheet = getActiveSheet();
-    return id && sheet && descendantsOf(sheet, dragged).has(id) ? null : id;
+    if (kind === 'onto' && !(sheet && descendantsOf(sheet, dragged).has(id))) continue;
+    if (kind === 'onto' && childrenOf(sheet!, id).length) continue;
+    if (canDrop(dragged, { kind, id })) return { kind, id };
   }
   return null;
 }
 
-/** Outline the step a dragged step would be dropped onto. */
-function showDropTarget(id: string | null) {
-  for (const el of document.querySelectorAll('.react-flow__node.drop-target'))
-    if (el instanceof HTMLElement && el.dataset.id !== id) el.classList.remove('drop-target');
-  if (id)
-    document
-      .querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"]`)
-      ?.classList.add('drop-target');
+/** How far a point on screen is from a connector as drawn. Infinity when it isn't `within`. */
+function distanceTo(path: SVGPathElement, at: { x: number; y: number }, within: number): number {
+  const box = path.getBoundingClientRect();
+  if (at.x < box.left - within || at.x > box.right + within) return Infinity;
+  if (at.y < box.top - within || at.y > box.bottom + within) return Infinity;
+  const matrix = path.getScreenCTM();
+  if (!matrix) return Infinity;
+  const length = path.getTotalLength();
+  const step = Math.max(6, length / 100);
+  let least = Infinity;
+  for (let along = 0; along <= length; along += step) {
+    const p = path.getPointAtLength(along).matrixTransform(matrix);
+    least = Math.min(least, Math.hypot(p.x - at.x, p.y - at.y));
+  }
+  return least;
+}
+
+/**
+ * Mark the step or connector a dragged step would land on. An attribute rather than a class:
+ * React Flow writes a connector's classes again when the pointer reaches it.
+ */
+function showDropTarget(spot: DropSpot | null) {
+  const target = spot
+    ? document.querySelector(
+        `.react-flow__${spot.kind === 'edge' ? 'edge' : 'node'}[data-id="${CSS.escape(spot.id)}"]`,
+      )
+    : null;
+  for (const el of document.querySelectorAll('[data-drop-target]'))
+    if (el !== target) el.removeAttribute('data-drop-target');
+  target?.setAttribute('data-drop-target', '');
 }
 
 /** Where a dragged "+" or connector end was let go, and the step there, if any. */

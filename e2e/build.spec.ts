@@ -131,11 +131,9 @@ test.describe('Building a workflow from an empty sheet', () => {
     await expect(nodes(page)).toHaveCount(0);
   });
 
-  test('a dragged step passes over the others, and a step after it is no place to drop it', async ({
-    page,
-  }) => {
+  test('a dragged step passes over the others, and a trigger stays first', async ({ page }) => {
     await newWorkbook(page);
-    await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: /^A HubSpot workflow/ }).click();
     await typeLabel(page, 'First', 'Tab');
     await typeLabel(page, 'Second');
     await settled(page);
@@ -149,7 +147,7 @@ test.describe('Building a workflow from an empty sheet', () => {
       to,
     );
     expect(over).toContain('First');
-    await expect(page.locator('.drop-target')).toHaveCount(0);
+    await expect(page.locator('[data-drop-target]')).toHaveCount(0);
     await page.mouse.up();
     await settled(page);
     await expect.poll(async () => (await middle(page, 'First')).y).toBeLessThan(to.y - 40);
