@@ -90,7 +90,7 @@ test.describe('RevOps kit and faster building', () => {
       .fill(
         '[Delay] 2 days\n  ? Owner responded\n    Yes: [End] Done\n    No: Rotate owner to the backup queue\n    > Backup queue is the team lead',
       );
-    await expect(dialog.getByRole('status')).toHaveText(
+    await expect(dialog.getByRole('status', { name: 'Steps to add' })).toHaveText(
       '4 steps, 1 decision, under “Send internal notification to the SMB manager”',
     );
     await dialog.getByRole('button', { name: 'Add steps' }).click();
@@ -112,6 +112,46 @@ test.describe('RevOps kit and faster building', () => {
     await typeLabel(page, 'Create task: Call within 4 hours', 'Tab');
     await typeLabel(page, 'Send email: Intro from the new owner');
     await expect(nodes(page)).toHaveCount(25);
+  });
+
+  test('a transcript goes out with AI instructions, and the answer comes back as steps', async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const copied = () => page.evaluate(() => navigator.clipboard.readText());
+    await newWorkbook(page);
+    await page.getByRole('button', { name: 'Paste a list…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Steps from a list' });
+    const list = dialog.getByRole('textbox', { name: 'List', exact: true });
+
+    // With nothing pasted, the instructions go out on their own.
+    await dialog.getByRole('button', { name: 'Copy AI instructions' }).click();
+    await expect(dialog.getByText(/^Copied\. Paste into Claude/)).toBeVisible();
+    expect(await copied()).not.toContain('The text to use:');
+
+    // A transcript pasted into the box goes along with them.
+    await list.fill(
+      '00:01 Dana: So a form comes in.\n00:09 Sam: Then who picks it up?\n00:14 Dana: Whoever is free.',
+    );
+    await dialog.getByRole('button', { name: 'Copy text with AI instructions' }).click();
+    await expect(dialog.getByText(/^Copied\. Paste into Claude/)).toBeVisible();
+    expect(await copied()).toContain('Whoever is free.');
+
+    // The box is ready for the answer, which can be the assistant's whole reply.
+    await expect(list).toBeFocused();
+    await page.evaluate(() =>
+      navigator.clipboard.writeText(
+        'Here is the list:\n\n```\nTrigger: Form comes in\nRotate owner among free reps\n> Question: Who counts as free?\n```\n\nAnything else?',
+      ),
+    );
+    await page.keyboard.press('ControlOrMeta+v');
+    await expect(dialog.getByRole('status', { name: 'Steps to add' })).toHaveText('2 steps');
+    await dialog.getByRole('button', { name: 'Add steps' }).click();
+    await expect(nodes(page)).toHaveCount(2);
+    await expect(
+      node(page, 'Rotate owner among free reps').getByTitle('Open question: Who counts as free?'),
+    ).toBeVisible();
   });
 
   test('pasting a bulleted list onto the canvas builds the tree', async ({ page }) => {

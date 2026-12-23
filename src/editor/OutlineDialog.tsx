@@ -1,9 +1,11 @@
+import { Copy } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { findNode } from '../model/graph';
 import { countSteps } from '../model/outline';
 import { useActiveSheet, useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
 import { addOutlineText, readOutline } from './commands';
+import { instructionsFor, readsLikeProse } from './listInstructions';
 
 /**
  * Type or paste an indented list and get steps. Pasting text straight onto the canvas does
@@ -16,17 +18,31 @@ export function OutlineDialog({ origin }: { origin: () => { x: number; y: number
   );
   const dialog = useRef<HTMLDialogElement>(null);
   const [text, setText] = useState('');
+  const list = useRef<HTMLTextAreaElement>(null);
+  const [copied, setCopied] = useState<'yes' | 'refused' | null>(null);
   const close = () => useUi.getState().set({ outlineOpen: false });
   useEffect(() => dialog.current?.showModal(), []);
 
-  // An empty flowchart becomes a HubSpot workflow when the list has a trigger, so show one.
-  const hubspot =
-    sheet?.kind === 'hubspotWorkflow' || (sheet?.kind === 'flowchart' && !sheet.nodes.length);
+  const hubspot = sheet?.kind === 'hubspotWorkflow';
   const parent = sheet && selected ? findNode(sheet, selected) : undefined;
   const counts = useMemo(
     () => countSteps(sheet ? readOutline(text, sheet, parent).items : []),
     [text, sheet, parent],
   );
+  const prose = useMemo(() => readsLikeProse(text), [text]);
+  const instructions = instructionsFor(prose ? text : '');
+
+  async function copyInstructions() {
+    try {
+      await navigator.clipboard.writeText(instructions);
+      setCopied('yes');
+      // Ready for the answer: pasting it replaces what is there.
+      list.current?.focus();
+      list.current?.select();
+    } catch {
+      setCopied('refused');
+    }
+  }
   const parentLabel = parent?.label;
   if (!sheet) return null;
 
@@ -42,7 +58,37 @@ export function OutlineDialog({ origin }: { origin: () => { x: number; y: number
         Type or paste a list. Each line becomes the next step, and the lines indented under a
         question are its branches. You can also paste a list straight onto the canvas.
       </p>
+      <div className="outline-ai">
+        <p>
+          <strong>Have a call transcript or notes?</strong>{' '}
+          <span role="status">
+            {copied === 'yes'
+              ? 'Copied. Paste into Claude, ChatGPT or another assistant' +
+                (prose ? '' : ' with your transcript') +
+                ', then paste its answer below.'
+              : copied === 'refused'
+                ? 'The browser didn’t allow copying. Select the instructions below and copy them.'
+                : prose
+                  ? 'This doesn’t look like a list yet. Copy it with instructions for an AI assistant, which will write the list.'
+                  : 'Copy these instructions for an AI assistant, and it will write the list for you.'}
+          </span>
+        </p>
+        <button onClick={() => void copyInstructions()}>
+          <Copy size={15} aria-hidden />
+          {prose ? 'Copy text with AI instructions' : 'Copy AI instructions'}
+        </button>
+      </div>
+      {copied === 'refused' && (
+        <textarea
+          aria-label="AI instructions"
+          rows={4}
+          readOnly
+          value={instructions}
+          onFocus={(e) => e.target.select()}
+        />
+      )}
       <textarea
+        ref={list}
         aria-label="List"
         rows={12}
         value={text}
@@ -53,7 +99,10 @@ export function OutlineDialog({ origin }: { origin: () => { x: number; y: number
             ? 'Trigger: Contact submits demo form\nSet property: Lead status = New\nIs it a large company?\n  Yes:\n    Rotate owner among Enterprise reps\n    Wait 1 day\n  No: Send email: Welcome\nCreate task: Follow up'
             : 'New lead comes in\nIs the owner assigned?\n  Yes: Notify the owner\n  No:\n    Assign by territory\n    > Uses the region property\nCall within a day'
         }
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value);
+          setCopied(null);
+        }}
       />
       <details className="outline-help">
         <summary>How to write it</summary>
@@ -76,11 +125,15 @@ export function OutlineDialog({ origin }: { origin: () => { x: number; y: number
             <code>[Trigger]</code>). A line that only says <code>End</code> ends that branch.
           </li>
           <li>
-            <code>&gt; text</code> adds notes to the step above.
+            To make an empty sheet a HubSpot workflow, start the list with <code>Trigger:</code>.
+          </li>
+          <li>
+            <code>&gt; text</code> adds notes to the step above, and{' '}
+            <code>&gt; Question: text</code> adds an open question.
           </li>
         </ul>
       </details>
-      <p className="muted" role="status">
+      <p className="muted" role="status" aria-label="Steps to add">
         {counts.steps === 0
           ? 'Nothing to add yet.'
           : `${counts.steps} step${counts.steps === 1 ? '' : 's'}` +

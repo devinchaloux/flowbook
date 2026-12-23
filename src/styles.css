@@ -980,6 +980,25 @@ dialog h2 {
 .settings.outline > p {
   margin: 0;
 }
+.outline-ai {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  font-size: 13px;
+}
+.outline-ai p {
+  flex: 1;
+  margin: 0;
+}
+.outline-ai button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
 .outline-help {
   font-size: 13px;
   margin: 8px 0;

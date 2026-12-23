@@ -97,6 +97,22 @@ describe('outline to tree', () => {
     expect(item!.details).toBe('Uses round robin\nSales team only');
   });
 
+  it('keeps open questions apart from notes', () => {
+    const [item] = parseOutline(
+      'Assign owner\n> Question: Which team?\n> Round robin\n> Open question: Weekends too?',
+    );
+    expect(item).toMatchObject({
+      openQuestion: 'Which team?\nWeekends too?',
+      details: 'Round robin',
+    });
+  });
+
+  it('reads only the code block of an AI assistant’s answer', () => {
+    const labels = (text: string) => parseOutline(text).map((i) => i.label);
+    expect(labels('Here you go:\n\n```text\nA\nB\n```\n\nWant more?')).toEqual(['A', 'B']);
+    expect(labels('A\nB\n```')).toEqual(['A', 'B']);
+  });
+
   it('builds connected steps that do not overlap', () => {
     const sheet = createSheet('Test');
     const ids = addOutline(sheet, parseOutline('? Big deal\n  Yes: A\n    A1\n    A2\n  No: B'), {
