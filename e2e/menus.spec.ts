@@ -125,7 +125,7 @@ test.describe('App bar menus', () => {
     files,
   }) => {
     await newWorkbook(page);
-    const first = page.getByRole('button', { name: 'Save to Box' });
+    const first = page.getByRole('button', { name: 'Save to computer' });
     await expect(first).toHaveCount(0);
     await page.keyboard.press('Enter');
     await typeLabel(page, 'Contact created');

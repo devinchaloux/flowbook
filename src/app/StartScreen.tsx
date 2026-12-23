@@ -37,7 +37,7 @@ export function StartScreen({ onNeedFileInput }: { onNeedFileInput: () => void }
       {recent?.length === 0 && (
         <p className="welcome">
           Map processes, HubSpot workflows and decision trees, then send clients a copy they can
-          explore. A workbook is one file you keep in Box, with a sheet for each diagram.
+          explore. A workbook is one file you keep on your computer, with a sheet for each diagram.
         </p>
       )}
       <div className="actions">

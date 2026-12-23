@@ -65,7 +65,7 @@ export function App() {
       {!supportsSaveInPlace && (
         <div className="banner warn">
           This browser can’t save back to the same file, so Save downloads a copy instead. Use
-          Chrome or Edge to save directly into your Box folder.
+          Chrome or Edge to save straight to the file on your computer.
         </div>
       )}
       {updateReady && (

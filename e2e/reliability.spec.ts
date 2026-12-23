@@ -66,7 +66,7 @@ test.describe('keeping work safe', () => {
     const labels = await labelsOnDisk(files);
     expect(labels).toContain('Before switching');
     expect(labels).not.toContain('A different workbook');
-    await expect(page.getByRole('button', { name: 'Save to Box' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save to computer' })).toBeVisible();
   });
 
   test('saving by hand during an autosave is not a conflict', async ({ page, files }) => {
