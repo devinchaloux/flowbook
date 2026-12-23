@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { BrandThemeData, WorkbookData } from '../format';
-import { BrandFont, HeaderStyle } from '../format';
+import { BrandFont, HeaderStyle, LIMITS } from '../format';
 import { brandStyle, fontNames } from '../shared/brand';
 import { emptyBrand, readDefaultBrand, saveDefaultBrand } from '../store/brandDefault';
 import { useActiveSheet, useEditor } from '../store/editorStore';
@@ -106,6 +106,7 @@ function WorkbookTab({ workbook, edit }: { workbook: WorkbookData; edit: Edit })
         Title
         <input
           value={workbook.title}
+          maxLength={LIMITS.workbookTitle}
           onChange={(e) => edit('title', (w) => (w.title = e.target.value))}
         />
       </label>
@@ -113,6 +114,7 @@ function WorkbookTab({ workbook, edit }: { workbook: WorkbookData; edit: Edit })
         Client
         <input
           value={workbook.client}
+          maxLength={LIMITS.client}
           onChange={(e) => edit('client', (w) => (w.client = e.target.value))}
         />
       </label>
@@ -121,6 +123,7 @@ function WorkbookTab({ workbook, edit }: { workbook: WorkbookData; edit: Edit })
         <textarea
           rows={3}
           value={workbook.description}
+          maxLength={LIMITS.description}
           onChange={(e) => edit('description', (w) => (w.description = e.target.value))}
         />
       </label>
@@ -213,6 +216,7 @@ function BrandSection({ theme, edit }: { theme: BrandThemeData | undefined; edit
         Name
         <input
           value={current.name}
+          maxLength={LIMITS.brandName}
           placeholder="Your company or team"
           onChange={(e) => set('name', (t) => (t.name = e.target.value))}
         />

@@ -1,4 +1,10 @@
-import type { FlowbookFile, FlowEdgeData, FlowNodeData } from '../format';
+import {
+  HUBSPOT_LIMITS,
+  LIMITS,
+  type FlowbookFile,
+  type FlowEdgeData,
+  type FlowNodeData,
+} from '../format';
 
 /**
  * Find and replace, e.g. after a property or a team is renamed. It covers what people type:
@@ -6,18 +12,11 @@ import type { FlowbookFile, FlowEdgeData, FlowNodeData } from '../format';
  * step's action, or its kind of delay) and web links are left alone.
  */
 
-/** The longest text the file format takes for each field. */
-const NODE_LIMITS = { label: 500, details: 20000, internalNotes: 20000, openQuestion: 2000 };
-const HUBSPOT_LIMITS = {
-  objectType: 100,
-  property: 200,
-  value: 2000,
-  assignee: 200,
-  due: 200,
-  criteria: 5000,
-  delay: 200,
-};
-const EDGE_LABEL_LIMIT = 200;
+/** The fields covered, each with the longest text it takes. */
+const { label, details, internalNotes, openQuestion } = LIMITS;
+const NODE_LIMITS = { label, details, internalNotes, openQuestion };
+const { actionType: _choice, ...HUBSPOT_TEXT } = HUBSPOT_LIMITS;
+void _choice;
 
 const keysOf = <T extends object>(o: T) => Object.keys(o) as (keyof T)[];
 
@@ -46,8 +45,8 @@ function replaceInNode(node: FlowNodeData, pattern: RegExp, to: string): boolean
     if (next || key === 'label' || key === 'details') node[key] = next;
     else delete node[key];
   }
-  for (const key of keysOf(HUBSPOT_LIMITS)) {
-    const next = replaced(node.hubspot?.[key], pattern, to, HUBSPOT_LIMITS[key]);
+  for (const key of keysOf(HUBSPOT_TEXT)) {
+    const next = replaced(node.hubspot?.[key], pattern, to, HUBSPOT_TEXT[key]);
     if (next === null) continue;
     changed = true;
     if (next) node.hubspot![key] = next;
@@ -57,7 +56,7 @@ function replaceInNode(node: FlowNodeData, pattern: RegExp, to: string): boolean
 }
 
 function replaceInEdge(edge: FlowEdgeData, pattern: RegExp, to: string): boolean {
-  const next = replaced(edge.label, pattern, to, EDGE_LABEL_LIMIT);
+  const next = replaced(edge.label, pattern, to, LIMITS.edgeLabel);
   if (next === null) return false;
   if (next) edge.label = next;
   else delete edge.label;
