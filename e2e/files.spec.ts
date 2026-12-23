@@ -128,7 +128,7 @@ test.describe('autosave and recovery', () => {
   test('autosave writes to the file shortly after an edit', async ({ page, files }) => {
     await openSample(page, files);
     await node(page, 'Contact created from demo form').click();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
     await typeLabel(page, 'Autosaved step');
     await expect(page.getByText(statusSaved)).toBeVisible({ timeout: 5000 });
     const disk = await files.json('Example.flowbook');
@@ -140,7 +140,7 @@ test.describe('autosave and recovery', () => {
     newer.sheets[0].nodes[0].future = 'keep me';
     await openSample(page, files, 'Example.flowbook', JSON.stringify(newer));
     await node(page, 'Contact created from demo form').click();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
     await typeLabel(page, 'Autosaved step');
     await expect(page.getByText(statusSaved)).toBeVisible({ timeout: 5000 });
     const [first] = (await files.json('Example.flowbook')).sheets[0].nodes;

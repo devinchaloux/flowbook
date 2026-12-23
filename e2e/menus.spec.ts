@@ -143,7 +143,7 @@ test.describe('App bar menus', () => {
     );
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
-    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
     await typeLabel(page, 'Assign owner');
     await expect
       .poll(async () => (await files.json(name)).sheets[0].nodes.length, { timeout: 10_000 })

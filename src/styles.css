@@ -458,17 +458,50 @@ label.check {
   justify-content: center;
 }
 /* With one step on the sheet: how to keep going. */
-.build-hint {
+/* The keys for what is selected, and the button for another flow. */
+.quick-keys {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
+  gap: 4px;
+  padding: 3px;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 8px;
+  box-shadow: 0 1px 3px rgb(16 24 40 / 8%);
   font-size: 13px;
   color: var(--muted);
   white-space: nowrap;
+}
+.quick-keys button {
+  border-color: transparent;
+  padding: 3px 9px;
+}
+.quick-keys .keys {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-left: 10px;
+}
+.quick-keys > button + .keys {
+  border-left: 1px solid var(--line);
+}
+.quick-keys .all-keys {
+  color: inherit;
+  font-size: inherit;
+}
+/* Room for the zoom bar on the right and the overview map on the left. */
+.canvas > .react-flow {
+  container: canvas / inline-size;
+}
+@container canvas (max-width: 1080px) {
+  .quick-keys .keys span:nth-of-type(n + 3) {
+    display: none;
+  }
+}
+@container canvas (max-width: 900px) {
+  .quick-keys .keys {
+    display: none;
+  }
 }
 
 /* Type menu */
@@ -1379,6 +1412,9 @@ dialog.settings[aria-label='Settings'] .tab-panel {
 
 /* Find (Ctrl/⌘+F) */
 /* After a delete that left branches unconnected */
+.react-flow__panel.deletion-notice {
+  bottom: 44px;
+}
 .deletion-notice > div {
   display: flex;
   align-items: center;

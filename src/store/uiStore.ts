@@ -12,8 +12,10 @@ export interface ViewPrefs {
   minimap: 'auto' | 'on' | 'off';
   /** Preview the color legend in the editor (readers always see it). */
   editorLegend: boolean;
+  /** The keys along the bottom of the canvas. */
+  quickKeys: boolean;
 }
-const defaultView: ViewPrefs = { minimap: 'auto', editorLegend: false };
+const defaultView: ViewPrefs = { minimap: 'auto', editorLegend: false, quickKeys: true };
 
 /** Sheets with at least this many steps show the minimap unless it was turned off. */
 const MINIMAP_AUTO = 60;
@@ -31,6 +33,7 @@ function readView(): ViewPrefs {
         ? saved.minimap!
         : defaultView.minimap,
       editorLegend: saved.editorLegend === true,
+      quickKeys: saved.quickKeys !== false,
     };
   } catch {
     return defaultView;
@@ -165,9 +168,9 @@ export const useUi = create<UiState>()((set, get) => ({
   },
   setView(patch) {
     set(patch);
-    const { minimap, editorLegend } = get();
+    const { minimap, editorLegend, quickKeys } = get();
     try {
-      localStorage.setItem(VIEW_KEY, JSON.stringify({ minimap, editorLegend }));
+      localStorage.setItem(VIEW_KEY, JSON.stringify({ minimap, editorLegend, quickKeys }));
     } catch {
       // Private browsing: keep the setting for this tab only.
     }

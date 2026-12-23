@@ -261,6 +261,9 @@ export function cancelEditing() {
 // ---------------------------------------------------------------------------
 // Building
 
+/** Space left between separate flows on a Freeform sheet. */
+const FLOW_GAP = 80;
+
 /** An empty flowchart that starts with a HubSpot trigger is a HubSpot workflow. */
 function becomeHubspot(sheet: SheetData) {
   if (sheet.nodes.length === 0 && sheet.kind === 'flowchart') sheet.kind = 'hubspotWorkflow';
@@ -299,6 +302,40 @@ export function startSheetAs(kind: SheetData['kind'], position: { x: number; y: 
     { anchor: node.id },
   );
   startEditingNode(node.id, { isNew: true });
+}
+
+/** What the button for another flow on this sheet says. */
+export const separateFlowLabel = (kind: SheetData['kind'] | undefined) =>
+  kind === 'hubspotWorkflow' ? 'Separate workflow' : 'Separate flow';
+
+/**
+ * Start another flow on the sheet, connected to nothing: at `position`, or past what is there
+ * (below it, on a sheet that flows to the right).
+ */
+export function startSeparateFlow(position?: { x: number; y: number }) {
+  const sheet = getActiveSheet();
+  if (!sheet) return;
+  let at = position;
+  if (!at) {
+    const { sizes } = store();
+    const boxes = sheet.nodes.map((n) => {
+      const { width, height } = n.size ?? sizeOf(sizes, n.id);
+      const { x, y } = n.position;
+      return { left: x, top: y, right: x + width, bottom: y + height };
+    });
+    at = !boxes.length
+      ? { x: 0, y: 0 }
+      : sheet.layoutDirection === 'right'
+        ? {
+            x: Math.min(...boxes.map((b) => b.left)),
+            y: Math.max(...boxes.map((b) => b.bottom)) + FLOW_GAP,
+          }
+        : {
+            x: Math.max(...boxes.map((b) => b.right)) + FLOW_GAP,
+            y: Math.min(...boxes.map((b) => b.top)),
+          };
+  }
+  addFreeNode(at, firstNodeType(sheet.kind));
 }
 
 /** The first of these steps still waiting for a label. */
@@ -437,19 +474,21 @@ export function addSiblingOfSelection() {
   const sheet = getActiveSheet();
   if (!id || !sheet) return;
   const [parent] = parentsOf(sheet, id);
-  const blank =
-    parent &&
-    unnamed(
-      sheet,
-      childrenOf(sheet, parent).filter((other) => other !== id),
-    );
+  if (!parent) {
+    if (!isContainer(findNode(sheet, id))) sayNoBranch();
+    return;
+  }
+  const blank = unnamed(
+    sheet,
+    childrenOf(sheet, parent).filter((other) => other !== id),
+  );
   if (blank && findNode(sheet, id)!.label.trim()) {
     startEditingNode(blank);
     return;
   }
   let created = '';
   const sizes = store().sizes;
-  store().editSheet((s) => void (created = addSibling(s, id, { sizes })), {
+  store().editSheet((s) => void (created = addSibling(s, id, { sizes })!), {
     layout: true,
     anchor: id,
   });
@@ -476,23 +515,33 @@ export function quickAddAction(
   return 'beside-before';
 }
 
-const quickAddTitles = {
-  next: 'Add the next step (Enter)',
-  before: 'Add a step before this one',
-  'beside-after': 'Add a branch beside this one (Tab)',
-  'beside-before': 'Add a step beside this one',
+/** What each "+" says when pointed at. It means the same on every step. */
+export const quickAddTitles = {
+  next: 'Next step (Enter)',
+  before: 'Step before',
+  'beside-after': 'Branch beside (Tab)',
+  'beside-before': 'Branch beside',
 } as const;
 
-/** What a "+" says. Beside a step that nothing leads to, a separate flow starts. */
-export function quickAddTitle(action: keyof typeof quickAddTitles, type: NodeType, first: boolean) {
-  if (!first || !action.startsWith('beside')) return quickAddTitles[action];
-  const flow = type.startsWith('hubspot.') ? 'workflow' : 'flow';
-  return `Start a separate ${flow} beside this one${action === 'beside-after' ? ' (Tab)' : ''}`;
+/**
+ * Whether something leads to this step. A branch beside it starts from there, so without it
+ * there is no such branch: a trigger, or the first step of any flow.
+ */
+export function hasStepBefore(nodeId: string): boolean {
+  const sheet = getActiveSheet();
+  return !!sheet && parentsOf(sheet, nodeId).length > 0;
+}
+
+function sayNoBranch() {
+  const flow = separateFlowLabel(getActiveSheet()?.kind);
+  useUi
+    .getState()
+    .notify(`A flow starts at this step, so it has no branch beside it. ${flow} starts another.`);
 }
 
 /**
  * The "+" on a step's side: the next step after it, a step before it (taking over what led
- * to it), or a step beside it. The new step opens for typing.
+ * to it), or a branch beside it, from the same step. The new step opens for typing.
  */
 export function quickAdd(nodeId: string, side: Side) {
   const sheet = getActiveSheet();
@@ -506,6 +555,10 @@ export function quickAdd(nodeId: string, side: Side) {
     addChildOfSelection();
     return;
   }
+  if (action !== 'before' && !hasStepBefore(nodeId)) {
+    sayNoBranch();
+    return;
+  }
   const sizes = store().sizes;
   let created = '';
   store().editSheet(
@@ -516,7 +569,7 @@ export function quickAdd(nodeId: string, side: Side) {
           : addSibling(s, nodeId, {
               sizes,
               side: action === 'beside-before' ? 'before' : 'after',
-            });
+            })!;
     },
     { layout: true, anchor: nodeId },
   );

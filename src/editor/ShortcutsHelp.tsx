@@ -11,7 +11,7 @@ const groups: { name: string; shortcuts: [string, string][] }[] = [
     name: 'Build',
     shortcuts: [
       ['Enter', 'Add the next step (or the first one). After a decision: Yes and No'],
-      ['Tab', 'Add a branch beside the selected step'],
+      ['Tab', 'Add a branch beside the selected step, from the step before it'],
       [`${mod}+arrow`, 'Add a connected step in that direction'],
       ['Enter (on a group)', 'Add a step inside it'],
       ['A label ending in ?', 'Makes the step a decision with Yes and No'],

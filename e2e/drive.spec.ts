@@ -167,7 +167,7 @@ async function firstStep(page: Page, label: string) {
 }
 async function addStep(page: Page, after: string, label: string) {
   await node(page, after).click();
-  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
   await typeLabel(page, label);
 }
 async function openShared(page: Page, drive: FakeDrive, text = sample) {

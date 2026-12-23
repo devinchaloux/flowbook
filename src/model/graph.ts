@@ -156,45 +156,26 @@ export function addChild(sheet: SheetData, parentId: string, options: AddOptions
 }
 
 /**
- * Add a node next to `nodeId`: connected from the same parent when there is one,
- * otherwise as a new unconnected node beside it. Returns the new node's id.
+ * Add a branch beside `nodeId`: a plain step after the same parent, on that side of it.
+ * Returns the new node's id, or null when nothing leads to `nodeId`.
  */
 export function addSibling(
   sheet: SheetData,
   nodeId: string,
   options: Omit<AddOptions, 'before'> & { side?: 'after' | 'before' } = {},
-): string {
+): string | null {
   const node = findNode(sheet, nodeId);
   if (!node) throw new Error(`No node ${nodeId}`);
   const { side = 'after', ...rest } = options;
-  const direction = rest.direction ?? sheet.layoutDirection;
-  const size = sizeOf(rest.sizes ?? {}, nodeId);
   const [parentId] = parentsOf(sheet, nodeId);
-  if (parentId) {
-    return addChild(sheet, parentId, {
-      ...rest,
-      type: rest.type ?? node.type,
-      ...(side === 'before'
-        ? { before: nodeId, position: rest.position ?? besideBefore(node, direction) }
-        : {}),
-    });
-  }
-
-  const position =
-    rest.position ??
-    (side === 'before'
-      ? besideBefore(node, direction)
-      : direction === 'down'
-        ? { x: node.position.x + size.width + SIBLING_GAP, y: node.position.y }
-        : { x: node.position.x, y: node.position.y + size.height + SIBLING_GAP });
-  const sibling = makeNode(rest.type ?? node.type, rest.label ?? '', position);
-  // A lane is shared, but a group holds one flow, and this starts another.
-  const container = sheet.nodes.find((n) => n.id === node.parentId);
-  if (container?.containerStyle === 'lane') sibling.parentId = node.parentId;
-  const at = side === 'before' ? sheet.nodes.indexOf(node) : -1;
-  if (at >= 0) sheet.nodes.splice(at, 0, sibling);
-  else sheet.nodes.push(sibling);
-  return sibling.id;
+  if (!parentId) return null;
+  const direction = rest.direction ?? sheet.layoutDirection;
+  return addChild(sheet, parentId, {
+    ...rest,
+    ...(side === 'before'
+      ? { before: nodeId, position: rest.position ?? besideBefore(node, direction) }
+      : {}),
+  });
 }
 
 /** Where a new step goes to the left of (or above, left to right) `node`. */

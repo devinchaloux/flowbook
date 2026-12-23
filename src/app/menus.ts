@@ -16,6 +16,9 @@ import {
   addChildOfSelection,
   addFreeNode,
   addSiblingOfSelection,
+  hasStepBefore,
+  separateFlowLabel,
+  startSeparateFlow,
   alignSelection,
   branchAction,
   canSelectWorkflow,
@@ -228,7 +231,7 @@ export function appMenus(openFallback: () => void): MenuDef[] {
       name: 'View',
       items: () => {
         const zoom = canvasHandle()?.zoom;
-        const { minimap, editorLegend } = ui();
+        const { minimap, editorLegend, quickKeys } = ui();
         const sheet = getActiveSheet();
         const steps = sheet?.nodes.length ?? 0;
         const branch = branchAction();
@@ -265,6 +268,10 @@ export function appMenus(openFallback: () => void): MenuDef[] {
             checked: editorLegend,
             disabled: !zoom,
           }),
+          cmd('Quick keys', () => ui().setView({ quickKeys: !quickKeys }), {
+            checked: quickKeys,
+            disabled: !zoom,
+          }),
         ];
       },
     },
@@ -281,7 +288,10 @@ export function appMenus(openFallback: () => void): MenuDef[] {
           ...(one
             ? [
                 cmd('Next step', () => addChildOfSelection(), { keys: 'Enter' }),
-                cmd('Branch beside', addSiblingOfSelection, { keys: 'Tab' }),
+                cmd('Branch beside', addSiblingOfSelection, {
+                  keys: 'Tab',
+                  disabled: !hasStepBefore(nodes[0]!),
+                }),
                 sep,
               ]
             : []),
@@ -298,6 +308,9 @@ export function appMenus(openFallback: () => void): MenuDef[] {
             ...group.types.map((t) => type(t)),
           ]),
           sep,
+          cmd(separateFlowLabel(getActiveSheet()?.kind), startSeparateFlow, {
+            disabled: !getActiveSheet()?.nodes.length,
+          }),
           cmd('Steps from a list…', () => ui().set({ outlineOpen: true }), { disabled: noDoc }),
           cmd('Sheet from a template…', () => ui().set({ templatesOpen: 'sheet' }), {
             disabled: noDoc,

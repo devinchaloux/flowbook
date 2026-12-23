@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import {
   expect,
+  menu,
   newWorkbook,
   node,
   nodes,
@@ -194,16 +195,30 @@ test.describe('Editor polish', () => {
     await check(page.getByRole('option'));
   });
 
-  test('an empty sheet offers ways to start, then says how to go on', async ({ page }) => {
+  test('an empty sheet offers ways to start, then the keys stay in view and fit the selection', async ({
+    page,
+  }) => {
     await newWorkbook(page);
+    await expect(page.getByText('adds the first step')).toBeVisible();
     await page.getByRole('button', { name: /^A HubSpot workflow/ }).click();
     await typeLabel(page, 'Form submitted');
     await expect(nodes(page)).toHaveAttribute('data-node-type', 'hubspot.trigger');
     const hint = page.getByText('adds the next step');
+    const branch = page.getByText('adds a branch beside');
     await expect(hint).toBeVisible();
+    await expect(branch).toHaveCount(0);
     await page.keyboard.press('Enter');
+    await expect(page.getByText('finishes and adds the next step')).toBeVisible();
     await typeLabel(page, 'Set lead status');
-    await expect(hint).toHaveCount(0);
+    await expect(hint).toBeVisible();
+    await expect(branch).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('adds a step', { exact: false })).toBeVisible();
+
+    // Turned off under View, and it stays off.
+    await menu(page, 'View', 'Quick keys');
+    await expect(page.locator('.quick-keys .keys')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Separate workflow' })).toBeVisible();
   });
 
   test('an empty sheet can start as a process or a decision tree', async ({ page }) => {

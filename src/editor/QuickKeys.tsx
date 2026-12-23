@@ -1,0 +1,96 @@
+import { Plus } from 'lucide-react';
+import { Panel } from '@xyflow/react';
+import type { SheetData } from '../format';
+import { isContainer } from '../model/containers';
+import { findNode, parentsOf } from '../model/graph';
+import { modKey } from '../shared/useCanvasZoom';
+import { useEditor } from '../store/editorStore';
+import { useUi } from '../store/uiStore';
+import { separateFlowLabel, startSeparateFlow } from './commands';
+import { focusCanvas } from './canvasHandle';
+
+/** A key and what it does right now, most useful first: narrow canvases drop the last ones. */
+type Hint = [key: string, does: string];
+
+function useHints(sheet: SheetData): Hint[] {
+  const { nodes, edges } = useEditor((s) => s.selection);
+  const editing = useEditor((s) => s.editing?.kind);
+  if (editing === 'node')
+    return [
+      ['Enter', 'finishes'],
+      ['Tab', 'finishes and adds the next step'],
+      ['Esc', 'cancels'],
+    ];
+  if (editing)
+    return [
+      ['Enter', 'finishes'],
+      ['Esc', 'cancels'],
+    ];
+  if (nodes.length + edges.length > 1)
+    return [
+      ...(nodes.length > 1 ? ([[`${modKey}+G`, 'groups them']] as Hint[]) : []),
+      ['Delete', 'deletes them'],
+      ['Esc', 'clears the selection'],
+    ];
+  if (edges.length)
+    return [
+      ['Enter', 'edits the label'],
+      ['Delete', 'deletes it'],
+    ];
+  const step = nodes[0] ? findNode(sheet, nodes[0]) : undefined;
+  if (!step) return [['Enter', sheet.nodes.length ? 'adds a step' : 'adds the first step']];
+  if (isContainer(step))
+    return [
+      ['Enter', 'adds a step inside'],
+      ['F2', 'renames it'],
+    ];
+  return [
+    ['Enter', 'adds the next step'],
+    ...(parentsOf(sheet, step.id).length ? ([['Tab', 'adds a branch beside']] as Hint[]) : []),
+    ['F2', 'edits the label'],
+    ['/', 'changes the type'],
+  ];
+}
+
+/**
+ * Along the bottom of the canvas: the keys that do something with what is selected, and the
+ * button that starts another flow on the sheet.
+ */
+export function QuickKeys({ sheet }: { sheet: SheetData }) {
+  const hints = useHints(sheet);
+  const shown = useUi((s) => s.quickKeys);
+  const empty = sheet.nodes.length === 0;
+  if (empty && !shown) return null;
+  return (
+    <Panel position="bottom-center" className="quick-keys">
+      {!empty && (
+        <button
+          onClick={() => startSeparateFlow()}
+          title="Start another flow on this sheet, not connected to the others"
+        >
+          <Plus size={15} aria-hidden />
+          {separateFlowLabel(sheet.kind)}
+        </button>
+      )}
+      {shown && (
+        <div className="keys">
+          {hints.map(([key, does]) => (
+            <span key={key}>
+              <kbd>{key}</kbd> {does}
+            </span>
+          ))}
+          <button
+            className="all-keys"
+            onClick={() => {
+              useUi.getState().set({ shortcutsOpen: true });
+              focusCanvas();
+            }}
+            title="Show every shortcut (?)"
+          >
+            <kbd>?</kbd> all keys
+          </button>
+        </div>
+      )}
+    </Panel>
+  );
+}

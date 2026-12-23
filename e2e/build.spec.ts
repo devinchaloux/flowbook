@@ -163,12 +163,15 @@ test.describe('Building a workflow from an empty sheet', () => {
     await next(page, 'Create task: Call');
     await expect(node(page, 'Create task: Call').locator('.shape-tag')).not.toContainText('record');
 
-    // Beside a trigger, "+" says it starts another workflow, and nothing goes before one.
+    // Nothing goes before or beside a trigger. Another workflow has a button of its own.
     await node(page, 'Contact created').click();
     await expect(plus(page, 'Contact created', 'before')).toHaveCount(0);
-    const beside = plus(page, 'Contact created', 'beside-after');
-    await expect(beside).toHaveAttribute('title', /^Start a separate workflow/);
-    await beside.click();
+    await expect(plus(page, 'Contact created', 'beside-after')).toHaveCount(0);
+    await expect(plus(page, 'Contact created', 'beside-before')).toHaveCount(0);
+    await page.keyboard.press('Tab');
+    await expect(page.getByText(/no branch beside it/)).toBeVisible();
+    await expect(nodes(page)).toHaveCount(2);
+    await page.getByRole('button', { name: 'Separate workflow' }).click();
     await typeLabel(page, 'Company created');
     await next(page, 'Send email: Hello');
     await expect(edges(page)).toHaveCount(2);
