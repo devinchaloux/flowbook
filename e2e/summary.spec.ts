@@ -68,6 +68,8 @@ test.describe('open questions, internal notes and the summary', () => {
     await offline.getByRole('tab', { name: 'SMB nurture' }).click();
     await offline.getByRole('button', { name: 'Summary' }).click();
     await expectAccessible(offline, 'dialog[open]');
+    // What's still to fill in is for the team.
+    await expect(summary(offline)).not.toContainText('Steps to fill in');
     await summary(offline).getByRole('button', { name: 'Company size?' }).first().click();
     await expect(summary(offline)).toBeHidden();
     await expect(offline.getByRole('heading', { name: 'Inbound lead routing' })).toBeVisible();
@@ -94,11 +96,18 @@ test.describe('open questions, internal notes and the summary', () => {
     await expect(dialog.getByRole('row', { name: /numberofemployees/ })).toContainText('Checked');
     await expectAccessible(page, 'dialog[open]');
 
+    // What it couldn't read is said out loud, not left out in silence.
+    await expect(dialog.getByRole('heading', { name: /Steps to fill in/ })).toBeVisible();
+    await expect(
+      dialog.getByRole('row', { name: /Rotate to Enterprise team.*What it uses/ }),
+    ).toBeVisible();
+
     await dialog.getByRole('button', { name: 'Copy table: Properties and assets' }).click();
     await expect(dialog.getByRole('status')).toContainText('Copied');
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
       'Type\tName\tHow it’s used\tStep\tSheet\n' +
-        'Properties\tnumberofemployees\tChecked\tCompany size?\tInbound lead routing',
+        'Properties\tnumberofemployees\tChecked\tCompany size?\tInbound lead routing\n' +
+        'Workflows enrolled in\tSMB nurture\tEnrolled in\tEnroll in SMB nurture\tInbound lead routing',
     );
 
     await dialog.getByRole('button', { name: 'Company size?' }).first().click();

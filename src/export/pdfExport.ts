@@ -4,12 +4,15 @@ import { jsPDF } from 'jspdf';
 import { svg2pdf } from 'svg2pdf.js';
 import type { FlowbookFile, PaletteColor, SheetData } from '../format';
 import { DEFAULT_PRIMARY, inkOn } from '../shared/brand';
+import { isContainer } from '../model/containers';
+import { startsOf } from '../model/visibility';
 import { legendEntries, showsLegend } from '../shared/legendEntries';
 import { webLinkName } from '../shared/webLink';
 import { describeStep, stepsWithDetails } from './appendix';
 import { itemsIn, toSvg } from './drawing';
 import { exportStyle, sheetTitles } from './imageExport';
 import { drawSheet, type ExportState, type SheetDrawing } from './sheetDrawing';
+import { sectionSheet, Splitter, type Section } from './sections';
 import { splitPlan, type Tile } from './tiles';
 
 /**
@@ -48,6 +51,16 @@ const READABLE = 8 / STEP_TEXT;
 const MIN_SPLIT = 7 / STEP_TEXT;
 /** Room for a sheet's title, details and the rule under them, before the header is drawn. */
 const HEADER_ESTIMATE = 80;
+/** Sections of a flow are drawn up to this size (9pt text), so pages don't jump in size. */
+const SECTION_SIZE = 9 / STEP_TEXT;
+/** The title and rule at the top of a page that continues a sheet. */
+const PART_HEADER = 60;
+/** A section that would print smaller than this (7.5pt text) is split again. */
+const SPLIT_SECTION = 7.5 / STEP_TEXT;
+/** One step with very many branches can't be split: it may print this small (5pt text). */
+const SMALLEST_SECTION = 5 / STEP_TEXT;
+/** Space between sections that share a page. */
+const SECTION_GAP = 28;
 /** Space between the strips of a wrapped left-to-right flow. */
 const STRIP_GAP = 24;
 
@@ -169,6 +182,15 @@ function paletteColor(color: PaletteColor, part: 'fill' | 'line'): string {
     .getPropertyValue(`--${color}-${part}`)
     .trim();
   return value || (part === 'fill' ? '#f2f4f7' : '#98a2b3');
+}
+
+/** One section of a large flow, and where it is printed. */
+interface SectionPage {
+  section: Section;
+  drawing: SheetDrawing;
+  page: number;
+  scale: number;
+  landscape: boolean;
 }
 
 // --- The document -------------------------------------------------------------------------------
@@ -465,7 +487,12 @@ class Pdf {
   }
 
   /** A sheet's pages; returns the page it starts on. */
-  async sheet(sheet: SheetData, drawing: SheetDrawing, svg: string): Promise<number> {
+  async sheet(
+    sheet: SheetData,
+    drawing: SheetDrawing,
+    svg: string,
+    draw: (part: SheetData) => Promise<SheetDrawing>,
+  ): Promise<number> {
     // The orientation that shows the drawing largest, or that needs fewer pages when split.
     const estimate = (landscape: boolean) => {
       const [w, h] = landscape ? [this.paper[1], this.paper[0]] : this.paper;
@@ -486,6 +513,14 @@ class Pdf {
     const landscape = split
       ? cost(estimate(true)) < cost(estimate(false))
       : fitIn(estimate(true)) > fitIn(estimate(false));
+    // Cut only between one row and the next, a flow still reads from page to page. Cut across
+    // its branches, a page can show steps without the question that leads to them.
+    const down = sheet.layoutDirection !== 'right';
+    const pieces = split ? planIn(estimate(landscape)).pages.flat() : [];
+    if (new Set(pieces.map((p) => (down ? p.x : p.y))).size > 1) {
+      const pages = await this.sections(sheet, drawing, draw);
+      if (pages) return this.sectionPages(sheet, drawing, svg, pages);
+    }
     this.newPage(landscape);
     const first = this.pageNumber;
     const top = this.sheetHeader(sheet);
@@ -544,6 +579,207 @@ class Pdf {
         await this.drawPiece(drawing, piece, area.x, y, scale);
         y += extent.height * scale;
       }
+    }
+    return first;
+  }
+
+  /** Room for a drawing on a page of its own, under the sheet's title. */
+  private areaIn(landscape: boolean, header: number) {
+    const [w, h] = landscape ? [this.paper[1], this.paper[0]] : this.paper;
+    return { width: w - 2 * MARGIN, height: h - 2 * MARGIN - FOOTER - header };
+  }
+
+  /**
+   * A large flow as sections that each fit a page at a readable size, or null if it can't be
+   * split at its branches. Steps in groups and lanes stay together with them, so those sheets
+   * are cut at the paper's edge.
+   */
+  private async sections(
+    sheet: SheetData,
+    drawing: SheetDrawing,
+    draw: (part: SheetData) => Promise<SheetDrawing>,
+  ): Promise<SectionPage[] | null> {
+    const everyStep = drawing.order.length === sheet.nodes.length;
+    if (sheet.layoutMode !== 'tidy' || !everyStep || sheet.nodes.some(isContainer)) return null;
+    const down = sheet.layoutDirection !== 'right';
+    const before = this.pageNumber + (this.fresh ? 0 : 1); // the overview's page
+
+    /** Upright pages, except for a section that only reads well on its side. */
+    const sizeOn = (d: SheetDrawing, landscape: boolean) => {
+      const room = this.areaIn(landscape, PART_HEADER);
+      return Math.min(room.width / d.width, room.height / d.height, SECTION_SIZE);
+    };
+    const fit = (d: SheetDrawing) => {
+      const upright = sizeOn(d, false);
+      const landscape = upright < READABLE && sizeOn(d, true) > upright;
+      return { landscape, scale: landscape ? sizeOn(d, true) : upright };
+    };
+
+    // How many steps fit side by side and in a column, going by the whole drawing. They vary in
+    // size, so a little over or under that can give the fewest sections.
+    const splitter = new Splitter(sheet);
+    const whole = splitter.extentOf(splitter.whole);
+    const room = this.areaIn(false, PART_HEADER);
+    const wide = room.width / drawing.width / READABLE;
+    const tall = room.height / drawing.height / READABLE;
+    const across = Math.floor(whole.across * (down ? wide : tall));
+    const along = Math.floor(whole.along * (down ? tall : wide));
+    let sections: Section[] = [];
+    for (const a of [0, 1, -1]) {
+      for (const b of [0, 1, -1]) {
+        const page = { across: Math.max(2, across + a), along: Math.max(3, along + b) };
+        const found = splitter.split(splitter.whole, page);
+        if (!sections.length || found.length < sections.length) sections = found;
+      }
+      await breathe();
+    }
+
+    // Draw each one, and split again any that turn out too big.
+    const sizes = new Map<Section, SheetDrawing>();
+    for (let i = 0; i < sections.length;) {
+      await breathe();
+      const section = sections[i]!;
+      const d = await draw(
+        sectionSheet(
+          sheet,
+          sections,
+          i,
+          sections.map(() => before + 1),
+        ),
+      );
+      const { scale } = fit(d);
+      const smaller = scale < SPLIT_SECTION ? this.splitAgain(splitter, section) : null;
+      if (smaller)
+        sections = splitter.inOrder(sections.flatMap((s) => (s === section ? smaller : [s])));
+      else if (scale < SMALLEST_SECTION) return null;
+      else {
+        sizes.set(section, d);
+        i++;
+      }
+    }
+    if (sections.length < 2) return null;
+
+    // Short sections share a page.
+    let page = before;
+    let used = Infinity;
+    let turned = false;
+    const plan = sections.map((section): SectionPage => {
+      const d = sizes.get(section)!;
+      const { landscape, scale } = fit(d);
+      const height = d.height * scale;
+      if (
+        landscape !== turned ||
+        used + SECTION_GAP + height > this.areaIn(landscape, PART_HEADER).height
+      ) {
+        page++;
+        used = height;
+      } else used += SECTION_GAP + height;
+      turned = landscape;
+      return { section, drawing: d, page, scale, landscape };
+    });
+    const pages = plan.map((p) => p.page);
+    // Draw them again, now that the markers can say which page to turn to.
+    for (const [i, part] of plan.entries()) {
+      await breathe();
+      part.drawing = await draw(sectionSheet(sheet, sections, i, pages));
+    }
+    return plan;
+  }
+
+  /** A section that came out too big to read as smaller ones, or null if it has no branches. */
+  private splitAgain(splitter: Splitter, section: Section): Section[] | null {
+    const { across, along } = splitter.extentOf(section);
+    for (let less = 1; less < Math.max(across, along); less++) {
+      const found = splitter.split(section, {
+        across: Math.max(2, across - less),
+        along: Math.max(3, along - less),
+      });
+      if (found.length > 1) return found;
+    }
+    return null;
+  }
+
+  /** The whole flow on one page, to see its shape, then its sections. Returns the first page. */
+  private async sectionPages(
+    sheet: SheetData,
+    drawing: SheetDrawing,
+    svg: string,
+    parts: SectionPage[],
+  ): Promise<number> {
+    const fitIn = (a: { width: number; height: number }) =>
+      Math.min(a.width / drawing.width, a.height / drawing.height);
+    this.newPage(
+      fitIn(this.areaIn(true, HEADER_ESTIMATE)) > fitIn(this.areaIn(false, HEADER_ESTIMATE)),
+    );
+    const first = this.pageNumber;
+    const top = this.sheetHeader(sheet);
+    const last = parts.at(-1)!.page;
+    this.font(9, false, MUTED);
+    this.doc.text(
+      last > first + 1
+        ? `Overview. Pages ${first + 1} ${last > first + 2 ? 'to' : 'and'} ${last} show each part at a readable size.`
+        : `Overview. Page ${last} shows each part at a readable size.`,
+      MARGIN,
+      top + 4,
+    );
+    const area = {
+      y: top + 16,
+      width: this.width - 2 * MARGIN,
+      height: this.height - MARGIN - FOOTER - top - 16,
+    };
+    const scale = fitIn(area);
+    const left = MARGIN + (area.width - drawing.width * scale) / 2;
+    await this.drawSvg(
+      new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement,
+      left,
+      area.y,
+      drawing.width * scale,
+      drawing.height * scale,
+    );
+    // The page each part is on, over a corner of the step it starts from.
+    const leads = new Set(sheet.edges.map((e) => e.source));
+    const start = startsOf(sheet).find((id) => leads.has(id)) ?? drawing.order[0]!;
+    for (const { section, page } of parts) {
+      const box = drawing.steps.get(section.root ?? start);
+      if (!box) continue;
+      const label = `p. ${page}`;
+      this.font(7, true, inkOn(this.accent));
+      const width = this.doc.getTextWidth(label) + 8;
+      const x = left + box.x * scale - 5;
+      const y = area.y + box.y * scale - 7;
+      this.doc.setFillColor(this.accent);
+      this.doc.roundedRect(x, y, width, 11, 3, 3, 'F');
+      this.doc.text(label, x + 4, y + 7.9);
+      this.doc.link(x, y, width, 11, { pageNumber: page });
+    }
+
+    const count = last - first;
+    let y = 0;
+    for (const part of parts) {
+      if (part.page > this.pageNumber) {
+        this.newPage(part.landscape);
+        y = this.sheetHeader(sheet, { index: part.page - first, count });
+      } else {
+        this.doc.setDrawColor(LINE);
+        this.doc.setLineWidth(0.5);
+        this.doc.line(MARGIN, y + SECTION_GAP / 2, this.width - MARGIN, y + SECTION_GAP / 2);
+        y += SECTION_GAP;
+      }
+      await breathe();
+      const d = part.drawing;
+      const room = this.height - MARGIN - FOOTER - y;
+      const size = Math.min(part.scale, (this.width - 2 * MARGIN) / d.width, room / d.height);
+      await this.drawSvg(
+        new DOMParser().parseFromString(
+          toSvg(d, { fontFamily: FONT, boldAt: 550 }),
+          'image/svg+xml',
+        ).documentElement,
+        MARGIN + (this.width - 2 * MARGIN - d.width * size) / 2,
+        y,
+        d.width * size,
+        d.height * size,
+      );
+      y += d.height * size;
     }
     return first;
   }
@@ -686,14 +922,10 @@ export async function makePdf(file: FlowbookFile, options: PdfOptions): Promise<
   const style = exportStyle(workbook.theme, `'${MEASURE_FONT}'`);
   const titles = sheetTitles(file);
   const drawn: { sheet: SheetData; drawing: SheetDrawing; svg: string }[] = [];
+  const draw = (sheet: SheetData, state: ExportState) =>
+    drawSheet(sheet, { state, style, sheetTitles: titles, legend: false, margin: 4 });
   for (const sheet of file.sheets) {
-    const drawing = await drawSheet(sheet, {
-      state: { kind: options.state },
-      style,
-      sheetTitles: titles,
-      legend: false,
-      margin: 4,
-    });
+    const drawing = await draw(sheet, { kind: options.state });
     drawn.push({ sheet, drawing, svg: toSvg(drawing, { fontFamily: FONT, boldAt: 550 }) });
   }
 
@@ -702,7 +934,9 @@ export async function makePdf(file: FlowbookFile, options: PdfOptions): Promise<
     options.contents && file.sheets.length > 1 ? pdf.reserveContents(file.sheets.length + 1) : [];
 
   const starts: number[] = [];
-  for (const { sheet, drawing, svg } of drawn) starts.push(await pdf.sheet(sheet, drawing, svg));
+  for (const { sheet, drawing, svg } of drawn) {
+    starts.push(await pdf.sheet(sheet, drawing, svg, (part) => draw(part, { kind: 'open' })));
+  }
   const appendixPage = options.appendix ? pdf.appendix(file.sheets) : null;
 
   if (contentsPages.length) {

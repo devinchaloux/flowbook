@@ -105,6 +105,10 @@ describe('inferActionType', () => {
   it('knows an action from how its label starts', () => {
     expect(inferActionType('Set property: Lead status = New')).toBe('Set property');
     expect(inferActionType('send email: Welcome')).toBe('Send email');
+    expect(inferActionType('Notify the deal owner')).toBe('Send internal notification');
+    expect(inferActionType('Enroll in Renewals')).toBe('Enroll in another workflow');
+    expect(inferActionType('Copy Company owner to Contact owner')).toBe('Copy property value');
+    expect(inferActionType('Create task: Call them')).toBe('Create task');
     expect(inferActionType('Update the lead')).toBeUndefined();
   });
 });

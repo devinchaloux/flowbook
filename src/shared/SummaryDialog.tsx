@@ -4,6 +4,7 @@ import { statusLabels } from './theme';
 import {
   assetKindNames,
   assetsOf,
+  gapsOf,
   openQuestionsOf,
   toTable,
   triggersOf,
@@ -18,10 +19,13 @@ import './summary.css';
  */
 export function SummaryDialog({
   file,
+  forTeam = false,
   onOpen,
   onClose,
 }: {
   file: FlowbookFile;
+  /** Also list the steps the summary can't read in full. Clients can't fill those in. */
+  forTeam?: boolean;
   /** Go to a sheet, or to a step on it. */
   onOpen: (sheetId: string, nodeId?: string) => void;
   onClose: () => void;
@@ -32,6 +36,7 @@ export function SummaryDialog({
 
   const questions = useMemo(() => openQuestionsOf(file), [file]);
   const assets = useMemo(() => assetsOf(file), [file]);
+  const gaps = useMemo(() => (forTeam ? gapsOf(file, assets) : []), [file, forTeam, assets]);
   const kinds = (Object.keys(assetKindNames) as AssetKind[]).filter((k) =>
     assets.some((a) => a.kind === k),
   );
@@ -172,7 +177,10 @@ export function SummaryDialog({
                 ])
               }
             />
-            <p className="summary-note">Gathered from the HubSpot fields on each step.</p>
+            <p className="summary-note">
+              Gathered from each step’s name and HubSpot fields. A property that appears only in
+              criteria isn’t listed.
+            </p>
             {kinds.map((kind) => (
               <table key={kind}>
                 <thead>
@@ -207,6 +215,45 @@ export function SummaryDialog({
                 </tbody>
               </table>
             ))}
+          </section>
+        )}
+
+        {gaps.length > 0 && (
+          <section>
+            <SectionHead
+              title="Steps to fill in"
+              count={gaps.length}
+              onCopy={() =>
+                copy('steps to fill in', [
+                  ['Step', 'What’s missing', 'Sheet'],
+                  ...gaps.map((g) => [g.label, g.missing, g.sheetTitle]),
+                ])
+              }
+            />
+            <p className="summary-note">
+              The lists above may leave out what these steps use. Only your team sees this.
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Step</th>
+                  <th scope="col">What’s missing</th>
+                </tr>
+              </thead>
+              <tbody>
+                {gaps.map((g) => (
+                  <tr key={`${g.sheetId}:${g.nodeId}`}>
+                    <td>
+                      <button className="link" onClick={() => open(g.sheetId, g.nodeId)}>
+                        {g.label}
+                      </button>
+                      {file.sheets.length > 1 && <span className="where">{g.sheetTitle}</span>}
+                    </td>
+                    <td>{g.missing}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </section>
         )}
       </div>

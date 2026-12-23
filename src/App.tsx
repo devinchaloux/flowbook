@@ -124,6 +124,7 @@ export function App() {
       {summaryOpen && doc && (
         <SummaryDialog
           file={doc.file}
+          forTeam
           onOpen={goTo}
           onClose={() => useUi.getState().set({ summaryOpen: false })}
         />

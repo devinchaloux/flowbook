@@ -8,7 +8,7 @@ import {
 } from '../format';
 import { makeNode } from '../model/graph';
 import { makeDeliverable } from '../share/deliverable';
-import { assetsOf, openQuestionsOf, toTable, triggersOf } from './workbookSummary';
+import { assetsOf, gapsOf, openQuestionsOf, toTable, triggersOf } from './workbookSummary';
 
 const step = (
   type: FlowNodeData['type'],
@@ -85,6 +85,61 @@ describe('properties and assets', () => {
       ],
     ]);
     expect(assetsOf(file)[0]!.uses.map((u) => u.label)).toEqual(['Set', 'Yes']);
+  });
+});
+
+describe('steps written as people write them', () => {
+  const file = workbook(
+    [
+      'Routing',
+      [
+        step('hubspot.trigger', 'Lifecycle stage becomes MQL'),
+        step('hubspot.action', 'Copy Company owner to Contact owner'),
+        step('hubspot.action', 'Notify the deal owner'),
+        step('hubspot.action', 'Send internal notification to the SMB manager'),
+        step('hubspot.action', 'Enroll in New customer onboarding'),
+        step('hubspot.action', 'Set property: Lifecycle stage = Customer'),
+        step('hubspot.branch', 'Is lifecycle_stage known?'),
+        step('hubspot.branch', 'Territory'),
+        step('hubspot.action', 'Tidy things up'),
+        step('hubspot.action', 'Send email', { hubspot: { actionType: 'Send email' } }),
+        step('hubspot.action', 'Create task: Call them'),
+      ],
+    ],
+    [
+      'Clean-up',
+      [
+        step('hubspot.trigger', 'Every night', {
+          hubspot: { criteria: 'Is in list Suppressed leads' },
+        }),
+        step('hubspot.action', 'Add to list: Suppressed leads'),
+      ],
+    ],
+  );
+
+  it('lists them all, without their fields filled in', () => {
+    expect(uses(file)).toEqual([
+      ['property', 'Company owner', ['Routing: Copied to Contact owner']],
+      ['property', 'Contact owner', ['Routing: Copied from Company owner']],
+      [
+        'property',
+        'Lifecycle stage',
+        ['Routing: Set to Customer', 'Routing: In the trigger', 'Routing: In the branch'],
+      ],
+      ['list', 'Suppressed leads', ['Clean-up: Added to', 'Clean-up: In the criteria']],
+      ['workflow', 'New customer onboarding', ['Routing: Enrolled in']],
+      ['people', 'the deal owner', ['Routing: Notified']],
+      ['people', 'the SMB manager', ['Routing: Notified']],
+    ]);
+  });
+
+  it('says which steps it could not read in full', () => {
+    expect(gapsOf(file, assetsOf(file)).map((g) => [g.label, g.missing])).toEqual([
+      ['Lifecycle stage becomes MQL', 'Enrollment criteria'],
+      ['Territory', 'Which property it checks'],
+      ['Tidy things up', 'Which action it is'],
+      ['Send email', 'Which email'],
+    ]);
   });
 });
 

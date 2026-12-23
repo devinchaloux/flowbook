@@ -53,6 +53,8 @@ export function collapsedFor(sheet: SheetData, state: ExportState): ReadonlySet<
 export interface SheetDrawing extends Drawing {
   /** The steps drawn, in reading order: row by row (column by column, for left-to-right). */
   order: string[];
+  /** Where each step is drawn. */
+  steps: ReadonlyMap<string, Rect>;
   /** Where each step and connector label is drawn, in the drawing's coordinates. */
   boxes: Rect[];
 }
@@ -269,14 +271,16 @@ export async function drawSheet(
         across(a.rect) - across(b.rect),
     )
     .map((n) => n.id);
+  const drawnAt = (b: Rect): Rect => ({
+    ...b,
+    x: b.x + margin - bounds.left,
+    y: b.y + margin - bounds.top,
+  });
   return {
     ...drawing,
     order,
-    boxes: boxes.map((b) => ({
-      ...b,
-      x: b.x + margin - bounds.left,
-      y: b.y + margin - bounds.top,
-    })),
+    steps: new Map(order.map((id) => [id, drawnAt(rects.get(id)!)])),
+    boxes: boxes.map(drawnAt),
     width: Math.ceil(bounds.right - bounds.left + 2 * margin),
     height: Math.ceil(bounds.bottom - bounds.top + 2 * margin),
   };

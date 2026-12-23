@@ -132,6 +132,19 @@ describe('computeLayout', () => {
     },
   );
 
+  it('keeps a loop in reading order when some of its steps are grouped', async () => {
+    const names = ['Start', 'Send email', 'Wait', 'Replied?', 'Create task'];
+    const sheet = createSheet('Loop', 'hubspotWorkflow');
+    sheet.nodes = names.map((n) => ({ ...makeNode('process', n, { x: 0, y: 0 }), id: n }));
+    const back = { id: 'back', source: 'Replied?', target: 'Send email' };
+    sheet.edges = names.slice(1).map((n, i) => ({ id: n, source: names[i]!, target: n }));
+    sheet.edges.push(back);
+    groupNodes(sheet, ['Send email', 'Wait'], {});
+    const p = await computeLayout(sheet, {});
+    const rows = names.map((n) => p[n]!.y);
+    expect(rows).toEqual([...rows].sort((a, b) => a - b));
+  });
+
   it('reports whether applying moved anything', async () => {
     const { sheet } = tree();
     const p = await computeLayout(sheet, {});

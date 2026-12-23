@@ -22,12 +22,16 @@ async function readPdf(data: Buffer) {
   const pdf = await getDocument({ data: new Uint8Array(data), useSystemFonts: false }).promise;
   const pages: string[] = [];
   /** Each piece of text with its printed size, in points. */
-  const texts: { text: string; size: number }[] = [];
+  const texts: { text: string; size: number; page: number }[] = [];
   for (let i = 1; i <= pdf.numPages; i++) {
     const content = await (await pdf.getPage(i)).getTextContent();
     for (const item of content.items)
       if ('str' in item)
-        texts.push({ text: item.str, size: Math.hypot(item.transform[2], item.transform[3]) });
+        texts.push({
+          text: item.str,
+          size: Math.hypot(item.transform[2], item.transform[3]),
+          page: i - 1,
+        });
     pages.push(
       content.items
         .map((item) => ('str' in item ? item.str : ''))
@@ -37,6 +41,55 @@ async function readPdf(data: Buffer) {
   }
   const { info } = (await pdf.getMetadata()) as { info: Record<string, string> };
   return { pages, texts, info, outline: (await pdf.getOutline())?.map((o) => o.title) ?? [] };
+}
+
+/** A made-up routing workflow, too wide and too long for a page. */
+function wideWorkbook() {
+  const at = '2026-01-01T12:00:00.000Z';
+  const branches = ['North', 'South', 'East', 'West'];
+  const links: [string, string, string?][] = [['Form sent', 'Which region?']];
+  for (const b of branches) {
+    links.push(['Which region?', `${b} size?`, b], [`${b} wait`, 'Call the lead']);
+    for (const s of ['small', 'medium', 'large'])
+      links.push(
+        [`${b} size?`, `${b} ${s}`, s],
+        [`${b} ${s}`, `${b} ${s} email`],
+        [`${b} ${s} email`, `${b} ${s} task`],
+        [`${b} ${s} task`, `${b} wait`],
+      );
+  }
+  const names = [...new Set(links.flatMap(([from, to]) => [from, to]))];
+  const nodes = names.map((label, i) => ({
+    id: label,
+    type: label.endsWith('?') ? 'hubspot.branch' : 'hubspot.action',
+    label,
+    details: '',
+    position: { x: 0, y: i * 140 },
+  }));
+  const edges = links.map(([source, target, label], i) => ({
+    id: `e${i}`,
+    source,
+    target,
+    ...(label ? { label } : {}),
+  }));
+  const sheet = {
+    id: 's',
+    title: 'Regional routing',
+    kind: 'hubspotWorkflow',
+    metadata: {},
+    layoutMode: 'tidy',
+    layoutDirection: 'down',
+    nodes,
+    edges,
+  };
+  const workbook = { id: 'w', title: 'Wide', client: '', description: '', createdAt: at };
+  const file = {
+    format: 'flowbook',
+    version: 1,
+    workbook: { ...workbook, updatedAt: at },
+    sheets: [sheet],
+  };
+  return { names, text: JSON.stringify(file) };
 }
 
 function pngSize(data: Buffer) {
@@ -127,12 +180,15 @@ test.describe('PDF and pictures', () => {
     const split = await readPdf(await savePdf(page, files));
     expect(split.pages.length).toBeGreaterThan(5);
     expect(split.pages.join(' ')).toMatch(/Lead routing \(continued\) Part 2 of \d/);
-    // Every step is still there, each printed once.
-    const all = split.pages.join(' ');
+    // Past the overviews, every step is still there, each printed once.
+    const isOverview = (p: string) => p.includes('at a readable size');
+    const all = split.pages.filter((p) => !isOverview(p)).join(' ');
     expect(all.match(/Rotate owner among SMB reps/g)).toHaveLength(1);
     // Step text prints at about 8pt or more, on the tall sheet and the wide one.
     for (const label of ['Done', 'Company size', 'Customer onboarding', 'Closed']) {
-      const found = split.texts.filter((t) => t.text.trim() === label);
+      const found = split.texts.filter(
+        (t) => t.text.trim() === label && !isOverview(split.pages[t.page]!),
+      );
       expect(found.length, label).toBeGreaterThan(0);
       for (const t of found) expect(t.size, label).toBeGreaterThan(7.4);
     }
@@ -140,6 +196,36 @@ test.describe('PDF and pictures', () => {
     await dialog.getByRole('combobox', { name: 'Large sheets' }).selectOption('fit');
     const fitted = await readPdf(await savePdf(page, files));
     expect(fitted.pages).toHaveLength(5);
+  });
+
+  test('a wide workflow prints as an overview, then a section at a time with page references', async ({
+    page,
+    files,
+  }) => {
+    const { names, text } = wideWorkbook();
+    await openSample(page, files, 'Wide.flowbook', text, 'Regional routing');
+    await page.getByRole('button', { name: 'Export…' }).click();
+    const dialog = exporting(page);
+    await dialog.getByRole('checkbox', { name: 'Cover page' }).uncheck();
+    await dialog.getByRole('checkbox', { name: 'Step details at the end' }).uncheck();
+    const { pages, texts } = await readPdf(await savePdf(page, files));
+    expect(pages.length).toBeGreaterThan(2);
+    expect(pages[0]).toMatch(/Overview\. Pages 2 (to|and) \d+ show each part/);
+    // Each step is on the overview and in one section, at a size that can be read.
+    for (const name of names) {
+      const found = texts.filter((t) => t.text.trim() === name);
+      expect(found.map((t) => t.page > 0).sort(), name).toEqual([false, true]);
+      expect(found.find((t) => t.page > 0)!.size, name).toBeGreaterThan(7.4);
+    }
+    // Where a line leaves for another page, that page has the step it names.
+    const all = pages.join(' ');
+    const onward = names.filter((name) => {
+      const at = new RegExp(`Page (\\d+): ${name.replace('?', '\\?')}`).exec(all);
+      if (at) expect(pages[Number(at[1]) - 1]).toContain(name);
+      return at;
+    });
+    expect(onward.length).toBeGreaterThan(0);
+    expect(all).toMatch(/From page \d+/);
   });
 
   test('a picture of a sheet: SVG or PNG, everything open or as clients first see it', async ({
