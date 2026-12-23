@@ -8,7 +8,14 @@ import {
   type SheetData,
 } from '../format';
 import { alignNodes, distributeNodes, type AlignMode, type DistributeAxis } from '../model/align';
-import { copyFragment, parseFragment, pasteFragment, serializeFragment } from '../model/clipboard';
+import {
+  copyFragment,
+  parseFragment,
+  pasteFragment,
+  pasteOffset,
+  serializeFragment,
+} from '../model/clipboard';
+import { wholeWorkflow } from '../model/workflows';
 import {
   addChild,
   addDecisionBranches,
@@ -688,6 +695,21 @@ export function selectAll() {
     store().select({ nodes: sheet.nodes.map((n) => n.id), edges: sheet.edges.map((e) => e.id) });
 }
 
+/** Whether there is more to the selected step's workflow than what is selected. */
+export function canSelectWorkflow(): boolean {
+  const sheet = getActiveSheet();
+  const { nodes } = store().selection;
+  return !!sheet && nodes.length > 0 && wholeWorkflow(sheet, nodes).length > nodes.length;
+}
+
+/** Select everything in the workflow of the selected step, to copy, move or rename it. */
+export function selectWorkflow() {
+  const sheet = getActiveSheet();
+  if (!sheet) return;
+  // Selecting steps opens the branches that hide them, so none are left out unseen.
+  store().select({ nodes: wholeWorkflow(sheet, store().selection.nodes), edges: [] });
+}
+
 // ---------------------------------------------------------------------------
 // Collapsing branches (only this person's view; see model/branches.ts)
 
@@ -906,10 +928,15 @@ export function pasteText(text: string): boolean {
   if (!fragment || !doc) return false;
   const sheetIds = new Set(doc.file.sheets.map((s) => s.id));
   let ids: string[] = [];
-  store().editSheet((s) => void (ids = pasteFragment(s, fragment, { x: 40, y: 40 }, sheetIds)), {
-    layout: true,
-  });
+  const sizes = store().sizes;
+  store().editSheet(
+    (s) => void (ids = pasteFragment(s, fragment, pasteOffset(s, fragment, sizes), sheetIds)),
+    { layout: true },
+  );
   store().select({ nodes: ids, edges: [] });
+  // A pasted workflow lands beside the others, often out of sight.
+  const steps = fragment.nodes.flatMap((n, i) => (isContainer(n) ? [] : [ids[i]!]));
+  if (steps.length > 1) store().showSteps(steps);
   return true;
 }
 

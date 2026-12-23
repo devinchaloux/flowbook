@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSheet, createWorkbook, parseFlowbook, serializeFlowbook } from '../format';
 import { addChild, makeNode } from './graph';
-import { replaceEverywhere, replaceInStep } from './replace';
+import { canReplaceIn, replaceEverywhere, replaceInStep } from './replace';
 
 function workbook() {
   const file = createWorkbook('Test');
@@ -47,6 +47,45 @@ describe('find and replace', () => {
     replaceEverywhere(file, 'Set property', 'Change');
     expect(action.hubspot?.actionType).toBe('Set property');
     expect(replaceEverywhere(file, '  ', 'x')).toEqual({ steps: 0, connectors: 0 });
+  });
+
+  it('follows capitals and plurals, and leaves other words alone', () => {
+    const { file, action } = workbook();
+    const swap = (text: string, from: string, to: string) => {
+      action.details = text;
+      replaceEverywhere(file, from, to);
+      return action.details;
+    };
+    expect(swap('Contact owner, contacts, CONTACTS, hs_contact_id', 'contact', 'company')).toBe(
+      'Company owner, companies, COMPANIES, hs_company_id',
+    );
+    expect(swap('Last contacted. The contact’s email', 'Contact', 'Company')).toBe(
+      'Last contacted. The company’s email',
+    );
+    expect(swap('Companies and a company', 'company', 'contact')).toBe('Contacts and a contact');
+    expect(swap('contacts', 'contacts', 'companies')).toBe('companies');
+    expect(swap('Enterprise, enterprise', 'enterprise', 'SMB')).toBe('SMB, SMB');
+    expect(swap('smb and SMBs', 'SMB', 'Mid-market')).toBe('mid-market and Mid-markets');
+    expect(swap('Contact and deal', 'contact', '')).toBe(' and deal');
+  });
+
+  it('can keep to some steps, and the connectors between them', () => {
+    const { file, one, two, start, action } = workbook();
+    const other = one.nodes[1]!;
+    const only = (nodes: string[], sheetId = one.id) => ({ sheetId, nodes: new Set(nodes) });
+    expect(replaceEverywhere(file, 'lead status', 'Stage', only([start.id]))).toEqual({
+      steps: 1,
+      connectors: 0,
+    });
+    expect(action.label).toContain('Lead status');
+    expect(
+      replaceEverywhere(file, 'lead status', 'Stage', only([start.id, other.id])).connectors,
+    ).toBe(1);
+    expect(replaceEverywhere(file, 'lead status', 'Stage', only([action.id], two.id)).steps).toBe(
+      1,
+    );
+    expect(canReplaceIn(action, 'stage')).toBe(true);
+    expect(canReplaceIn(action, 'stag')).toBe(false);
   });
 
   it('never leaves text too long to save, or empty optional fields', () => {

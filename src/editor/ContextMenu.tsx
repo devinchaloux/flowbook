@@ -16,6 +16,7 @@ import {
   addFreeNode,
   addSiblingOfSelection,
   branchAction,
+  canSelectWorkflow,
   collapseAll,
   copySelectionToClipboard,
   deleteSelection,
@@ -30,6 +31,7 @@ import {
   openLinkedSheet,
   pasteFromClipboard,
   selectAll,
+  selectWorkflow,
   setColorOfSelection,
   setLineOfSelection,
   startEditingEdge,
@@ -285,6 +287,7 @@ export function CanvasContextMenu({ menu, zoom }: { menu: ContextMenuState; zoom
             <Item label="Link to a new sheet" onSelect={() => linkToNewSheet(one.id)} />
           ))}
         <Separator />
+        {canSelectWorkflow() && <Item label="Select whole workflow" onSelect={selectWorkflow} />}
         <Item label="Copy" keys={`${modKey}+C`} onSelect={copySelectionToClipboard} />
         <Item label="Copy as picture" keys={`${modKey}+Shift+C`} onSelect={copyPicture} />
         <Item label="Duplicate" keys={`${modKey}+D`} onSelect={duplicateSelection} />
