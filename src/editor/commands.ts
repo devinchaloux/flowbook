@@ -40,6 +40,8 @@ import {
 } from '../model/graph';
 import { collapsibleSteps, hiddenAfter } from '../model/branches';
 import { deleteElements, type Deletion } from '../model/deleteSteps';
+import { leaveStandIns, standInsFor, swapStandIns, type StandIns } from '../model/dragCopy';
+import { flowsOf } from '../layout/keepFlows';
 import { moveInRun, placeInRun, type DropSpot } from '../model/moveStep';
 import { spotBeside, type Side } from '../model/place';
 import { nearestInDirection, type Direction } from '../model/navigation';
@@ -1257,6 +1259,88 @@ export function dropInTidy(nodeId: string, spot: DropSpot | null, merge: string)
   const still = onto ?? parent ?? sheet.nodes.find((n) => n.id !== nodeId)?.id ?? null;
   store().requestLayout(still);
   return changed;
+}
+
+/**
+ * A group or several steps let go after a drag on a Tidy sheet. A whole flow, or a group and
+ * the flow it is part of, stays where it was put, and a lane takes its place among the lanes
+ * (`lanes` is their order before the drag). False when the steps slide back into their rows.
+ */
+export function dropSeveralInTidy(ids: string[], lanes: string[]): boolean {
+  const sheet = getActiveSheet();
+  if (!sheet) return false;
+  const dragged = new Set(ids);
+  for (const n of sheet.nodes) if (n.parentId && dragged.has(n.parentId)) dragged.add(n.id);
+  const resting = (among: string[]) =>
+    among.find((id) => !dragged.has(id) && !isContainer(findNode(sheet, id))) ?? null;
+
+  const order = lanesOf(sheet).map((n) => n.id);
+  if (order.length) {
+    store().requestLayout(resting(sheet.nodes.map((n) => n.id)));
+    return order.join() !== lanes.join();
+  }
+  const flows = flowsOf(sheet);
+  const held = ids.find((id) => {
+    const flow = flows.get(id) ?? [];
+    return isContainer(findNode(sheet, id)) || !resting(flow);
+  });
+  store().requestLayout(held ?? resting(flows.get(ids[0]!) ?? []));
+  return !!held;
+}
+
+/**
+ * Alt+drag, as in other diagram tools: the original stays where it was, connectors and all, and
+ * the dragged step is the copy. Call the result once the copy is let go: it gives the ids that
+ * the copies have from then on, for the ones that were dragged.
+ */
+export function startDragCopy(ids: string[], merge: string): () => StandIns {
+  const sheet = getActiveSheet();
+  if (!sheet) return () => new Map();
+  const standIns = standInsFor(sheet, ids);
+  // The copy looks the same, so it needn't be measured, and a collapsed step stays collapsed.
+  const both = <T>(from: Record<string, T>) => {
+    const next = { ...from };
+    for (const [id, other] of standIns) if (from[id]) next[other] = from[id];
+    return next;
+  };
+  const trade = (from: ReadonlyMap<string, string>) =>
+    useEditor.setState(({ sizes, branches }) => {
+      const own = branches[sheet.id];
+      return {
+        sizes: both(sizes),
+        ...(own && {
+          branches: {
+            ...branches,
+            [sheet.id]: {
+              collapsed: new Set([...own.collapsed].map((id) => from.get(id) ?? id)),
+              placed: own.placed && {
+                ...own.placed,
+                ...Object.fromEntries(
+                  [...from].flatMap(([id, other]) =>
+                    [
+                      [other, own.placed![id]],
+                      [id, own.placed![other] ?? own.placed![id]],
+                    ].filter(([, at]) => at),
+                  ),
+                ),
+              },
+            },
+          },
+        }),
+      };
+    });
+  const apply = (next: (s: SheetData) => SheetData) => {
+    const { nodes, edges } = next(getActiveSheet()!);
+    store().editSheet((s) => void Object.assign(s, { nodes, edges }), { merge, grow: false });
+  };
+  trade(standIns);
+  apply((s) => leaveStandIns(s, standIns));
+  return () => {
+    trade(new Map([...standIns].map(([id, other]) => [other, id])));
+    apply((s) => swapStandIns(s, standIns));
+    store().select({ nodes: ids.map((id) => standIns.get(id)!), edges: [] });
+    return standIns;
+  };
 }
 
 // ---------------------------------------------------------------------------

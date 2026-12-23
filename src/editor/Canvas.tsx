@@ -19,7 +19,7 @@ import type { FlowEdgeData, FlowNodeData, SheetData } from '../format';
 import { groupBoxes, routeEdges, sameRoute } from '../layout/edgeRoutes';
 import { preloadLayout } from '../layout/elkLayout';
 import { collapsibleSteps, positionsOf } from '../model/branches';
-import { containerRects, isContainer, updateMembership } from '../model/containers';
+import { containerRects, isContainer, lanesOf, updateMembership } from '../model/containers';
 import { DEFAULT_SIZE, childrenOf, descendantsOf, findNode, sizeOf } from '../model/graph';
 import type { DropSpot } from '../model/moveStep';
 import type { Guide } from '../model/guides';
@@ -39,9 +39,11 @@ import {
   connectNodes,
   canDrop,
   dropInTidy,
+  dropSeveralInTidy,
   movingBranches,
   reconnect,
   distributeSelection,
+  startDragCopy,
   startEditingEdge,
   startEditingNode,
   startSheetAs,
@@ -153,6 +155,10 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
   const dragSession = useRef(0);
   const dragging = useRef(false);
   const dragFrom = useRef({ x: 0, y: 0 });
+  /** The order of the swimlanes when the drag began. */
+  const lanesBefore = useRef<string[]>([]);
+  /** Ends an Alt+drag, which leaves the original and drags a copy. */
+  const endCopy = useRef<ReturnType<typeof startDragCopy> | null>(null);
   /** Where the mouse went down on empty canvas. */
   const pressed = useRef<{ x: number; y: number } | null>(null);
   // The step being dragged over a Tidy sheet: connectors don't make way for it, or the one it
@@ -199,7 +205,8 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
           measured: { width: rect.width, height: rect.height },
           data: { node, direction: sheet.layoutDirection, resizable: freeform },
           selected: selected.has(node.id),
-          draggable: freeform,
+          // By its title. Its steps come along, and on Tidy sheets so does the rest of its flow.
+          draggable: true,
           ariaLabel: stepAriaLabel(node),
         };
       }
@@ -233,8 +240,8 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         // which happens on every edit and swallows keystrokes in the label editor.
         measured,
         // A starting size makes a new node visible (and its label editor focusable) at once.
-        initialWidth: DEFAULT_SIZE.width,
-        initialHeight: DEFAULT_SIZE.height,
+        initialWidth: measured?.width ?? DEFAULT_SIZE.width,
+        initialHeight: measured?.height ?? DEFAULT_SIZE.height,
       };
       shapeCache.set(node, shape);
       return shape;
@@ -308,8 +315,25 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
     const placed = !freeform && current && store.branches[current.id]?.placed;
     if (moves.length && current && placed) {
       // Collapsed branches: steps are drawn in places of their own, so move them there.
-      const next = positionsOf(getShownSheet()!.sheet);
-      for (const c of moves) next[c.id] = { ...next[c.id], ...c.position! };
+      const drawn = getShownSheet()!.sheet;
+      const next = positionsOf(drawn);
+      const rects = containerRects(drawn, store.sizes);
+      const moved = new Set(moves.map((c) => c.id));
+      for (const c of moves) {
+        const rect = rects.get(c.id);
+        next[c.id] = { ...next[c.id], ...c.position! };
+        if (!rect) continue;
+        // A group's steps come along.
+        next[c.id] = { ...rect, ...c.position! };
+        for (const n of drawn.nodes) {
+          if (n.parentId !== c.id || moved.has(n.id)) continue;
+          next[n.id] = {
+            ...next[n.id],
+            x: n.position.x + c.position!.x - rect.x,
+            y: n.position.y + c.position!.y - rect.y,
+          };
+        }
+      }
       store.setPlaced(current.id, next);
     } else if (moves.length && current && !resizing.current) {
       const rects = containerRects(current, store.sizes);
@@ -457,10 +481,17 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         onEdgesChange={onEdgesChange}
         nodeDragThreshold={4}
         autoPanOnNodeDrag={scrollsAtEdge}
-        onNodeDragStart={(event) => {
+        onNodeDragStart={(event, _node, dragged) => {
           dragFrom.current = pointOf(event);
           dragSession.current++;
           dragging.current = true;
+          lanesBefore.current = lanesOf(sheet).map((n) => n.id);
+          endCopy.current = event.altKey
+            ? startDragCopy(
+                dragged.map((n) => n.id),
+                `drag:${dragSession.current}`,
+              )
+            : null;
         }}
         onNodeDrag={(event, node, dragged) => {
           if (freeform) return;
@@ -471,10 +502,15 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         onNodeDragStop={(event, node, dragged) => {
           dragging.current = false;
           // Found before anything moves: connectors go round the step again once it is let go.
-          const spot =
+          let spot =
             !freeform && dragged.length === 1 && node.type === 'shape'
               ? dropSpotOf(event, node.id, down)
               : null;
+          // After Alt+drag, the original has its id back and the copy has its own.
+          const copies = endCopy.current?.();
+          endCopy.current = null;
+          const ids = dragged.map((n) => copies?.get(n.id) ?? n.id);
+          for (const [id, copy] of copies ?? []) if (spot?.id === copy) spot = { ...spot, id };
           setLifted(null);
           setGuides([]);
           const store = useEditor.getState();
@@ -485,7 +521,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
             (s) =>
               void updateMembership(
                 s,
-                dragged.map((n) => n.id),
+                ids,
                 store.sizes,
                 // On Freeform sheets, places on screen are the sheet's own.
                 freeform ? s : drawn,
@@ -494,19 +530,17 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
           );
           if (freeform) return;
           showDropTarget(null);
-          let moved = false;
-          if (dragged.length === 1 && node.type === 'shape') {
-            moved = dropInTidy(node.id, spot, merge);
-          } else {
-            // Several steps or a group: Tidy puts them back where they belong.
-            store.requestLayout(node.id);
-          }
+          const moved =
+            dragged.length === 1 && node.type === 'shape'
+              ? dropInTidy(ids[0]!, spot, merge)
+              : dropSeveralInTidy(ids, lanesBefore.current);
           const to = pointOf(event);
           const joined = drawn?.nodes.some(
             (n) => n.parentId !== getActiveSheet()?.nodes.find((x) => x.id === n.id)?.parentId,
           );
           if (
             !moved &&
+            !copies &&
             !joined &&
             Math.hypot(to.x - dragFrom.current.x, to.y - dragFrom.current.y) > MEANT_TO_MOVE
           )
