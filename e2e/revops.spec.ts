@@ -253,7 +253,7 @@ test.describe('RevOps kit and faster building', () => {
     await newWorkbook(page);
     await page.keyboard.press('Enter');
     await typeLabel(page, 'Inside');
-    await page.keyboard.press('Tab');
+    await page.getByRole('button', { name: 'Separate flow' }).click();
     await typeLabel(page, 'Outside');
     await page.keyboard.press('Escape');
     const settings = await openSettings(page, 'Sheet');

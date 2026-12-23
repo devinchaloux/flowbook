@@ -46,19 +46,18 @@ describe('graph operations', () => {
     expect(sheet.nodes.find((n) => n.id === c)!.position.x).toBeGreaterThan(pa.x);
   });
 
-  it('adds a sibling under the same parent, keeping its type', () => {
+  it('adds a plain step beside another, from the same parent', () => {
     const { sheet, root } = sheetWithRoot();
     const a = addChild(sheet, root, { type: 'decision' });
-    const b = addSibling(sheet, a);
+    const b = addSibling(sheet, a)!;
     expect(parentsOf(sheet, b)).toEqual([root]);
-    expect(sheet.nodes.find((n) => n.id === b)!.type).toBe('decision');
+    expect(sheet.nodes.find((n) => n.id === b)!.type).toBe('process');
   });
 
-  it('adds an unconnected sibling next to a root node', () => {
+  it('adds nothing beside a step that nothing leads to', () => {
     const { sheet, root } = sheetWithRoot();
-    const b = addSibling(sheet, root);
-    expect(parentsOf(sheet, b)).toEqual([]);
-    expect(sheet.nodes).toHaveLength(2);
+    expect(addSibling(sheet, root)).toBeNull();
+    expect(sheet.nodes).toHaveLength(1);
   });
 
   it('gives a decision Yes and No branches', () => {

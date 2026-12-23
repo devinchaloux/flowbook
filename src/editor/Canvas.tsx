@@ -7,6 +7,7 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
+  useViewportStore,
   type EdgeChangeset,
   type NodeChangeset,
 } from '@xyflow/react';
@@ -52,6 +53,7 @@ import { DeletionNotice } from './DeletionNotice';
 import { FindBar } from './FindBar';
 import { AlignmentGuides } from './AlignmentGuides';
 import { snapDrag } from './snapDrag';
+import { QuickKeys } from './QuickKeys';
 import { StepToolbar } from './SelectionToolbar';
 import { TypeMenu } from './TypeMenu';
 import { useAutoLayout } from './useAutoLayout';
@@ -73,7 +75,7 @@ const nodeTypes = { shape: ShapeNode, container: ContainerNode };
 const edgeTypes = { labeled: LabeledEdge };
 const GRID = 20;
 /** Keeps fitted diagrams clear of the toolbar along the top and the zoom bar at the bottom. */
-const INSETS: Insets = { top: 72, right: 40, bottom: 64, left: 40 };
+const INSETS: Insets = { top: 72, right: 40, bottom: 72, left: 40 };
 
 /** What an empty sheet can become. */
 const startKinds = [
@@ -122,7 +124,6 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
   const minimap = useUi((s) => s.minimap);
   const showLegend = useUi((s) => s.editorLegend);
   const contextMenu = useUi((s) => s.contextMenu);
-  const editing = useEditor((s) => s.editing !== null);
   const flow = useReactFlow<EditorFlowNode, LabeledFlowEdge>();
   const wrapper = useRef<HTMLDivElement>(null);
   const freeform = sheet.layoutMode === 'freeform';
@@ -150,7 +151,10 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
     const selected = new Set(selection.nodes);
     const rects = containerRects(shown.sheet, sizes);
     const branches = collapsibleSteps(sheet);
-    const led = new Set(sheet.edges.map((e) => e.target));
+    const labels = new Map(sheet.nodes.map((n) => [n.id, n.label]));
+    const before = new Map<string, string>();
+    for (const e of sheet.edges)
+      if (!before.has(e.target)) before.set(e.target, labels.get(e.source) ?? '');
     const drawn = shown.sheet.nodes.map((node): EditorFlowNode => {
       const rect = rects.get(node.id);
       if (rect) {
@@ -170,7 +174,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
       }
       const linkTitle = node.linkToSheetId ? sheetTitles.get(node.linkToSheetId) : undefined;
       const isSelected = selected.has(node.id);
-      const first = !led.has(node.id);
+      const after = before.get(node.id);
       const measured = sizes[node.id];
       const hidden = shown.hiddenBy.get(node.id) ?? (branches.has(node.id) ? 0 : undefined);
       // Reuse last render's step when nothing about it changed, so only edited steps
@@ -180,7 +184,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         last &&
         last.data.linkTitle === linkTitle &&
         last.data.hidden === hidden &&
-        last.data.first === first &&
+        last.data.after === after &&
         last.selected === isSelected &&
         last.measured === measured
       )
@@ -189,7 +193,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         id: node.id,
         type: 'shape',
         position: node.position,
-        data: { node, linkTitle, hidden, first },
+        data: { node, linkTitle, hidden, after },
         ariaLabel: stepAriaLabel(node, { linkTitle, hidden }),
         selected: isSelected,
         // Steps drag in both layouts: in Tidy, a drop moves or reorders them (dropInTidy).
@@ -503,6 +507,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         <Background gap={GRID} size={1} />
         <AlignmentGuides guides={guides} />
         {minimapShown && <MiniMap pannable zoomable ariaLabel="Overview" position="bottom-left" />}
+        <ZoomLevel canvas={wrapper} />
         <ZoomControl zoom={zoom} />
         <DeletionNotice />
         {freeform && multi && (
@@ -553,15 +558,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
             </p>
           </Panel>
         )}
-        {sheet.nodes.length === 1 && !editing && (
-          <Panel position="bottom-center" className="build-hint">
-            <kbd>Enter</kbd> adds the next step
-            <span aria-hidden>·</span>
-            <kbd>Tab</kbd> adds a branch
-            <span aria-hidden>·</span>
-            <kbd>?</kbd> shows every shortcut
-          </Panel>
-        )}
+        {sheet.nodes.length > 0 && <QuickKeys sheet={sheet} />}
         <StepToolbar />
         {findOpen && (
           <Panel position="top-center" className="find-panel">
@@ -578,6 +575,13 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
       {contextMenu && <CanvasContextMenu menu={contextMenu} zoom={zoom} />}
     </div>
   );
+}
+
+/** Tells the stylesheet the zoom level, for what keeps its size at any zoom. */
+function ZoomLevel({ canvas }: { canvas: React.RefObject<HTMLDivElement | null> }) {
+  const level = useViewportStore((s) => s.transform[2]);
+  useEffect(() => canvas.current?.style.setProperty('--zoom', String(level)), [canvas, level]);
+  return null;
 }
 
 /** The step under the pointer during a drag, other than the one being dragged. */
@@ -799,4 +803,4 @@ function useKeepSelectionVisible(
   }, [settled, focusId, position, sizes, shown, flow, wrapper]);
 }
 
-const MARGIN = { top: 72, right: 40, bottom: 64, left: 40 };
+const MARGIN = { top: 72, right: 40, bottom: 72, left: 40 };

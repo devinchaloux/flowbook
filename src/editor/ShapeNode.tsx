@@ -10,7 +10,7 @@ import {
   openLinkedSheet,
   quickAdd,
   quickAddAction,
-  quickAddTitle,
+  quickAddTitles,
   toggleBranches,
   type Side,
 } from './commands';
@@ -21,10 +21,16 @@ export type ShapeNodeData = {
   linkTitle?: string;
   /** Steps hidden in this one's branch: 0 while it's open, undefined if it has none. */
   hidden?: number;
-  /** Nothing leads to it: a flow starts here. */
-  first?: boolean;
+  /** The label of the step before it. Undefined when nothing leads to it: a flow starts here. */
+  after?: string;
 };
 export type ShapeFlowNode = Node<ShapeNodeData, 'shape'>;
+
+/** A label on one line, cut to fit a tip. */
+function short(label = '') {
+  const line = label.replace(/\s+/g, ' ').trim() || 'Untitled';
+  return line.length > 32 ? `${line.slice(0, 31).trimEnd()}…` : line;
+}
 
 const sides: [Side, Position][] = [
   ['t', Position.Top],
@@ -40,7 +46,8 @@ export const ShapeNode = memo(function ShapeNode({ id, data, selected }: NodePro
       (s.doc?.file.sheets.find((x) => x.id === s.activeSheetId) ?? s.doc?.file.sheets[0])
         ?.layoutDirection ?? 'down',
   );
-  const { node, linkTitle, hidden, first } = data;
+  const { node, linkTitle, hidden, after } = data;
+  const first = after === undefined;
   return (
     <ShapeView
       node={node}
@@ -78,6 +85,8 @@ export const ShapeNode = memo(function ShapeNode({ id, data, selected }: NodePro
           if (hidden && action === 'next') return null;
           // Nothing comes before the trigger that starts a workflow.
           if (first && action === 'before' && node.type === 'hubspot.trigger') return null;
+          // A branch beside starts from the step before, so a first step has none.
+          if (first && action.startsWith('beside')) return null;
           return (
             <Handle
               key={side}
@@ -86,7 +95,7 @@ export const ShapeNode = memo(function ShapeNode({ id, data, selected }: NodePro
               id={`add-${side}`}
               className="quick-add nodrag"
               data-quick-add={action}
-              title={`${quickAddTitle(action, node.type, !!first)}. Drag to connect`}
+              data-tip={`${quickAddTitles[action]}\n${action.startsWith('beside') ? `from “${short(after)}”` : 'or drag to connect'}`}
               onClick={(e) => {
                 e.stopPropagation();
                 quickAdd(id, side);

@@ -455,6 +455,41 @@ kbd {
 .canvas.multi .react-flow__node:not(:hover) .shape.selected .quick-add {
   opacity: 0;
 }
+/* What the "+" does, as soon as it is pointed at, the same size at any zoom. */
+.shape .react-flow__handle.quick-add:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: #1d2433;
+  color: #fff;
+  font:
+    500 12px/1.4 system-ui,
+    sans-serif;
+  text-align: center;
+  white-space: pre;
+  pointer-events: none;
+  scale: calc(1 / var(--zoom, 1));
+}
+.react-flow__handle-top.quick-add::after {
+  bottom: 100%;
+  transform-origin: bottom;
+}
+.react-flow__handle-bottom.quick-add::after {
+  top: 100%;
+  transform-origin: top;
+}
+.react-flow__handle-left.quick-add::after {
+  right: 100%;
+  transform-origin: right;
+}
+.react-flow__handle-right.quick-add::after {
+  left: 100%;
+  transform-origin: left;
+}
+.react-flow__node:has(.quick-add:hover) {
+  z-index: 1001 !important;
+}
 /* The step being dragged is on top of the ones it passes over. */
 .react-flow__node-shape.dragging {
   z-index: 1000 !important;
