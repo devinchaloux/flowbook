@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSheet } from '../format';
-import { addChild, addDecisionBranches, makeNode } from '../model/graph';
+import { groupNodes } from '../model/containers';
+import { addChild, addDecisionBranches, childrenOf, DEFAULT_SIZE, makeNode } from '../model/graph';
 import { builtInTemplates, sheetFromTemplate } from '../templates/builtIn';
 import { applyPositions, computeLayout } from './elkLayout';
 
@@ -92,6 +93,44 @@ describe('computeLayout', () => {
         expect(apart, `${a.label} / ${b.label}`).toBe(true);
       }
   });
+
+  it.each(builtInTemplates.map((t) => [t.title, t] as const))(
+    'keeps branches in order, at the usual distance, when one is grouped: %s',
+    async (_, t) => {
+      const base = sheetFromTemplate(t);
+      const [across, along, length] =
+        base.layoutDirection === 'right'
+          ? (['y', 'x', DEFAULT_SIZE.width] as const)
+          : (['x', 'y', DEFAULT_SIZE.height] as const);
+      const branchOf = (id: string): string[] => [id, ...childrenOf(base, id).flatMap(branchOf)];
+      const siblings = base.nodes.map((n) => childrenOf(base, n.id)).filter((c) => c.length > 1);
+      const apart = siblings.flat().filter((id) => branchOf(id).length < 8);
+      for (const id of apart) {
+        const branch = branchOf(id);
+        const sheet = structuredClone(base);
+        groupNodes(sheet, branch, {});
+        const p = await computeLayout(sheet, {});
+        for (const row of siblings)
+          expect(row.map((s) => p[s]![across])).toEqual(
+            row.map((s) => p[s]![across]).sort((a, b) => a - b),
+          );
+        // The group's box holds its steps and nothing else.
+        const { width: w = 0, height: h = 0, ...box } = p[sheet.nodes[0]!.id]!;
+        for (const n of base.nodes) {
+          const { x, y } = p[n.id]!;
+          const { width, height } = DEFAULT_SIZE;
+          const apart =
+            x + width <= box.x || y + height <= box.y || x >= box.x + w || y >= box.y + h;
+          const inside =
+            x >= box.x && y >= box.y && x + width <= box.x + w && y + height <= box.y + h;
+          expect(branch.includes(n.id) ? inside : apart, n.label).toBe(true);
+        }
+        for (const e of base.edges)
+          if (branch.includes(e.source) && branch.includes(e.target))
+            expect(p[e.target]![along] - p[e.source]![along]).toBeGreaterThanOrEqual(length + 60);
+      }
+    },
+  );
 
   it('reports whether applying moved anything', async () => {
     const { sheet } = tree();
