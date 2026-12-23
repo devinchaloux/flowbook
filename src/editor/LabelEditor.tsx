@@ -9,6 +9,7 @@ import {
   startEditingNode,
   takeTypeAhead,
 } from './commands';
+import { LIMITS } from '../format';
 import { BLANK } from '../shared/hubspot';
 
 /** Select the next "___" after the caret (or the first, from the end). False when none is left. */
@@ -88,6 +89,7 @@ export function LabelEditor({
       value={text}
       placeholder={placeholder}
       rows={1}
+      maxLength={kind === 'node' ? LIMITS.label : LIMITS.edgeLabel}
       onChange={(e) => {
         setText(e.target.value);
         setEditingText(e.target.value);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { delayFromLabel } from '../shared/hubspot';
-import { questionType } from './commands';
+import { endType, questionType } from './commands';
 
 describe('a label ending in "?"', () => {
   it('makes a plain step a decision, and a HubSpot action a branch', () => {
@@ -38,5 +38,18 @@ describe('a label that says to wait', () => {
     expect(read('Waitlist the contact')).toBeNull();
     expect(read('Wait 2 days', { actionType: 'Create task' })).toBeNull();
     expect(delayFromLabel({ type: 'process', label: 'Wait 2 days' })).toBeNull();
+  });
+});
+
+describe('a step called "End"', () => {
+  it('ends the flow, for a plain step or a HubSpot action', () => {
+    expect(endType({ type: 'process', label: 'End' })).toBe('terminal');
+    expect(endType({ type: 'hubspot.action', label: 'end of workflow' })).toBe('hubspot.end');
+  });
+
+  it('leaves longer labels and other steps alone', () => {
+    expect(endType({ type: 'process', label: 'End the trial' })).toBeNull();
+    expect(endType({ type: 'process', label: 'Send email' })).toBeNull();
+    expect(endType({ type: 'note', label: 'End' })).toBeNull();
   });
 });

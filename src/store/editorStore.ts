@@ -152,6 +152,34 @@ function activeSheetOf(file: FlowbookFile, id: string | null): SheetData | undef
   return file.sheets.find((s) => s.id === id) ?? file.sheets[0];
 }
 
+/** Whether two versions of a sheet differ in what a person did, not in where Tidy put things. */
+function sameWork(a: SheetData | undefined, b: SheetData): boolean {
+  if (a === b) return true;
+  if (!a || a.layoutMode !== b.layoutMode) return false;
+  const work = (s: SheetData) =>
+    JSON.stringify(
+      s.layoutMode === 'freeform'
+        ? s
+        : { ...s, nodes: s.nodes.map((n) => ({ ...n, position: null, size: null })) },
+    );
+  return work(a) === work(b);
+}
+
+/**
+ * The sheet to show after an undo or redo: the one on screen if it changed, or else the one
+ * that did, so nothing changes out of sight.
+ */
+function sheetToShow(
+  before: FlowbookFile,
+  after: FlowbookFile,
+  activeId: string | null,
+): SheetData | undefined {
+  const active = activeSheetOf(after, activeId);
+  const old = new Map(before.sheets.map((s) => [s.id, s]));
+  const changed = (s: SheetData) => !sameWork(old.get(s.id), s);
+  return active && changed(active) ? active : (after.sheets.find(changed) ?? active);
+}
+
 /** Keep the selection to things that still exist after undo, redo or a sheet change. */
 function pruneSelection(sheet: SheetData | undefined, selection: Selection): Selection {
   if (!sheet) return { nodes: [], edges: [] };
@@ -280,7 +308,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const previous = past.at(-1);
     if (!doc || !previous) return;
     historyMoves++;
-    const sheet = activeSheetOf(previous, activeSheetId);
+    const sheet = sheetToShow(doc.file, previous, activeSheetId);
     set({
       doc: { ...doc, file: previous },
       past: past.slice(0, -1),
@@ -288,6 +316,8 @@ export const useEditor = create<EditorState>()((set, get) => ({
       lastMerge: null,
       editing: null,
       activeSheetId: sheet?.id ?? null,
+      // Steps on another sheet are measured afresh when it is drawn.
+      ...(sheet?.id === activeSheetId ? {} : { sizes: {}, sheetBack: null }),
       selection: pruneSelection(sheet, selection),
       // A snapshot can be older than the layout that followed it: Tidy sheets lay out again.
       layoutPending: sheet?.layoutMode === 'tidy',
@@ -302,7 +332,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const following = future[0];
     if (!doc || !following) return;
     historyMoves++;
-    const sheet = activeSheetOf(following, activeSheetId);
+    const sheet = sheetToShow(doc.file, following, activeSheetId);
     set({
       doc: { ...doc, file: following },
       past: [...past, doc.file],
@@ -310,6 +340,8 @@ export const useEditor = create<EditorState>()((set, get) => ({
       lastMerge: null,
       editing: null,
       activeSheetId: sheet?.id ?? null,
+      // Steps on another sheet are measured afresh when it is drawn.
+      ...(sheet?.id === activeSheetId ? {} : { sizes: {}, sheetBack: null }),
       selection: pruneSelection(sheet, selection),
       layoutPending: sheet?.layoutMode === 'tidy',
       layoutViewOnly: false,

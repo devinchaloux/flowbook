@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { countSteps, parseOutline } from '../model/outline';
+import { findNode } from '../model/graph';
+import { countSteps } from '../model/outline';
 import { useActiveSheet, useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
-import { addOutlineText } from './commands';
+import { addOutlineText, readOutline } from './commands';
 
 /**
  * Type or paste an indented list and get steps. Pasting text straight onto the canvas does
@@ -18,9 +19,15 @@ export function OutlineDialog({ origin }: { origin: () => { x: number; y: number
   const close = () => useUi.getState().set({ outlineOpen: false });
   useEffect(() => dialog.current?.showModal(), []);
 
-  const hubspot = sheet?.kind === 'hubspotWorkflow';
-  const counts = useMemo(() => countSteps(parseOutline(text, { hubspot })), [text, hubspot]);
-  const parentLabel = selected ? sheet?.nodes.find((n) => n.id === selected)?.label : undefined;
+  // An empty flowchart becomes a HubSpot workflow when the list has a trigger, so show one.
+  const hubspot =
+    sheet?.kind === 'hubspotWorkflow' || (sheet?.kind === 'flowchart' && !sheet.nodes.length);
+  const parent = sheet && selected ? findNode(sheet, selected) : undefined;
+  const counts = useMemo(
+    () => countSteps(sheet ? readOutline(text, sheet, parent).items : []),
+    [text, sheet, parent],
+  );
+  const parentLabel = parent?.label;
   if (!sheet) return null;
 
   return (
@@ -28,23 +35,23 @@ export function OutlineDialog({ origin }: { origin: () => { x: number; y: number
       ref={dialog}
       className="settings outline"
       onClose={close}
-      aria-label="Add from an outline"
+      aria-label="Steps from a list"
     >
-      <h2>Add from an outline</h2>
+      <h2>Steps from a list</h2>
       <p className="muted">
-        Type or paste an indented list. Each line becomes a step and indentation makes the branches.
-        You can also paste a list straight onto the canvas.
+        Type or paste a list. Each line becomes the next step, and the lines indented under a
+        question are its branches. You can also paste a list straight onto the canvas.
       </p>
       <textarea
-        aria-label="Outline"
+        aria-label="List"
         rows={12}
         value={text}
         autoFocus
         spellCheck={false}
         placeholder={
           hubspot
-            ? '[Trigger] Contact submits demo form\n  ? Company size\n    1-50: Assign to SMB team\n    51+:\n      Rotate owner\n      [Delay] 1 day\n      Create task'
-            : '? Is the owner assigned?\n  Yes: Notify the owner\n  No:\n    Assign by territory\n    > Uses the region property'
+            ? 'Trigger: Contact submits demo form\nSet property: Lead status = New\nIs it a large company?\n  Yes:\n    Rotate owner among Enterprise reps\n    Wait 1 day\n  No: Send email: Welcome\nCreate task: Follow up'
+            : 'New lead comes in\nIs the owner assigned?\n  Yes: Notify the owner\n  No:\n    Assign by territory\n    > Uses the region property\nCall within a day'
         }
         onChange={(e) => setText(e.target.value)}
       />
@@ -52,19 +59,21 @@ export function OutlineDialog({ origin }: { origin: () => { x: number; y: number
         <summary>How to write it</summary>
         <ul>
           <li>
-            Indent a line (spaces, tab or a nested bullet) to make it a step under the one above.
+            Each line follows the one before it. Bullets and numbers are fine. Indent a line
+            (spaces, tab or a nested bullet) to put it under the one above.
           </li>
           <li>
-            Start with <code>?</code> or end with <code>?</code> for a decision.
+            Start with <code>?</code> or end with <code>?</code> for a decision. The line after its
+            branches is where they meet again.
           </li>
           <li>
             Under a decision, <code>Yes: Send email</code> labels the branch. A label on its own,
             like <code>No:</code>, applies to the lines under it.
           </li>
           <li>
-            <code>[Trigger]</code>, <code>[Action]</code>, <code>[Delay]</code>,{' '}
-            <code>[Branch]</code>, <code>[Goal]</code>, <code>[Start]</code>, <code>[End]</code> and{' '}
-            <code>[Note]</code> set the step type.
+            <code>Trigger:</code>, <code>Action:</code>, <code>Delay:</code>, <code>Branch:</code>,{' '}
+            <code>Goal:</code>, <code>Start:</code> and <code>End:</code> set the step type (so does{' '}
+            <code>[Trigger]</code>). A line that only says <code>End</code> ends that branch.
           </li>
           <li>
             <code>&gt; text</code> adds notes to the step above.

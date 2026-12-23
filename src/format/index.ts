@@ -9,6 +9,7 @@ import {
 } from './schema';
 
 export * from './schema';
+export * from './limits';
 export { FlowbookFormatError } from './migrate';
 
 export const FILE_EXTENSION = '.flowbook';

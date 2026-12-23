@@ -1,11 +1,13 @@
 import type { SheetData } from '../format';
-import { sizeOf, type Sizes } from './graph';
+import { childrenOf, parentsOf, sizeOf, type Sizes } from './graph';
 
 export type Direction = 'up' | 'down' | 'left' | 'right';
 
 /**
- * Find the node to move to when pressing an arrow key: the closest node whose center lies in
- * that direction, preferring nodes that line up with the current one. Works for any layout.
+ * Find the node to move to when pressing an arrow key. Along the flow, that is the first step
+ * after this one (a question goes to its Yes), or the closest step before it. Otherwise it is
+ * the closest node whose center lies in that direction, preferring nodes that line up with the
+ * current one. Works for any layout.
  */
 export function nearestInDirection(
   sheet: SheetData,
@@ -21,7 +23,17 @@ export function nearestInDirection(
   if (!from) return null;
   const a = center(from.id, from.position.x, from.position.y);
 
+  const [onward, back] = sheet.layoutDirection === 'right' ? ['right', 'left'] : ['down', 'up'];
+  const linked = new Set(
+    direction === onward
+      ? childrenOf(sheet, fromId)
+      : direction === back
+        ? parentsOf(sheet, fromId)
+        : [],
+  );
+
   let best: { id: string; score: number } | null = null;
+  let bestLinked: { id: string; score: number } | null = null;
   for (const node of sheet.nodes) {
     if (node.id === fromId) continue;
     const b = center(node.id, node.position.x, node.position.y);
@@ -33,6 +45,10 @@ export function nearestInDirection(
     if (along <= 1) continue;
     const score = along + across * 2;
     if (!best || score < best.score) best = { id: node.id, score };
+    if (!linked.has(node.id)) continue;
+    // Of the steps after this one, the first in reading order: leftmost, or topmost.
+    const place = direction === onward ? (onward === 'down' ? b.x : b.y) : score;
+    if (!bestLinked || place < bestLinked.score) bestLinked = { id: node.id, score: place };
   }
-  return best?.id ?? null;
+  return (bestLinked ?? best)?.id ?? null;
 }

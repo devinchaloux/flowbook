@@ -1,6 +1,8 @@
+import { ZodError } from 'zod';
 import {
   FlowbookFormatError,
   createWorkbook,
+  LIMITS,
   parseFlowbook,
   serializeFlowbook,
   suggestedFileName,
@@ -24,7 +26,7 @@ import {
   type OpenedFile,
   type RecentFile,
 } from './fileAccess';
-import { deleteDraft, draftHandle, saveDraft, type RecoveryDraft } from './recovery';
+import { deleteDraft, draftHandle, getDraft, saveDraft, type RecoveryDraft } from './recovery';
 
 /** New, open, save and recover, as used by the top bar, shortcuts and start screen. */
 
@@ -44,6 +46,7 @@ export function userMessage(error: unknown): string {
   const ours =
     error instanceof FlowbookFormatError ||
     error instanceof RecentFileUnavailableError ||
+    error instanceof UnsavableError ||
     (error instanceof Error && error.constructor === Error);
   return ours ? (error as Error).message : describeError(error);
 }
@@ -61,10 +64,35 @@ export function toFileText(file: FlowbookFile): string {
   const copy = structuredClone(file);
   if (!copy.workbook.title.trim()) copy.workbook.title = UNTITLED;
   for (const sheet of copy.sheets) if (!sheet.title.trim()) sheet.title = 'Untitled sheet';
-  return serializeFlowbook(copy);
+  try {
+    return serializeFlowbook(copy);
+  } catch (e) {
+    throw new UnsavableError(copy, e);
+  }
+}
+
+/** Something in the workbook can't go in a file. The message says where, so it can be fixed. */
+class UnsavableError extends Error {
+  constructor(file: FlowbookFile, cause: unknown) {
+    const issue = cause instanceof ZodError ? cause.issues[0] : undefined;
+    const [, sheetAt, kind, at] = issue?.path[0] === 'sheets' ? issue.path : [];
+    const sheet = file.sheets[Number(sheetAt)];
+    const step = kind === 'nodes' ? sheet?.nodes[Number(at)] : undefined;
+    const where = [step && `step “${step.label.slice(0, 60)}”`, sheet && `sheet “${sheet.title}”`]
+      .filter(Boolean)
+      .join(' on ');
+    super(
+      `Flowbook can’t save this workbook because of a problem in ${where || 'its settings'}` +
+        `${issue ? ` (${String(issue.path.at(-1))}: ${issue.message})` : ''}. ` +
+        'Change that part, or undo your last edit, and save again.',
+      { cause },
+    );
+    this.name = 'UnsavableError';
+  }
 }
 
 async function run(action: () => Promise<void>) {
+  if (ui().busy) return; // a second click while a file dialog is open
   ui().set({ busy: true, error: null });
   try {
     await action();
@@ -78,20 +106,55 @@ async function run(action: () => Promise<void>) {
 
 export function confirmDiscard(): boolean {
   const doc = editor().doc;
-  if (!isDirty(doc)) return true;
-  if (!window.confirm('You have unsaved changes. Discard them?')) return false;
-  void deleteDraft(doc!.file.workbook.id);
-  return true;
+  return !isDirty(doc) || window.confirm('You have unsaved changes. Discard them?');
 }
 
-function load(opened: OpenedFile, startedAt: number) {
+/**
+ * Open a workbook in place of the current one, whose unsaved changes have been let go. Their
+ * recovery copy goes only now: until something else opens, they are still on screen.
+ */
+export async function replaceDoc(doc: OpenDoc): Promise<void> {
+  const old = editor().doc;
+  const gone = old && isDirty(old) ? old.file.workbook.id : null;
+  editor().openDoc(doc);
+  if (gone) await deleteDraft(gone);
+}
+
+/** Changes to this file that were never saved, if the person wants them back. */
+async function unsavedChanges(
+  opened: OpenedFile,
+  file: FlowbookFile,
+): Promise<{ file: FlowbookFile; draft: RecoveryDraft } | null> {
+  const { doc } = editor();
+  // Just let go of, by opening the same file again.
+  if (doc && isDirty(doc) && doc.file.workbook.id === file.workbook.id) return null;
+  try {
+    const draft = await getDraft(file.workbook.id);
+    // Copies of a workbook share its id, so the name has to match too.
+    if (!draft || draft.fileName !== opened.name || draft.text === opened.text) return null;
+    const kept = parseFlowbook(draft.text);
+    const at = new Date(draft.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+    const yes = window.confirm(
+      `“${opened.name}” has changes from ${at} that were never saved. Open it with those changes?\n\n` +
+        'Cancel opens the file as it was last saved.',
+    );
+    return yes ? { file: kept, draft } : null;
+  } catch (e) {
+    editor().note(`Could not read a recovery copy: ${describeError(e)}`, 'warn');
+    return null;
+  }
+}
+
+async function load(opened: OpenedFile, startedAt: number) {
   const file = parseFlowbook(opened.text);
-  editor().openDoc({
-    file,
+  const unsaved = await unsavedChanges(opened, file);
+  await replaceDoc({
+    file: unsaved?.file ?? file,
     fileName: opened.name,
     handle: opened.handle,
-    diskText: opened.text,
-    savedFile: file,
+    // What the changes were made on, so a file that has changed since isn't overwritten.
+    diskText: unsaved?.draft.diskText ?? opened.text,
+    savedFile: unsaved ? null : file,
   });
   ui().set({ conflict: null });
   editor().note(
@@ -106,11 +169,12 @@ export function newWorkbook() {
   const file = createWorkbook();
   const brand = readDefaultBrand();
   if (brand) file.workbook.theme = brand;
-  editor().openDoc({
+  void replaceDoc({
     file,
     fileName: suggestedFileName(file.workbook.title),
     diskText: null,
-    savedFile: null,
+    // Until it has something in it, there is nothing to save or to warn about.
+    savedFile: file,
   });
   ui().set({ error: null, conflict: null });
   editor().note('Created a new workbook');
@@ -123,7 +187,7 @@ export async function openFile(): Promise<boolean> {
   await run(async () => {
     const startedAt = performance.now();
     const opened = await openWithPicker();
-    if (opened) load(opened, startedAt);
+    if (opened) await load(opened, startedAt);
   });
   return true;
 }
@@ -131,7 +195,7 @@ export async function openFile(): Promise<boolean> {
 export async function openInputFile(file: File) {
   await run(async () => {
     const startedAt = performance.now();
-    load(await openFromInput(file), startedAt);
+    await load(await openFromInput(file), startedAt);
   });
 }
 
@@ -140,7 +204,7 @@ export async function openLaunchedFile(handle: FileSystemFileHandle) {
   if (!confirmDiscard()) return;
   await run(async () => {
     const startedAt = performance.now();
-    load(await openLaunched(handle), startedAt);
+    await load(await openLaunched(handle), startedAt);
   });
 }
 
@@ -154,7 +218,7 @@ export async function openRecentFile(item: RecentFile) {
         editor().note(`Permission to open "${item.name}" was not given`, 'warn');
         return;
       }
-      load(opened, startedAt);
+      await load(opened, startedAt);
     } catch (e) {
       if (e instanceof DOMException && e.name === 'NotFoundError') {
         await forgetRecent(item);
@@ -194,14 +258,31 @@ function markSaved(
   );
 }
 
-export async function save(options: { force?: boolean; auto?: boolean } = {}) {
+interface SaveOptions {
+  force?: boolean;
+  auto?: boolean;
+}
+
+let lastSave: Promise<void> = Promise.resolve();
+
+export async function save(options: SaveOptions = {}) {
   const doc = editor().doc;
   if (!doc) return;
   if (!doc.handle) {
     if (!options.auto) await saveAs();
     return;
   }
-  const handle = doc.handle;
+  // One at a time: a save that overlapped another would take its work for someone else's.
+  const { handle } = doc;
+  lastSave = lastSave.then(() => saveTo(handle, options));
+  await lastSave;
+}
+
+async function saveTo(handle: FileSystemFileHandle, options: SaveOptions) {
+  // Another workbook may open at any moment. Then this save must not touch that one: it would
+  // take over this file and, at its next save, replace what's in it.
+  const isOpen = () => editor().doc?.handle === handle;
+  if (!isOpen()) return;
   const retrying = editor().saveState === 'error';
   // Trying again by itself never brings back a permission prompt someone turned down.
   if (options.auto && retrying && !(await hasPermission(handle).catch(() => false))) return;
@@ -210,16 +291,21 @@ export async function save(options: { force?: boolean; auto?: boolean } = {}) {
   try {
     await whenLayoutSettled();
     const current = editor().doc;
-    if (current?.handle !== handle) {
-      editor().setSaveState('idle'); // another file was opened while we waited
-      return;
-    }
+    if (!current || !isOpen()) return;
     const file = current.file;
     const text = toFileText(file);
     const saved = await saveToHandle(handle, text, current.diskText ?? '', options.force);
+    if (!isOpen()) return;
     markSaved(saved, text, file, startedAt);
     if (retrying) ui().set({ error: null }); // what went wrong is behind us
   } catch (e) {
+    if (!isOpen()) {
+      editor().note(
+        `Save of "${handle.name}" failed after it was closed: ${describeError(e)}`,
+        'error',
+      );
+      return;
+    }
     if (e instanceof FileChangedError) {
       editor().setSaveState('conflict');
       ui().set({ conflict: e });
@@ -231,14 +317,24 @@ export async function save(options: { force?: boolean; auto?: boolean } = {}) {
     }
     editor().setSaveState('error');
     editor().note(`${options.auto ? 'Autosave' : 'Save'} failed: ${describeError(e)}`, 'error');
-    if (!options.auto) ui().set({ error: userMessage(e) });
+    // Trying again won't fix a workbook that can't be saved, so say so right away.
+    if (options.auto && !(e instanceof UnsavableError)) return;
+    const missing = e instanceof DOMException && e.name === 'NotFoundError';
+    ui().set({
+      error: missing
+        ? `“${handle.name}” was moved, renamed or deleted after you opened it. Choose File, then Save as… to keep your work.`
+        : userMessage(e),
+    });
   }
 }
 
 /** A workbook nobody has named takes the name its file is saved under. Null to leave it. */
 export function titleFromFile(title: string, fileName: string): string | null {
   if (title.trim() && title !== UNTITLED) return null;
-  const name = fileName.replace(/\.(flowbook|json)$/i, '').trim();
+  const name = fileName
+    .replace(/\.(flowbook|json)$/i, '')
+    .trim()
+    .slice(0, LIMITS.workbookTitle);
   return name && !name.startsWith(UNTITLED) ? name : null;
 }
 
@@ -265,6 +361,8 @@ export async function saveAs() {
       return (text = toFileText(named));
     }, suggestedFileName(file.workbook.title));
     if (!saved) return;
+    const now = editor().doc;
+    if (now?.file.workbook.id !== file.workbook.id || now.handle !== current.handle) return;
     if (title) nameEverywhere(file, named, title);
     markSaved(saved, text, named, startedAt);
   });
@@ -289,6 +387,7 @@ export function reloadTheirs() {
     const file = parseFlowbook(conflict.diskText);
     editor().openDoc({ ...doc, file, diskText: conflict.diskText, savedFile: file });
     ui().set({ conflict: null });
+    void deleteDraft(file.workbook.id);
     editor().note('Discarded local changes and reloaded the version on disk');
   } catch (e) {
     ui().set({ error: userMessage(e) });
@@ -330,7 +429,7 @@ export async function recoverDraft(draft: RecoveryDraft) {
         .catch(() => 'denied' as const);
       if (permission !== 'granted') handle = undefined;
     }
-    editor().openDoc({
+    await replaceDoc({
       file,
       fileName: draft.fileName,
       handle,

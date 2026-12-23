@@ -1,15 +1,18 @@
 import type { FlowNodeData, NodeType, SheetData } from '../format';
-import { delayFromLabel, inferActionType } from '../shared/hubspot';
+import { delayFromLabel, inferActionType, isEndLabel } from '../shared/hubspot';
 import { connect, DEFAULT_SIZE, makeNode } from './graph';
 
 /**
  * Outline to tree: turn an indented list (from Google Docs, Notion, Slack, email or a text
- * file) into steps. Indentation makes parent and child.
+ * file) into steps. Lines at the outer level follow one another; indentation makes branches.
  *
+ *   Trigger: Form submitted         a type and a colon, or [Trigger], sets the step type
  *   ? Is the owner assigned?        a decision (so is a line ending in "?")
  *     Yes: Notify the owner         "Yes" labels the connector
- *     No:                           a label on its own applies to the lines under it
- *       [Action] Rotate owner       [Type] sets the step type
+ *     No:                           a label on its own: the lines under it follow in order
+ *       Rotate owner
+ *       Create task
+ *   Send email                      where the branches meet again
  *   > A note                        notes for the step above
  */
 
@@ -24,6 +27,8 @@ export interface OutlineItem {
   edgeLabel?: string;
   /** A "No:" line on its own: no step, its children hang from the parent with this label. */
   passThrough?: boolean;
+  /** The flow stops here: the next line in the list doesn't follow it. */
+  ends?: boolean;
   children: OutlineItem[];
 }
 
@@ -41,6 +46,7 @@ const TYPE_WORDS: Record<string, 'process' | 'decision' | 'note' | 'start' | 'en
   trigger: 'hubspot.trigger',
   enroll: 'hubspot.trigger',
   enrollment: 'hubspot.trigger',
+  'enrollment trigger': 'hubspot.trigger',
   delay: 'hubspot.delay',
   wait: 'hubspot.delay',
   goal: 'hubspot.goal',
@@ -49,6 +55,13 @@ const TYPE_WORDS: Record<string, 'process' | 'decision' | 'note' | 'start' | 'en
   end: 'end',
   stop: 'end',
 };
+
+/** The type words that also work without brackets, as in "Trigger: Form submitted". */
+const TYPE_PREFIX =
+  /^(enrollment trigger|trigger|action|delay|wait|branch|decision|question|goal|start|end)\s*:\s*(\S.*)$/i;
+/** Answers that label a branch however they are written: "Yes", "If no, …", "Else: …". */
+const ANSWER =
+  /^(?:if\s+)?(yes|no|otherwise|else)(?:\s*$|(?:\s*(?:[:,;]|->|→|=>)|\s+[–—-]\s)\s*(.*)$)/i;
 
 function indentOf(raw: string): number {
   let cols = 0;
@@ -73,8 +86,17 @@ function typeFromWord(word: string, hubspot: boolean): NodeType | undefined {
 
 const isDecisionType = (t: NodeType | null) => t === 'decision' || t === 'hubspot.branch';
 
-/** Parse an outline. Returns the top-level items. */
-export function parseOutline(text: string, options: { hubspot?: boolean } = {}): OutlineItem[] {
+/** "yes" and "If yes" both read "Yes" on the connector. */
+const answerLabel = (word: string) => word[0]!.toUpperCase() + word.slice(1).toLowerCase();
+
+/**
+ * Parse an outline. Returns the top-level items. `underDecision` reads them as the branches
+ * of a decision that is already on the sheet.
+ */
+export function parseOutline(
+  text: string,
+  options: { hubspot?: boolean; underDecision?: boolean } = {},
+): OutlineItem[] {
   const hubspot = !!options.hubspot;
   const lines = text
     .replace(/\r\n?/g, '\n')
@@ -82,6 +104,7 @@ export function parseOutline(text: string, options: { hubspot?: boolean } = {}):
     .filter((l) => l.trim() !== '');
   // Google Docs copies nested bullets as ● ○ ■ with no indentation, so use the glyph.
   const flat = lines.every((l) => indentOf(l) === 0);
+  const decisionType: NodeType = hubspot ? 'hubspot.branch' : 'decision';
 
   const roots: OutlineItem[] = [];
   const stack: { indent: number; item: OutlineItem }[] = [];
@@ -106,40 +129,65 @@ export function parseOutline(text: string, options: { hubspot?: boolean } = {}):
       .replace(BULLET, '')
       .replace(CHECKBOX, '')
       .replace(/^#{1,6}\s+/, '');
-    while (stack.length && stack.at(-1)!.indent >= indent) stack.pop();
+    const answer = ANSWER.exec(body);
+    while (stack.length && stack.at(-1)!.indent > indent) stack.pop();
+    const level = stack.at(-1);
+    if (level?.indent === indent) {
+      // "Yes: …" right under its question, without indentation, still belongs to it.
+      if (answer && isDecisionType(level.item.type)) indent += 0.5;
+      else while (stack.length && stack.at(-1)!.indent >= indent) stack.pop();
+    }
     const parent = stack.at(-1)?.item;
     // Under a pass-through line, the real parent is the step above it.
     const parentStep = parent?.passThrough
       ? [...stack].reverse().find((s) => !s.item.passThrough)?.item
       : parent;
 
+    // "If country is US" with a Yes or No under it is a question too.
+    if (answer && parent && !parent.passThrough && parent.type === null) {
+      parent.type = decisionType;
+      parent.label = parent.label.replace(/:$/, '');
+    }
+
     let type: NodeType | null = null;
     let edgeLabel: string | undefined;
     let passThrough = false;
+    let ends = false;
 
     // "Yes: Notify owner" or "No:" under a decision labels the connector.
-    if (parentStep && isDecisionType(parentStep.type) && !parent?.passThrough) {
-      const m = /^([^:[\]]{1,40}?):\s*(.*)$/.exec(body);
-      if (m && !/^https?$/i.test(m[1]!)) {
+    const underDecision = parentStep
+      ? isDecisionType(parentStep.type) && !parent?.passThrough
+      : options.underDecision;
+    if (underDecision) {
+      const m = answer ? null : /^([^:[\]]{1,40}?):\s*(.*)$/.exec(body);
+      if (answer) {
+        edgeLabel = answerLabel(answer[1]!);
+        body = (answer[2] ?? '').trim();
+      } else if (m && !/^https?$/i.test(m[1]!) && !TYPE_PREFIX.test(body)) {
         edgeLabel = m[1]!.trim();
         body = m[2]!.trim();
-        if (!body) passThrough = true;
       }
+      passThrough = edgeLabel !== undefined && !body;
     }
 
-    const typed = /^\[([a-zA-Z ]{2,20})\]\s*(.*)$/.exec(body);
+    const typed = /^\[([a-zA-Z ]{2,20})\]\s*(.*)$/.exec(body) ?? TYPE_PREFIX.exec(body);
     if (typed) {
-      const t = typeFromWord(typed[1]!.trim(), hubspot);
+      const word = typed[1]!.trim().toLowerCase();
+      const t = typeFromWord(word, hubspot);
       if (t) {
         type = t;
         body = typed[2]!.trim();
+        ends = TYPE_WORDS[word] === 'end';
       }
+    } else if (isEndLabel(body)) {
+      type = hubspot ? 'hubspot.end' : 'terminal';
+      ends = true;
     }
     if (body.startsWith('?')) {
-      type = hubspot ? 'hubspot.branch' : 'decision';
+      type = decisionType;
       body = body.slice(1).trim();
     } else if (type === null && body.endsWith('?')) {
-      type = hubspot ? 'hubspot.branch' : 'decision';
+      type = decisionType;
     }
 
     if (!passThrough && ++count > MAX_OUTLINE_STEPS) break;
@@ -150,6 +198,7 @@ export function parseOutline(text: string, options: { hubspot?: boolean } = {}):
       children: [],
       ...(edgeLabel ? { edgeLabel } : {}),
       ...(passThrough ? { passThrough } : {}),
+      ...(ends ? { ends } : {}),
     };
     (parent ? parent.children : roots).push(item);
     stack.push({ indent, item });
@@ -193,69 +242,132 @@ function prefillHubspot(node: FlowNodeData) {
 const LAYER_GAP = 80;
 const SIBLING_GAP = 40;
 
-/** Width of a subtree in sibling slots, so branches never overlap. */
-function slots(item: OutlineItem): number {
-  return Math.max(
-    1,
-    item.children.reduce((sum, c) => sum + slots(c), 0),
-  );
+/** Whether the lines under an item follow one another, rather than each being a branch. */
+function inOrder(item: OutlineItem, hubspot: boolean): boolean {
+  if (item.passThrough) return true;
+  // "Yes: Assign to team A" with more lines under it: that branch's next steps.
+  if (item.edgeLabel && !isDecisionType(item.type)) return true;
+  // In HubSpot only a branch splits the flow, so lines under any other step are its next steps.
+  return hubspot && !isDecisionType(item.type);
+}
+
+/** Room a list of items needs, in steps across and along, so branches never overlap. */
+function room(
+  items: OutlineItem[],
+  ordered: boolean,
+  hubspot: boolean,
+): { across: number; along: number } {
+  let across = 0;
+  let along = 0;
+  for (const item of items) {
+    const under = room(item.children, inOrder(item, hubspot), hubspot);
+    const own = under.along + (item.passThrough ? 0 : 1);
+    across = ordered ? Math.max(across, under.across, 1) : across + Math.max(under.across, 1);
+    along = ordered ? along + own : Math.max(along, own);
+  }
+  return { across, along };
+}
+
+/** A step the next line in the list follows, with the label of the connector to it. */
+interface Loose {
+  id: string;
+  label?: string;
 }
 
 /**
- * Add the outline's steps to a sheet as a tree. Without `parentId` the tree starts at
- * `origin`; with it, the top-level steps connect from that step (placed at `origin`) and go
- * one level below it. Returns the new steps' ids.
+ * Add the outline's steps to a sheet. Lines at the outer level follow one another, and after a
+ * decision the branches meet again at the next line, except the ones that end. A goal or a
+ * note at the outer level stands on its own. Without `parentId` the flow starts at `origin`;
+ * with it, it goes on from that step (placed at `origin`), or, when that is a decision, each
+ * outer line is one of its branches. Returns the new steps' ids.
  */
 export function addOutline(
   sheet: SheetData,
   items: OutlineItem[],
   options: { origin: { x: number; y: number }; parentId?: string },
 ): string[] {
-  const hubspot = sheet.kind === 'hubspotWorkflow';
+  const parent = options.parentId ? sheet.nodes.find((n) => n.id === options.parentId) : undefined;
+  const hubspot = sheet.kind === 'hubspotWorkflow' || !!parent?.type.startsWith('hubspot.');
   const down = sheet.layoutDirection !== 'right';
   const firstSteps = sheet.nodes.length === 0 && !options.parentId;
-  const across = (down ? DEFAULT_SIZE.width : DEFAULT_SIZE.height) + SIBLING_GAP;
-  const along = (down ? DEFAULT_SIZE.height : DEFAULT_SIZE.width) + LAYER_GAP;
-  const created: string[] = [];
+  const acrossStep = (down ? DEFAULT_SIZE.width : DEFAULT_SIZE.height) + SIBLING_GAP;
+  const alongStep = (down ? DEFAULT_SIZE.height : DEFAULT_SIZE.width) + LAYER_GAP;
   const nodes: FlowNodeData[] = [];
+  const goals = items.filter((i) => i.type === 'hubspot.goal' || i.type === 'note');
 
-  const place = (
-    list: OutlineItem[],
-    parentId: string | undefined,
-    depth: number,
-    start: number,
-    inheritedLabel?: string,
-  ) => {
-    let offset = start;
-    for (const item of list) {
-      const width = slots(item);
-      if (item.passThrough) {
-        place(item.children, parentId, depth, offset, item.edgeLabel);
-      } else {
-        const center = offset + (width - 1) / 2;
-        const { x, y } = options.origin;
-        const position = down
-          ? { x: x + center * across, y: y + depth * along }
-          : { x: x + depth * along, y: y + center * across };
-        // A HubSpot sheet starts with its enrollment trigger.
-        const fallback: NodeType = hubspot
-          ? firstSteps && depth === 0
-            ? 'hubspot.trigger'
-            : 'hubspot.action'
-          : 'process';
-        const node = makeNode(item.type ?? fallback, item.label, position);
-        if (item.details) node.details = item.details;
-        prefillHubspot(node);
-        nodes.push(node);
-        created.push(node.id);
-        if (parentId) connect(sheet, parentId, node.id, item.edgeLabel ?? inheritedLabel);
-        place(item.children, node.id, depth + 1, offset);
-      }
-      offset += width;
-    }
+  const add = (item: OutlineItem, depth: number, center: number): string => {
+    const { x, y } = options.origin;
+    const position = down
+      ? { x: x + center * acrossStep, y: y + depth * alongStep }
+      : { x: x + depth * alongStep, y: y + center * acrossStep };
+    // A HubSpot sheet starts with its enrollment trigger.
+    const first = firstSteps && depth === 0 && !nodes.length;
+    const fallback: NodeType = hubspot ? (first ? 'hubspot.trigger' : 'hubspot.action') : 'process';
+    const node = makeNode(item.type ?? fallback, item.label, position);
+    if (item.details) node.details = item.details;
+    prefillHubspot(node);
+    nodes.push(node);
+    return node.id;
   };
 
-  place(items, options.parentId, options.parentId ? 1 : 0, 0);
+  /** Place items after `from`. Returns what the next line after them follows. */
+  const place = (
+    list: OutlineItem[],
+    from: Loose[],
+    ordered: boolean,
+    depth: number,
+    start: number,
+  ): Loose[] => {
+    const width = room(list, ordered, hubspot).across;
+    let offset = start;
+    let level = depth;
+    let open = from;
+    const branchEnds: Loose[] = [];
+    for (const item of list) {
+      const under = inOrder(item, hubspot);
+      const size = room([item], ordered, hubspot);
+      const at = ordered ? start + (width - size.across) / 2 : offset;
+      const before = item.edgeLabel ? open.map((o) => ({ ...o, label: item.edgeLabel })) : open;
+      let after: Loose[];
+      if (item.passThrough) {
+        after = place(item.children, before, under, level, at);
+      } else {
+        const id = add(item, level, at + (size.across - 1) / 2);
+        for (const o of before) connect(sheet, o.id, id, o.label);
+        // A note beside the flow doesn't carry it on.
+        if (ordered && item.type === 'note') continue;
+        after = place(item.children, [{ id }], under, level + 1, at);
+        if (item.ends && !item.children.length) after = [];
+        else after = [...after, ...missingAnswer(item, id)];
+      }
+      if (ordered) {
+        open = after;
+        level += size.along;
+      } else {
+        branchEnds.push(...after);
+        offset += size.across;
+      }
+    }
+    return ordered ? open : list.length ? branchEnds : from;
+  };
+
+  const flow = items.filter((i) => !goals.includes(i));
+  const branches = isDecisionType(parent?.type ?? null);
+  place(flow, parent ? [{ id: parent.id }] : [], !branches, parent ? 1 : 0, 0);
+  let beside = room(flow, !branches, hubspot).across;
+  for (const goal of goals) {
+    place([goal], [], true, parent ? 1 : 0, beside);
+    beside += room([goal], true, hubspot).across;
+  }
   sheet.nodes.push(...nodes);
-  return created;
+  return nodes.map((n) => n.id);
+}
+
+/** A question with only a Yes (or only a No) goes straight on to the next line for the other. */
+function missingAnswer(item: OutlineItem, id: string): Loose[] {
+  if (!isDecisionType(item.type) || item.children.length !== 1) return [];
+  const [only] = item.children;
+  if (only!.edgeLabel === 'Yes') return [{ id, label: 'No' }];
+  if (only!.edgeLabel === 'No') return [{ id, label: 'Yes' }];
+  return [];
 }

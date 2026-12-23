@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { HUBSPOT_LIMITS, LIMITS } from './limits';
 
 /**
  * The .flowbook file format, version 1.
@@ -56,7 +57,7 @@ export const HeaderStyle = z.enum(['light', 'brand']);
  * and font. Nothing organization-specific is built into the code.
  */
 export const BrandTheme = z.object({
-  name: z.string().max(100).default(''),
+  name: z.string().max(LIMITS.brandName).default(''),
   logo: z.string().startsWith('data:image/').max(1_000_000).optional(),
   /** Main color for headers, highlights and selected tabs, as #rrggbb. */
   primary: z
@@ -85,31 +86,31 @@ export const DelayKind = z.enum(['fixed', 'untilDate', 'untilDayTime']);
 
 /** Structured HubSpot fields. All optional: authors fill in what they know. */
 export const HubspotFields = z.object({
-  objectType: z.string().max(100).optional(),
-  actionType: z.string().max(100).optional(),
-  property: z.string().max(200).optional(),
-  value: z.string().max(2000).optional(),
+  objectType: z.string().max(HUBSPOT_LIMITS.objectType).optional(),
+  actionType: z.string().max(HUBSPOT_LIMITS.actionType).optional(),
+  property: z.string().max(HUBSPOT_LIMITS.property).optional(),
+  value: z.string().max(HUBSPOT_LIMITS.value).optional(),
   /** Create task: who gets it, and when it is due, e.g. "3 days after". */
-  assignee: z.string().max(200).optional(),
-  due: z.string().max(200).optional(),
-  criteria: z.string().max(5000).optional(),
+  assignee: z.string().max(HUBSPOT_LIMITS.assignee).optional(),
+  due: z.string().max(HUBSPOT_LIMITS.due).optional(),
+  criteria: z.string().max(HUBSPOT_LIMITS.criteria).optional(),
   reenrollment: z.boolean().optional(),
   /** Branches: an if/then branch, or one path per property value. */
   branchKind: BranchKind.optional(),
   /** Delays: how long to wait, e.g. "2 days", "Close date" or "Weekdays at 9am". */
   delayKind: DelayKind.optional(),
-  delay: z.string().max(200).optional(),
+  delay: z.string().max(HUBSPOT_LIMITS.delay).optional(),
 });
 
 export const FlowNode = z.object({
   id: Id,
   type: NodeType,
-  label: z.string().max(500),
-  details: z.string().max(20000).default(''),
+  label: z.string().max(LIMITS.label),
+  details: z.string().max(LIMITS.details).default(''),
   /** For the team only: taken out of everything a client gets. */
-  internalNotes: z.string().max(20000).optional(),
+  internalNotes: z.string().max(LIMITS.internalNotes).optional(),
   /** Something still to be answered about this step. Clients see it. */
-  openQuestion: z.string().max(2000).optional(),
+  openQuestion: z.string().max(LIMITS.openQuestion).optional(),
   position: Point,
   size: z.object({ width: z.number().positive(), height: z.number().positive() }).optional(),
   parentId: Id.optional(),
@@ -132,7 +133,7 @@ export const FlowEdge = z.object({
   id: Id,
   source: Id,
   target: Id,
-  label: z.string().max(200).optional(),
+  label: z.string().max(LIMITS.edgeLabel).optional(),
   style: z
     .object({
       line: z.enum(['solid', 'dashed', 'dotted']).optional(),
@@ -143,16 +144,16 @@ export const FlowEdge = z.object({
 
 export const SheetMetadata = z.object({
   status: SheetStatus.optional(),
-  owner: z.string().max(200).optional(),
+  owner: z.string().max(LIMITS.owner).optional(),
   lastReviewed: z.iso.date().optional(),
   // Web links only: a javascript: link from a crafted file or view-only link would run code.
   sourceUrl: z.url({ protocol: /^https?$/ }).optional(),
-  summary: z.string().max(5000).optional(),
+  summary: z.string().max(LIMITS.summary).optional(),
 });
 
 export const Sheet = z.object({
   id: Id,
-  title: z.string().min(1).max(200),
+  title: z.string().min(1).max(LIMITS.sheetTitle),
   kind: SheetKind,
   metadata: SheetMetadata.default({}),
   layoutMode: LayoutMode.default('tidy'),
@@ -164,7 +165,7 @@ export const Sheet = z.object({
   legend: z
     .object({
       hidden: z.boolean().optional(),
-      labels: z.partialRecord(PaletteColor, z.string().max(80)).optional(),
+      labels: z.partialRecord(PaletteColor, z.string().max(LIMITS.legendLabel)).optional(),
     })
     .optional(),
   nodes: z.array(FlowNode).default([]),
@@ -173,11 +174,11 @@ export const Sheet = z.object({
 
 export const Workbook = z.object({
   id: Id,
-  title: z.string().min(1).max(200),
-  client: z.string().max(200).default(''),
+  title: z.string().min(1).max(LIMITS.workbookTitle),
+  client: z.string().max(LIMITS.client).default(''),
   /** Client logo as a data: URI, embedded so the file stays self-contained. */
   clientLogo: z.string().startsWith('data:image/').max(1_000_000).optional(),
-  description: z.string().max(5000).default(''),
+  description: z.string().max(LIMITS.description).default(''),
   theme: BrandTheme.optional(),
   createdAt: IsoDate,
   updatedAt: IsoDate,
