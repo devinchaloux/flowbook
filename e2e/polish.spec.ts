@@ -199,6 +199,7 @@ test.describe('Editor polish', () => {
     page,
   }) => {
     await newWorkbook(page);
+    await expect(page.getByText('adds the first step')).toBeVisible();
     await page.getByRole('button', { name: /^A HubSpot workflow/ }).click();
     await typeLabel(page, 'Form submitted');
     await expect(nodes(page)).toHaveAttribute('data-node-type', 'hubspot.trigger');

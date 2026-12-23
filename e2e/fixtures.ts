@@ -99,6 +99,31 @@ export const node = (page: Page, label: string) =>
     }),
   });
 
+/**
+ * Wait until the layout has landed and the view has stopped sliding. A click aimed while a step
+ * is still moving can land on the "+" or "−" next to it.
+ */
+export async function still(page: Page) {
+  // Where the view and every step are, and whether a layout is under way.
+  const places = () =>
+    page.locator('.canvas').evaluate((canvas) =>
+      JSON.stringify([
+        canvas.getAttribute('data-layout') === 'idle',
+        ...[...canvas.querySelectorAll('.react-flow__node')].map((n) => {
+          const { x, y, width, height } = n.getBoundingClientRect();
+          return [x, y, width, height];
+        }),
+      ]),
+    );
+  await expect
+    .poll(async () => {
+      const before = await places();
+      await page.waitForTimeout(300);
+      return before.startsWith('[true') && (await places()) === before;
+    })
+    .toBe(true);
+}
+
 /** Open the app with a fresh browser storage, then the sample (or another file). */
 export async function openSample(
   page: Page,

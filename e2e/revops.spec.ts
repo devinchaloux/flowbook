@@ -10,6 +10,7 @@ import {
   sample,
   shareLink,
   sheetTab,
+  still,
   test,
   typeLabel,
   openDetails,
@@ -28,6 +29,7 @@ async function selectGroup(group: Locator) {
   const page = group.page();
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
+  await still(page);
   await group.locator('.container-header').click();
   return ensureDetails(page);
 }
@@ -180,6 +182,7 @@ test.describe('RevOps kit and faster building', () => {
   }) => {
     await openSample(page, files, 'Routing.flowbook', routingWorkbook(), 'Lead routing');
     await node(page, 'German team').click();
+    await still(page);
     await node(page, 'English team').click({ modifiers: ['ControlOrMeta'] });
     await page.keyboard.press('ControlOrMeta+g');
     await typeLabel(page, 'EMEA teams');
@@ -190,6 +193,7 @@ test.describe('RevOps kit and faster building', () => {
     await expect(details(page)).toContainText('2 steps inside');
 
     // Move another step in from the details panel, and undo it.
+    await still(page);
     await node(page, 'Check language').click();
     await details(page)
       .getByRole('combobox', { name: 'Container', exact: true })

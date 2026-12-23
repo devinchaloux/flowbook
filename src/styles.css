@@ -458,8 +458,7 @@ label.check {
   justify-content: center;
 }
 /* With one step on the sheet: how to keep going. */
-/* The keys for what is selected, and the button for another flow. Clicks on the text go
-   through to the canvas. */
+/* The keys for what is selected, and the button for another flow. */
 .quick-keys {
   display: flex;
   align-items: center;
@@ -482,6 +481,8 @@ label.check {
   align-items: center;
   gap: 14px;
   padding-left: 10px;
+}
+.quick-keys > button + .keys {
   border-left: 1px solid var(--line);
 }
 .quick-keys .all-keys {

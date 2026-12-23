@@ -565,7 +565,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
             </p>
           </Panel>
         )}
-        {sheet.nodes.length > 0 && <QuickKeys sheet={sheet} />}
+        <QuickKeys sheet={sheet} />
         <StepToolbar />
         {findOpen && (
           <Panel position="top-center" className="find-panel">

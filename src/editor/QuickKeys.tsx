@@ -38,7 +38,7 @@ function useHints(sheet: SheetData): Hint[] {
       ['Delete', 'deletes it'],
     ];
   const step = nodes[0] ? findNode(sheet, nodes[0]) : undefined;
-  if (!step) return [['Enter', 'adds a step']];
+  if (!step) return [['Enter', sheet.nodes.length ? 'adds a step' : 'adds the first step']];
   if (isContainer(step))
     return [
       ['Enter', 'adds a step inside'],
@@ -59,15 +59,19 @@ function useHints(sheet: SheetData): Hint[] {
 export function QuickKeys({ sheet }: { sheet: SheetData }) {
   const hints = useHints(sheet);
   const shown = useUi((s) => s.quickKeys);
+  const empty = sheet.nodes.length === 0;
+  if (empty && !shown) return null;
   return (
     <Panel position="bottom-center" className="quick-keys">
-      <button
-        onClick={() => startSeparateFlow()}
-        title="Start another flow on this sheet, not connected to the others"
-      >
-        <Plus size={15} aria-hidden />
-        {separateFlowLabel(sheet.kind)}
-      </button>
+      {!empty && (
+        <button
+          onClick={() => startSeparateFlow()}
+          title="Start another flow on this sheet, not connected to the others"
+        >
+          <Plus size={15} aria-hidden />
+          {separateFlowLabel(sheet.kind)}
+        </button>
+      )}
       {shown && (
         <div className="keys">
           {hints.map(([key, does]) => (
