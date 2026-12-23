@@ -152,3 +152,27 @@ describe('computeLayout', () => {
     expect(applyPositions(sheet, await computeLayout(sheet, {}))).toBe(false);
   });
 });
+
+describe('several workflows on one sheet', () => {
+  for (const direction of ['down', 'right'] as const) {
+    it(`keeps each beside its own goal, in order (${direction})`, async () => {
+      const sheet = createSheet('Test');
+      sheet.layoutDirection = direction;
+      for (const w of [0, 1, 2]) {
+        sheet.nodes.push(makeNode('hubspot.goal', `goal ${w}`, { x: 0, y: 0 }));
+        const trigger = makeNode('hubspot.trigger', `trigger ${w}`, { x: 0, y: 0 });
+        sheet.nodes.push(trigger);
+        let last = trigger.id;
+        for (let i = 0; i < 6; i++) last = addChild(sheet, last, { label: `step ${w}` });
+      }
+      const positions = await computeLayout(sheet, {});
+      const across = (label: string) => {
+        const p = positions[sheet.nodes.find((n) => n.label === label)!.id]!;
+        return direction === 'down' ? p.x : p.y;
+      };
+      const order = [0, 1, 2].flatMap((w) => [across(`goal ${w}`), across(`trigger ${w}`)]);
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+      expect(new Set(order).size).toBe(6);
+    });
+  }
+});

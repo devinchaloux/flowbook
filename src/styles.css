@@ -1320,7 +1320,10 @@ dialog.settings[aria-label='Settings'] .tab-panel {
   align-items: center;
   gap: 4px;
 }
-.find-bar input {
+.find-bar .find-scope {
+  padding: 2px 6px 4px;
+}
+.find-bar input:not([type='checkbox']) {
   width: 220px;
 }
 .find-bar button {

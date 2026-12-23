@@ -1,40 +1,31 @@
 import { ChevronDown, ChevronUp, Replace, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { create } from 'zustand';
 import type { SheetData } from '../format';
-import { replaceEverywhere, replaceInStep, type Replaced } from '../model/replace';
+import { canReplaceIn, replaceEverywhere, replaceInStep, type Replaced } from '../model/replace';
 import { searchSheet } from '../model/visibility';
 import { useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
 import { replaceKeys } from '../shared/useCanvasZoom';
-
-interface Match {
-  sheetId: string;
-  nodeId: string;
-}
-
-interface FindState {
-  query: string;
-  replacement: string;
-  /** The sheet the search started on: its matches come first. */
-  from: string | null;
-  /** The match being shown. */
-  current: Match | null;
-}
-const empty: FindState = { query: '', replacement: '', from: null, current: null };
-
-/** Outside the bar, which is drawn afresh with each sheet: a search goes on across sheets. */
-const useFind = create<FindState>()(() => empty);
+import { closeFind, openFind, useFind, type FindScope, type Match } from './find';
 
 const same = (a: Match | null, b: Match) => a?.sheetId === b.sheetId && a.nodeId === b.nodeId;
 
 /** Every match: those on the sheet the search started on, then the others in tab order. */
-function matchesIn(sheets: SheetData[], query: string, from: string | null): Match[] {
+function matchesIn(
+  sheets: SheetData[],
+  query: string,
+  from: string | null,
+  { replacing, scope }: { replacing: boolean; scope: FindScope | null },
+): Match[] {
   const first = sheets.find((s) => s.id === from) ?? sheets[0];
   const ordered = first ? [first, ...sheets.filter((s) => s !== first)] : sheets;
-  return ordered.flatMap((sheet) =>
-    searchSheet(sheet, query).map((nodeId) => ({ sheetId: sheet.id, nodeId })),
-  );
+  return ordered
+    .filter((sheet) => !scope || sheet.id === scope.sheetId)
+    .flatMap((sheet) =>
+      searchSheet(sheet, query, replacing ? canReplaceIn : undefined)
+        .filter((id) => !scope || scope.nodes.has(id))
+        .map((nodeId) => ({ sheetId: sheet.id, nodeId })),
+    );
 }
 
 /** Go to a match: its sheet, then the step itself, selected and in view. */
@@ -64,11 +55,16 @@ export function FindBar() {
   const sheets = useEditor((s) => s.doc?.file.sheets);
   const activeSheetId = useEditor((s) => s.activeSheetId);
   const replacing = useUi((s) => s.replaceOpen);
-  const { query, replacement, from, current: chosen } = useFind();
+  const { query, replacement, from, current: chosen, scope: captured, scoped } = useFind();
+  // Finding always looks everywhere; only replacing keeps to the selected steps.
+  const scope = replacing && scoped ? captured : null;
   const [result, setResult] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
-  const matches = useMemo(() => matchesIn(sheets ?? [], query, from), [sheets, query, from]);
+  const matches = useMemo(
+    () => matchesIn(sheets ?? [], query, from, { replacing, scope }),
+    [sheets, query, from, replacing, scope],
+  );
 
   useEffect(() => input.current?.select(), []);
 
@@ -79,8 +75,7 @@ export function FindBar() {
   const current = matches[at];
   const sheetTitle = current && sheets?.find((s) => s.id === current.sheetId)?.title;
   const close = () => {
-    useFind.setState(empty);
-    useUi.getState().set({ findOpen: false, replaceOpen: false });
+    closeFind();
     document.querySelector<HTMLElement>('.react-flow')?.focus();
   };
   const go = (step: number) => {
@@ -106,9 +101,19 @@ export function FindBar() {
     let done: Replaced = { steps: 0, connectors: 0 };
     useEditor
       .getState()
-      .edit((file) => void (done = replaceEverywhere(file, query, replacement)), { layout: true });
+      .edit((file) => void (done = replaceEverywhere(file, query, replacement, scope)), {
+        layout: true,
+      });
     setResult(describe(done));
+    // Back to the steps it was for, ready to replace something else in them.
+    if (scope && scope.sheetId === activeSheetId)
+      useEditor.getState().select({ nodes: [...scope.nodes], edges: [] });
   };
+  /** Whether Find alone would have found something: only whole words are replaced. */
+  const partial =
+    replacing &&
+    matches.length === 0 &&
+    matchesIn(sheets ?? [], query, from, { replacing: false, scope }).length > 0;
   const onSheet = matches.filter((m) => m.sheetId === activeSheetId);
   // Name the sheet when the matches aren't all on this one.
   const manySheets = onSheet.length !== matches.length;
@@ -119,6 +124,11 @@ export function FindBar() {
       role="search"
       aria-label="Find"
       onKeyDown={(e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'h') {
+          e.preventDefault();
+          openFind({ replace: true });
+          return;
+        }
         if (e.key !== 'Escape') return;
         e.preventDefault();
         e.stopPropagation();
@@ -136,8 +146,11 @@ export function FindBar() {
             setResult(null);
             useFind.setState({ query: e.target.value, from: activeSheetId, current: null });
             const sheet = sheets?.find((s) => s.id === activeSheetId);
-            const first = sheet && searchSheet(sheet, e.target.value)[0];
-            if (first) show({ sheetId: sheet.id, nodeId: first });
+            const [first] = matchesIn(sheet ? [sheet] : [], e.target.value, null, {
+              replacing,
+              scope,
+            });
+            if (first) show(first);
           }}
           onKeyDown={(e) => {
             if (e.key !== 'Enter') return;
@@ -152,7 +165,9 @@ export function FindBar() {
             : !query.trim()
               ? ''
               : matches.length === 0
-                ? 'No matches'
+                ? partial
+                  ? 'No whole words match'
+                  : 'No matches'
                 : `${at + 1} of ${matches.length}` +
                   (current && manySheets ? ` · ${sheetTitle}` : '')}
         </span>
@@ -185,30 +200,49 @@ export function FindBar() {
         </button>
       </div>
       {replacing && (
-        <div className="find-row">
-          <input
-            value={replacement}
-            placeholder="Replace with"
-            aria-label="Replace with"
-            onChange={(e) => useFind.setState({ replacement: e.target.value })}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter') return;
-              e.stopPropagation();
-              e.preventDefault();
-              replaceOne();
-            }}
-          />
-          <button onClick={replaceOne} disabled={!matches.length} title="Replace in this step">
-            Replace
-          </button>
-          <button
-            onClick={replaceAll}
-            disabled={!query.trim()}
-            title="Replace on every sheet, in steps and connector labels"
-          >
-            Replace all
-          </button>
-        </div>
+        <>
+          <div className="find-row">
+            <input
+              value={replacement}
+              placeholder="Replace with"
+              aria-label="Replace with"
+              onChange={(e) => useFind.setState({ replacement: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return;
+                e.stopPropagation();
+                e.preventDefault();
+                replaceOne();
+              }}
+            />
+            <button onClick={replaceOne} disabled={!matches.length} title="Replace in this step">
+              Replace
+            </button>
+            <button
+              onClick={replaceAll}
+              disabled={!query.trim()}
+              title={
+                scope
+                  ? 'Replace in the steps you selected and the connectors between them'
+                  : 'Replace on every sheet, in steps and connector labels'
+              }
+            >
+              Replace all
+            </button>
+          </div>
+          {captured && (
+            <label className="check find-scope">
+              <input
+                type="checkbox"
+                checked={scoped}
+                onChange={(e) => {
+                  setResult(null);
+                  useFind.setState({ scoped: e.target.checked });
+                }}
+              />
+              Only in the {captured.nodes.size} steps you selected
+            </label>
+          )}
+        </>
       )}
       {/* Outline every match on this sheet. */}
       {onSheet.length > 0 && (

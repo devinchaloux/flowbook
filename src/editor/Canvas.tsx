@@ -118,6 +118,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
   useAutoLayout(sheet);
   const onMoveStart = useOpenView(sheet, zoom);
   useFitWhenAsked(zoom);
+  useShowWhenAsked(wrapper, zoom);
   useKeepSelectionVisible(wrapper, shown.sheet);
 
   const sheetTitles = useMemo(() => new Map((sheets ?? []).map((s) => [s.id, s.title])), [sheets]);
@@ -661,6 +662,51 @@ function useFitWhenAsked(zoom: CanvasZoom) {
     useEditor.getState().fitDone();
     requestAnimationFrame(() => zoom.readable(200));
   }, [ready, zoom]);
+}
+
+/**
+ * Bring steps that were just pasted into view, once they have been measured and laid out.
+ * The view moves only if some are out of sight, and zooms out only if they don't fit in it.
+ */
+function useShowWhenAsked(wrapper: React.RefObject<HTMLDivElement | null>, zoom: CanvasZoom) {
+  const flow = useReactFlow();
+  const ids = useEditor((s) => s.showPending);
+  const ready = useEditor(
+    (s) =>
+      !s.layoutPending && !s.layoutRunning && !!s.showPending?.every((id) => s.sizes[id] ?? null),
+  );
+  useEffect(() => {
+    if (!ids || !ready) return;
+    useEditor.getState().showSteps(null);
+    requestAnimationFrame(() => {
+      if (!wrapper.current) return;
+      const box = flow.getNodesBounds([...ids]);
+      const view = flow.getViewport();
+      const { width, height } = wrapper.current.getBoundingClientRect();
+      const area = {
+        x: MARGIN.left,
+        y: MARGIN.top,
+        width: width - MARGIN.left - MARGIN.right,
+        height: height - MARGIN.top - MARGIN.bottom,
+      };
+      const onScreen = {
+        x: box.x * view.zoom + view.x,
+        y: box.y * view.zoom + view.y,
+        width: box.width * view.zoom,
+        height: box.height * view.zoom,
+      };
+      if (onScreen.width > area.width || onScreen.height > area.height) {
+        zoom.fitSteps([...ids]);
+        return;
+      }
+      const { dx, dy } = panInto(onScreen, area);
+      if (dx || dy)
+        void flow.setViewport(
+          { x: view.x + dx, y: view.y + dy, zoom: view.zoom },
+          { duration: 200 },
+        );
+    });
+  }, [ids, ready, flow, wrapper, zoom]);
 }
 
 /**

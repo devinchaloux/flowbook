@@ -98,6 +98,41 @@ function elkEdge(e: SheetData['edges'][number]): ElkExtendedEdge {
   };
 }
 
+/**
+ * With several workflows on a sheet, keep them side by side in the order they were added (one
+ * below the other when they flow to the right), each with its own goals and notes. On its own
+ * ELK packs them to save space: loose steps together, and a second workflow under the first.
+ */
+function inWorkflowOrder(
+  sheet: SheetData,
+  children: ElkNode[],
+  edges: ElkExtendedEdge[],
+): Record<string, string> {
+  const owner = new Map<string, string>();
+  for (const c of children) {
+    owner.set(c.id, c.id);
+    for (const p of c.ports ?? []) owner.set(p.id, c.id);
+  }
+  const root = new Map(children.map((c) => [c.id, c.id]));
+  const rootOf = (id: string): string => {
+    const up = root.get(id)!;
+    return up === id ? id : rootOf(up);
+  };
+  // A group counts as a workflow by itself: only groups have ports.
+  const joined = new Set(children.filter((c) => c.ports).map((c) => c.id));
+  for (const e of edges) {
+    const [from, to] = [owner.get(e.sources[0]!)!, owner.get(e.targets[0]!)!];
+    joined.add(from).add(to);
+    root.set(rootOf(from), rootOf(to));
+  }
+  if (new Set([...joined].map(rootOf)).size < 2) return {};
+  return {
+    'elk.layered.considerModelOrder.components': 'MODEL_ORDER',
+    // ELK starts a new row past this shape: never, or after every one.
+    'elk.aspectRatio': sheet.layoutDirection === 'right' ? '0.0001' : '10000',
+  };
+}
+
 const round = (n: number | undefined) => Math.round(n ?? 0);
 
 export async function computeLayout(
@@ -206,7 +241,11 @@ async function groupLayout(sheet: SheetData, sizes: Sizes): Promise<Positions> {
     (e) => !groupOf.has(e.source) || groupOf.get(e.source) !== groupOf.get(e.target),
   );
   const layoutOf = async (children: ElkNode[], within: ElkExtendedEdge[], padding = {}) => {
-    const layoutOptions = { ...layeredOptions(sheet), ...padding };
+    const layoutOptions = {
+      ...layeredOptions(sheet),
+      ...inWorkflowOrder(sheet, children, within),
+      ...padding,
+    };
     const graph: ElkNode = { id: 'root', layoutOptions, children, edges: within };
     return elk.layout(graph);
   };

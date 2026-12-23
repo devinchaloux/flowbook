@@ -1,4 +1,4 @@
-import type { FlowEdgeData, SheetData } from '../format';
+import type { FlowEdgeData, FlowNodeData, SheetData } from '../format';
 import { isContainer, membersByContainer } from './containers';
 
 /**
@@ -183,23 +183,29 @@ export function routeTo(sheet: SheetData, id: string): { nodes: Set<string>; edg
   return { nodes, edges };
 }
 
-/** Steps whose label, notes, open question or HubSpot fields contain the query, top to bottom. */
-export function searchSheet(sheet: SheetData, query: string): string[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return [];
+/** Whether a step's label, notes, open question or HubSpot fields contain the query. */
+function mentions(n: FlowNodeData, query: string): boolean {
+  return [
+    n.label,
+    n.details,
+    n.openQuestion,
+    n.internalNotes,
+    ...Object.values(n.hubspot ?? {}).map(String),
+  ]
+    .join('\n')
+    .toLowerCase()
+    .includes(query.trim().toLowerCase());
+}
+
+/** The steps that match a query, top to bottom. */
+export function searchSheet(
+  sheet: SheetData,
+  query: string,
+  matches: (node: FlowNodeData, query: string) => boolean = mentions,
+): string[] {
+  if (!query.trim()) return [];
   return sheet.nodes
-    .filter((n) =>
-      [
-        n.label,
-        n.details,
-        n.openQuestion,
-        n.internalNotes,
-        ...Object.values(n.hubspot ?? {}).map(String),
-      ]
-        .join('\n')
-        .toLowerCase()
-        .includes(q),
-    )
+    .filter((n) => matches(n, query))
     .sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
     .map((n) => n.id);
 }
