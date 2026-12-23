@@ -12,7 +12,9 @@ Fixed next, in the editor: **H5** the step toolbar sits where it covers no step,
 
 A second pass over the merged editor fixed what it turned up: the connector's toolbar follows the same placement rule and sits beside the connector, toolbar menus always fit in the canvas and no longer fade, question labels stay inside their diamonds, the sheet tab menu closes on Escape or a click away and opens on right-click, Settings keeps one size with **Done** always in view, and the Align commands show only on Freeform sheets.
 
-A first-visit pass, from opening the app to a client reading their copy on a laptop and a phone, fixed: **M12** opening a branch pans to its first steps, **M13** the legend is a button, not a box over the diagram, **M15** "Wait 2 days" makes a Delay (other labels already picked their action), **L6** the first save names the workbook, **L11** a one-sheet copy shows its name once and phones get one row of buttons. New in the same pass: a welcome and an example workbook to learn from, a question's new branches come into view, and a step's details no longer cover the step. Not done: **M7** (grouping can reorder branches).
+A first-visit pass, from opening the app to a client reading their copy on a laptop and a phone, fixed: **M12** opening a branch pans to its first steps, **M13** the legend is a button, not a box over the diagram, **M15** "Wait 2 days" makes a Delay (other labels already picked their action), **L6** the first save names the workbook, **L11** a one-sheet copy shows its name once and phones get one row of buttons. New in the same pass: a welcome and an example workbook to learn from, a question's new branches come into view, and a step's details no longer cover the step.
+
+**M7** is fixed too: grouping keeps branches in order and at their usual distance, by laying out each group on its own first.
 
 ## Verdict
 

@@ -147,6 +147,50 @@ test.describe('autosave and recovery', () => {
     expect(first).toMatchObject({ label: 'Contact created from demo form', future: 'keep me' });
   });
 
+  test('autosave tries again after a save fails', async ({ page, files }) => {
+    await openSample(page, files);
+    // The file is locked for the first save only.
+    await page.evaluate(() => {
+      const proto = FileSystemFileHandle.prototype;
+      const real = proto.createWritable;
+      proto.createWritable = () => {
+        proto.createWritable = real;
+        return Promise.reject(new DOMException('Locked', 'NoModificationAllowedError'));
+      };
+    });
+    await node(page, 'Contact created from demo form').click();
+    await page.keyboard.press('Tab');
+    await typeLabel(page, 'Kept in the end');
+    await expect(page.getByText('Not saved: click Save')).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText(statusSaved)).toBeVisible({ timeout: 15_000 });
+    const disk = await files.json('Example.flowbook');
+    expect(disk.sheets[0].nodes.map((n: { label: string }) => n.label)).toContain(
+      'Kept in the end',
+    );
+  });
+
+  test('autosave does not try again without permission to save', async ({ page, files }) => {
+    await openSample(page, files);
+    await page.evaluate(() => {
+      const w = window as unknown as { asked: number };
+      w.asked = 0;
+      Object.assign(FileSystemFileHandle.prototype, {
+        queryPermission: () => Promise.resolve('prompt'),
+        requestPermission: () => {
+          w.asked++;
+          return Promise.resolve('denied');
+        },
+      });
+    });
+    await node(page, 'Contact created from demo form').click();
+    await page.keyboard.press('Tab');
+    await typeLabel(page, 'Not allowed');
+    await expect(page.getByText('Not saved: click Save')).toBeVisible({ timeout: 5000 });
+    await page.waitForTimeout(11_000);
+    await expect(page.getByText('Not saved: click Save')).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as { asked: number }).asked)).toBe(1);
+  });
+
   test('autosave stops at a conflict instead of overwriting', async ({ page, files }) => {
     await openSample(page, files);
     const theirs = await files.json('Example.flowbook');
