@@ -5,7 +5,7 @@ import { countSteps } from '../model/outline';
 import { useActiveSheet, useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
 import { addOutlineText, readOutline } from './commands';
-import { instructionsFor, readsLikeProse } from './listInstructions';
+import { LIST_INSTRUCTIONS } from './listInstructions';
 
 /**
  * Type or paste an indented list and get steps. Pasting text straight onto the canvas does
@@ -18,7 +18,6 @@ export function OutlineDialog({ origin }: { origin: () => { x: number; y: number
   );
   const dialog = useRef<HTMLDialogElement>(null);
   const [text, setText] = useState('');
-  const list = useRef<HTMLTextAreaElement>(null);
   const [copied, setCopied] = useState<'yes' | 'refused' | null>(null);
   const close = () => useUi.getState().set({ outlineOpen: false });
   useEffect(() => dialog.current?.showModal(), []);
@@ -29,16 +28,11 @@ export function OutlineDialog({ origin }: { origin: () => { x: number; y: number
     () => countSteps(sheet ? readOutline(text, sheet, parent).items : []),
     [text, sheet, parent],
   );
-  const prose = useMemo(() => readsLikeProse(text), [text]);
-  const instructions = instructionsFor(prose ? text : '');
 
   async function copyInstructions() {
     try {
-      await navigator.clipboard.writeText(instructions);
+      await navigator.clipboard.writeText(LIST_INSTRUCTIONS);
       setCopied('yes');
-      // Ready for the answer: pasting it replaces what is there.
-      list.current?.focus();
-      list.current?.select();
     } catch {
       setCopied('refused');
     }
@@ -58,37 +52,34 @@ export function OutlineDialog({ origin }: { origin: () => { x: number; y: number
         Type or paste a list. Each line becomes the next step, and the lines indented under a
         question are its branches. You can also paste a list straight onto the canvas.
       </p>
-      <div className="outline-ai">
-        <p>
-          <strong>Have a call transcript or notes?</strong>{' '}
-          <span role="status">
-            {copied === 'yes'
-              ? 'Copied. Paste into Claude, ChatGPT or another assistant' +
-                (prose ? '' : ' with your transcript') +
-                ', then paste its answer below.'
-              : copied === 'refused'
-                ? 'The browser didn’t allow copying. Select the instructions below and copy them.'
-                : prose
-                  ? 'This doesn’t look like a list yet. Copy it with instructions for an AI assistant, which will write the list.'
-                  : 'Copy these instructions for an AI assistant, and it will write the list for you.'}
+      <section className="outline-ai" aria-labelledby="outline-ai-title">
+        <header>
+          <h3 id="outline-ai-title">Have an AI assistant write it</h3>
+          <span role="status" aria-label="Copying">
+            {copied === 'yes' && 'Copied'}
+            {copied === 'refused' && 'Couldn’t copy. Copy them from the box below.'}
           </span>
-        </p>
-        <button onClick={() => void copyInstructions()}>
-          <Copy size={15} aria-hidden />
-          {prose ? 'Copy text with AI instructions' : 'Copy AI instructions'}
-        </button>
-      </div>
+          <button onClick={() => void copyInstructions()}>
+            <Copy size={15} aria-hidden />
+            Copy instructions
+          </button>
+        </header>
+        <ol>
+          <li>Once: paste our instructions into a new Claude skill, custom GPT or Gem.</li>
+          <li>There, describe your process out loud, or paste your call notes.</li>
+          <li>Paste the list it writes in the box below.</li>
+        </ol>
+      </section>
       {copied === 'refused' && (
         <textarea
           aria-label="AI instructions"
           rows={4}
           readOnly
-          value={instructions}
+          value={LIST_INSTRUCTIONS}
           onFocus={(e) => e.target.select()}
         />
       )}
       <textarea
-        ref={list}
         aria-label="List"
         rows={12}
         value={text}
@@ -101,7 +92,6 @@ export function OutlineDialog({ origin }: { origin: () => { x: number; y: number
         }
         onChange={(e) => {
           setText(e.target.value);
-          setCopied(null);
         }}
       />
       <details className="outline-help">

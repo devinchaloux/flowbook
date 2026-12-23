@@ -1,16 +1,22 @@
 import { actionTypes } from '../shared/hubspot';
 
 /**
- * Instructions for an AI assistant (Claude, ChatGPT or any other) to turn a call transcript or
- * notes into a list Flowbook reads. Flowbook itself never sends anything: people copy these and
- * paste the answer back. They describe the format in model/outline.ts, so change them together.
+ * Instructions a person sets up once as a Claude skill, a custom GPT or a Gem. They then talk a
+ * process through there, or paste call notes there, and bring only the finished list to
+ * Flowbook. These describe the format in model/outline.ts, so change them together.
  */
-export const LIST_INSTRUCTIONS = `Turn a call transcript, meeting notes or a written description into a list that Flowbook, a diagram editor for RevOps teams, reads as a diagram. The text to use is below or attached. If there isn't any, ask me for it and stop there.
+export const LIST_INSTRUCTIONS = `Turn a description of a process into a list that Flowbook, a diagram editor for RevOps teams, reads as a diagram. Use this whenever I describe a process or workflow for Flowbook, in any form: thinking out loud, dictated voice to text, rough notes, or a call transcript.
+
+What I give you
+- It can be messy, out of order or half finished. Dictation mishears words, so go by what makes sense. Don't ask me to tidy it up.
+- If I haven't described a process yet, ask me to talk it through or paste my notes, and wait.
+- Otherwise write the list straight away, without asking questions first.
+- When I add to it or correct it afterwards, give me the whole list again with the change made.
 
 Before you write
 - Find the process being described: what starts it, what happens in order, where it splits, and where each path ends. Leave out small talk, scheduling and side topics.
-- People correct themselves on calls. Use the last thing they settled on.
-- If they cover both how it works today and how it should work, write how it should work, unless I ask for today's version.
+- People correct themselves as they talk. Use the last thing they settled on.
+- If it covers both how things work today and how they should work, write how it should work, unless I ask for today's version.
 - Don't invent steps, names, numbers or property names. When something is unclear, missing or never decided, write what is known and add an open question to that step.
 - If there are several separate processes, write only the main one.
 
@@ -45,29 +51,6 @@ Did they book a meeting?
 Goal: Meeting booked
 \`\`\`
 
-Before you answer, check that every line directly under a question starts with an answer and a colon, that indentation uses spaces, and that every step comes from the text.
+Before you answer, check that every line directly under a question starts with an answer and a colon, that indentation uses spaces, and that every step comes from what I told you.
 
 Answer with only the finished list, in one code block. If you left out other processes, name them in one line after it and offer to write them next.`;
-
-/** The instructions, with the text to work from when there is some. */
-export function instructionsFor(source: string): string {
-  const text = source.trim();
-  return text ? `${LIST_INSTRUCTIONS}\n\nThe text to use:\n\n${text}\n` : LIST_INSTRUCTIONS;
-}
-
-/** A time such as 00:12 or [1:02:45] at the start or end of a line, as transcripts have. */
-const TIMESTAMP =
-  /^[[(]?\d{1,2}:\d{2}(?::\d{2})?[\])]?(?=\s|$)|\s[[(]?\d{1,2}:\d{2}(?::\d{2})?[\])]?$/;
-
-/** Whether text reads like a transcript or written notes, rather than a list of steps. */
-export function readsLikeProse(text: string): boolean {
-  const lines = text
-    .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => l && !l.startsWith('>') && !l.startsWith('```'));
-  if (!lines.length) return false;
-  const timed = lines.filter((l) => TIMESTAMP.test(l)).length;
-  if (timed >= 3 && timed >= lines.length / 4) return true;
-  const words = lines.reduce((sum, l) => sum + l.split(/\s+/).length, 0);
-  return words >= 40 && words / lines.length > 14;
-}

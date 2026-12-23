@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSheet } from '../format';
 import { addOutline, parseOutline } from '../model/outline';
-import { instructionsFor, LIST_INSTRUCTIONS, readsLikeProse } from './listInstructions';
+import { LIST_INSTRUCTIONS } from './listInstructions';
 
 describe('AI instructions for a list', () => {
   it('has an example that reads the way the instructions say', () => {
@@ -33,25 +33,7 @@ describe('AI instructions for a list', () => {
     expect(rotate.details ?? '').toBe('');
   });
 
-  it('adds the text to work from only when there is some', () => {
-    expect(instructionsFor('  ')).toBe(LIST_INSTRUCTIONS);
-    expect(instructionsFor('Dana: hello')).toMatch(/The text to use:\n\nDana: hello\n$/);
-  });
-
-  it('tells a transcript or notes from a list', () => {
-    expect(readsLikeProse('00:01 - Dana\nHi\n00:09 - Sam\nHello\n00:14 - Dana\nSo')).toBe(true);
-    expect(readsLikeProse('Dana  0:03\nHi\nSam  0:09\nHello\nDana  1:02:14\nSo')).toBe(true);
-    expect(
-      readsLikeProse(
-        'When a lead comes in from the website we look at the country first, and if it is in the US we hand it to the local team, otherwise it goes to a partner, who has two days to call before it comes back to us.',
-      ),
-    ).toBe(true);
-    expect(readsLikeProse('')).toBe(false);
-    expect(
-      readsLikeProse(
-        'Wait until 9:00\nSend at 10:30\nCall\nEmail\nReport at 17:00\nA\nB\nC\nD\nE\nF\nG\nH',
-      ),
-    ).toBe(false);
-    expect(readsLikeProse(LIST_INSTRUCTIONS.split('```')[1]!)).toBe(false);
+  it('fits where custom GPTs take instructions, which stop at 8,000 characters', () => {
+    expect(LIST_INSTRUCTIONS.length).toBeLessThan(8000);
   });
 });

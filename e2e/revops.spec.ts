@@ -114,38 +114,26 @@ test.describe('RevOps kit and faster building', () => {
     await expect(nodes(page)).toHaveCount(25);
   });
 
-  test('a transcript goes out with AI instructions, and the answer comes back as steps', async ({
+  test('instructions for an AI assistant copy, and the list it writes comes back as steps', async ({
     page,
     context,
   }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-    const copied = () => page.evaluate(() => navigator.clipboard.readText());
     await newWorkbook(page);
     await page.getByRole('button', { name: 'Paste a list…' }).click();
     const dialog = page.getByRole('dialog', { name: 'Steps from a list' });
-    const list = dialog.getByRole('textbox', { name: 'List', exact: true });
-
-    // With nothing pasted, the instructions go out on their own.
-    await dialog.getByRole('button', { name: 'Copy AI instructions' }).click();
-    await expect(dialog.getByText(/^Copied\. Paste into Claude/)).toBeVisible();
-    expect(await copied()).not.toContain('The text to use:');
-
-    // A transcript pasted into the box goes along with them.
-    await list.fill(
-      '00:01 Dana: So a form comes in.\n00:09 Sam: Then who picks it up?\n00:14 Dana: Whoever is free.',
+    await dialog.getByRole('button', { name: 'Copy instructions' }).click();
+    await expect(dialog.getByRole('status', { name: 'Copying' })).toHaveText('Copied');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
+      'reads as a diagram',
     );
-    await dialog.getByRole('button', { name: 'Copy text with AI instructions' }).click();
-    await expect(dialog.getByText(/^Copied\. Paste into Claude/)).toBeVisible();
-    expect(await copied()).toContain('Whoever is free.');
 
-    // The box is ready for the answer, which can be the assistant's whole reply.
-    await expect(list).toBeFocused();
-    await page.evaluate(() =>
-      navigator.clipboard.writeText(
+    // The assistant's whole reply can be pasted: only its code block is read.
+    await dialog
+      .getByRole('textbox', { name: 'List', exact: true })
+      .fill(
         'Here is the list:\n\n```\nTrigger: Form comes in\nRotate owner among free reps\n> Question: Who counts as free?\n```\n\nAnything else?',
-      ),
-    );
-    await page.keyboard.press('ControlOrMeta+v');
+      );
     await expect(dialog.getByRole('status', { name: 'Steps to add' })).toHaveText('2 steps');
     await dialog.getByRole('button', { name: 'Add steps' }).click();
     await expect(nodes(page)).toHaveCount(2);
