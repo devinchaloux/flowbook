@@ -206,13 +206,14 @@ test.describe('Editor polish', () => {
     await typeLabel(page, 'Form submitted');
     await expect(nodes(page)).toHaveAttribute('data-node-type', 'hubspot.trigger');
     const hint = page.getByText('adds the next step');
-    const branch = page.getByText('adds a branch beside');
+    const branch = page.getByText('adds a branch from it');
     await expect(hint).toBeVisible();
     await expect(branch).toHaveCount(0);
     await page.keyboard.press('Enter');
     await expect(page.getByText('finishes and adds the next step')).toBeVisible();
     await typeLabel(page, 'Set lead status');
     await expect(hint).toBeVisible();
+    await page.keyboard.press('ArrowUp');
     await expect(branch).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByText('adds a step', { exact: false })).toBeVisible();

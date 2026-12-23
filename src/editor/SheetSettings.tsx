@@ -44,44 +44,23 @@ export function SheetSettings({ sheet }: { sheet: SheetData }) {
           ))}
         </select>
       </label>
-      <div className="row">
-        <label>
-          Layout
-          <select
-            value={sheet.layoutMode}
-            onChange={(e) => {
-              const mode = e.target.value as SheetData['layoutMode'];
-              edit('layoutMode', (s) => (s.layoutMode = mode));
-              if (mode === 'tidy') tidyUp();
-            }}
-          >
-            <option value="tidy">Tidy (automatic)</option>
-            <option value="freeform">Freeform</option>
-          </select>
-        </label>
-        <label>
-          Direction
-          <select
-            value={sheet.layoutDirection}
-            onChange={(e) => {
-              edit(
-                'direction',
-                (s) => (s.layoutDirection = e.target.value as SheetData['layoutDirection']),
-              );
-              // Turned, the diagram has another shape: show it from its start again.
-              tidyUp({ fit: true });
-            }}
-          >
-            <option value="down">Top to bottom</option>
-            <option value="right">Left to right</option>
-          </select>
-        </label>
-      </div>
-      <p className="hint">
-        {sheet.layoutMode === 'tidy'
-          ? 'Steps arrange themselves as you build. Drag a step onto a connector or another step to move it there, or along its row to reorder.'
-          : 'Drag steps anywhere. Tidy up arranges them once.'}
-      </p>
+      <label>
+        Direction
+        <select
+          value={sheet.layoutDirection}
+          onChange={(e) => {
+            edit(
+              'direction',
+              (s) => (s.layoutDirection = e.target.value as SheetData['layoutDirection']),
+            );
+            // Turned, the diagram has another shape: show it from its start again.
+            tidyUp({ fit: true });
+          }}
+        >
+          <option value="down">Top to bottom</option>
+          <option value="right">Left to right</option>
+        </select>
+      </label>
       <h3>Client view</h3>
       <label>
         Start with branches

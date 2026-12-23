@@ -95,10 +95,12 @@ test.describe('moving around the canvas', () => {
     const top = Math.min(...boxes.map((b) => b.y)) - 10;
     const right = Math.max(...boxes.map((b) => b.x + b.width)) + 24;
     const bottom = Math.max(...boxes.map((b) => b.y + b.height)) + 10;
+    await page.keyboard.down('Shift');
     await page.mouse.move(left, top);
     await page.mouse.down();
     await page.mouse.move(right, bottom, { steps: 10 });
     await page.mouse.up();
+    await page.keyboard.up('Shift');
     await expect(page.locator('.react-flow__node.selected')).toHaveCount(3);
   });
 

@@ -29,7 +29,9 @@ async function threeBranches(page: Page) {
   await typeLabel(page, 'Start', 'Tab');
   for (const label of ['A', 'B', 'C']) {
     await typeLabel(page, label);
-    if (label !== 'C') await page.keyboard.press('Tab'); // a branch beside
+    if (label === 'C') break;
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Tab'); // another branch from Start
   }
   await page.keyboard.press('Escape');
   await settled(page);
@@ -63,7 +65,7 @@ test.describe('The canvas stays calm', () => {
 
     for (const [from, action, label] of [
       ['Form submitted', 'next', 'Is it a demo request?'],
-      ['Is it a demo request?', 'beside-after', 'Check the region'],
+      ['Form submitted', 'branch-after', 'Check the region'],
       ['Check the region', 'next', 'Assign to EMEA'],
     ] as const) {
       const before = await onScreen(page);

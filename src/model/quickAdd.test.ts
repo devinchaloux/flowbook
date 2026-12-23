@@ -5,7 +5,9 @@ import { quickAddAction } from '../editor/commands';
 import {
   addChild,
   addDecisionBranches,
-  addSibling,
+  addBranch,
+  moveUnder,
+  connect,
   childrenOf,
   flowOf,
   insertBefore,
@@ -33,15 +35,15 @@ describe('the "+" on each side of a step', () => {
     expect(sheet.nodes.slice(1).map((n) => n.type)).toEqual(['hubspot.action', 'hubspot.action']);
   });
 
-  it('maps sides to next, before and beside, by flow direction', () => {
+  it('maps sides to next, before and branches, by flow direction', () => {
     expect(quickAddAction('b', 'down')).toBe('next');
     expect(quickAddAction('t', 'down')).toBe('before');
-    expect(quickAddAction('r', 'down')).toBe('beside-after');
-    expect(quickAddAction('l', 'down')).toBe('beside-before');
+    expect(quickAddAction('r', 'down')).toBe('branch-after');
+    expect(quickAddAction('l', 'down')).toBe('branch-before');
     expect(quickAddAction('r', 'right')).toBe('next');
     expect(quickAddAction('l', 'right')).toBe('before');
-    expect(quickAddAction('b', 'right')).toBe('beside-after');
-    expect(quickAddAction('t', 'right')).toBe('beside-before');
+    expect(quickAddAction('b', 'right')).toBe('branch-after');
+    expect(quickAddAction('t', 'right')).toBe('branch-before');
   });
 
   it('inserts a step before one, keeping the connector label on the way in', () => {
@@ -80,14 +82,33 @@ describe('the "+" on each side of a step', () => {
     expect([y(start), y(ask), y(no)]).toEqual([before.start, before.ask, before.no]);
   });
 
-  it('puts a step beside another on the chosen side, in file order', () => {
+  it('adds a branch from the step itself, on the chosen side, in file order', () => {
     const { sheet, ask, yes, no } = decisionSheet();
-    const left = addSibling(sheet, no, { side: 'before' })!;
-    expect(childrenOf(sheet, ask)).toEqual([yes, left, no]);
+    const left = addBranch(sheet, ask, { side: 'before' });
+    expect(childrenOf(sheet, ask)).toEqual([left, yes, no]);
     const ids = sheet.nodes.map((n) => n.id);
-    expect(ids.indexOf(left)).toBe(ids.indexOf(no) - 1);
-    const right = addSibling(sheet, yes);
-    expect(childrenOf(sheet, ask)).toEqual([yes, left, no, right]);
+    expect(ids.indexOf(left)).toBe(ids.indexOf(yes) - 1);
+    const right = addBranch(sheet, ask);
+    expect(childrenOf(sheet, ask)).toEqual([left, yes, no, right]);
+    expect(childrenOf(sheet, yes)).toEqual([]);
+    expect(childrenOf(sheet, addBranch(sheet, yes, { side: 'before' }))).toEqual([]);
+    expect(childrenOf(sheet, yes)).toHaveLength(1);
+  });
+
+  it('lets nothing lead to a trigger, but an action that enrolls in its workflow', () => {
+    const sheet = createSheet('Test');
+    const step = makeNode('hubspot.action', 'Send email', { x: 0, y: 0 });
+    const trigger = makeNode('hubspot.trigger', 'Form filled', { x: 0, y: 200 });
+    const enroll = makeNode('hubspot.action', 'Enroll in Onboarding', { x: 0, y: 100 });
+    enroll.hubspot = { actionType: 'Enroll in another workflow' };
+    sheet.nodes.push(step, trigger, enroll);
+    expect(connect(sheet, step.id, trigger.id)).toBeNull();
+    expect(moveUnder(sheet, trigger.id, step.id)).toBe(false);
+    const edge = connect(sheet, enroll.id, trigger.id)!;
+    expect(edge).not.toBeNull();
+    expect(reconnectEdge(sheet, edge.id, step.id, trigger.id)).toBe(false);
+    // Added after a step, a trigger starts a flow of its own.
+    expect(parentsOf(sheet, addChild(sheet, step.id, { type: 'hubspot.trigger' }))).toEqual([]);
   });
 });
 

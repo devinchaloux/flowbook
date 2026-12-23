@@ -6,6 +6,7 @@ import {
   Panel,
   ReactFlow,
   ReactFlowProvider,
+  useKeyPress,
   useReactFlow,
   useViewportStore,
   type EdgeChangeset,
@@ -106,6 +107,14 @@ const startKinds = [
   },
 ] as const;
 
+/** The mouse buttons that move the view: the middle one always, the left one unless selecting. */
+const PANNING = [0, 1];
+const BOXING = [1];
+/** Less than this far between pressing and letting go, in pixels, is a click. */
+const WOBBLE = 5;
+/** A step dragged this far, in pixels, was meant to go somewhere. */
+const MEANT_TO_MOVE = 40;
+
 /** Keys that add a clicked step to the selection. */
 const MULTI_SELECT_KEYS = ['Shift', 'Meta', 'Control'];
 
@@ -134,10 +143,17 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
   const minimap = useUi((s) => s.minimap);
   const showLegend = useUi((s) => s.editorLegend);
   const contextMenu = useUi((s) => s.contextMenu);
+  // Dragging on empty canvas moves the view, or draws a selection box: while "Select" is
+  // chosen, or Shift is held.
+  const shift = useKeyPress('Shift');
+  const boxing = useUi((s) => s.dragSelects) || shift;
   const flow = useReactFlow<EditorFlowNode, LabeledFlowEdge>();
   const wrapper = useRef<HTMLDivElement>(null);
   const dragSession = useRef(0);
   const dragging = useRef(false);
+  const dragFrom = useRef({ x: 0, y: 0 });
+  /** Where the mouse went down on empty canvas. */
+  const pressed = useRef<{ x: number; y: number } | null>(null);
   // The step being dragged over a Tidy sheet: connectors don't make way for it, or the one it
   // is about to land on would slip out from under it.
   const [lifted, setLifted] = useState<string | null>(null);
@@ -168,10 +184,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
     const selected = new Set(selection.nodes);
     const rects = containerRects(shown.sheet, sizes);
     const branches = collapsibleSteps(sheet);
-    const labels = new Map(sheet.nodes.map((n) => [n.id, n.label]));
-    const before = new Map<string, string>();
-    for (const e of sheet.edges)
-      if (!before.has(e.target)) before.set(e.target, labels.get(e.source) ?? '');
+    const follows = new Set(sheet.edges.map((e) => e.target));
     const drawn = shown.sheet.nodes.map((node): EditorFlowNode => {
       const rect = rects.get(node.id);
       if (rect) {
@@ -191,7 +204,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
       }
       const linkTitle = node.linkToSheetId ? sheetTitles.get(node.linkToSheetId) : undefined;
       const isSelected = selected.has(node.id);
-      const after = before.get(node.id);
+      const first = !follows.has(node.id);
       const measured = sizes[node.id];
       const hidden = shown.hiddenBy.get(node.id) ?? (branches.has(node.id) ? 0 : undefined);
       // Reuse last render's step when nothing about it changed, so only edited steps
@@ -201,7 +214,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         last &&
         last.data.linkTitle === linkTitle &&
         last.data.hidden === hidden &&
-        last.data.after === after &&
+        last.data.first === first &&
         last.selected === isSelected &&
         last.measured === measured
       )
@@ -210,7 +223,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         id: node.id,
         type: 'shape',
         position: node.position,
-        data: { node, linkTitle, hidden, after },
+        data: { node, linkTitle, hidden, first },
         ariaLabel: stepAriaLabel(node, { linkTitle, hidden }),
         selected: isSelected,
         // Steps drag in both layouts: in Tidy, a drop moves or reorders them (dropInTidy).
@@ -402,6 +415,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
       aria-label="Canvas"
       data-layout={laying ? 'busy' : 'idle'}
       onPointerDownCapture={(e) => {
+        pressed.current = isPane(e.target) ? pointOf(e.nativeEvent) : null;
         const area = e.currentTarget.getBoundingClientRect();
         setScrollsAtEdge(
           Math.min(
@@ -412,13 +426,23 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
           ) > EDGE_ZONE,
         );
       }}
+      onPointerUpCapture={(e) => {
+        // A click on empty canvas that wobbles moves the view a hair, so React Flow doesn't call
+        // it a click. It still clears the selection.
+        const from = pressed.current;
+        pressed.current = null;
+        if (!from || e.button !== 0 || boxing) return;
+        const to = pointOf(e.nativeEvent);
+        const away = Math.hypot(to.x - from.x, to.y - from.y);
+        if (away > 0 && away < WOBBLE) useEditor.getState().select({ nodes: [], edges: [] });
+      }}
       // The second half of a double-click never means the "+" that is under the pointer by
       // then: the view or the steps moved, or the "+" itself was clicked twice.
       onMouseDownCapture={ignoreSecondClickOnPlus}
       onClickCapture={ignoreSecondClickOnPlus}
       onDoubleClickCapture={ignoreSecondClickOnPlus}
       onDoubleClick={(e) => {
-        if (!(e.target as HTMLElement).classList.contains('react-flow__pane')) return;
+        if (!isPane(e.target)) return;
         const p = flow.screenToFlowPosition({ x: e.clientX, y: e.clientY });
         addFreeNode({ x: p.x - NEW_NODE_OFFSET.x, y: p.y - NEW_NODE_OFFSET.y });
       }}
@@ -432,7 +456,8 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         onEdgesChange={onEdgesChange}
         nodeDragThreshold={4}
         autoPanOnNodeDrag={scrollsAtEdge}
-        onNodeDragStart={() => {
+        onNodeDragStart={(event) => {
+          dragFrom.current = pointOf(event);
           dragSession.current++;
           dragging.current = true;
         }}
@@ -468,12 +493,25 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
           );
           if (freeform) return;
           showDropTarget(null);
+          let moved = false;
           if (dragged.length === 1 && node.type === 'shape') {
-            dropInTidy(node.id, spot, merge);
+            moved = dropInTidy(node.id, spot, merge);
           } else {
             // Several steps or a group: Tidy puts them back where they belong.
             store.requestLayout(node.id);
           }
+          const to = pointOf(event);
+          const joined = drawn?.nodes.some(
+            (n) => n.parentId !== getActiveSheet()?.nodes.find((x) => x.id === n.id)?.parentId,
+          );
+          if (
+            !moved &&
+            !joined &&
+            Math.hypot(to.x - dragFrom.current.x, to.y - dragFrom.current.y) > MEANT_TO_MOVE
+          )
+            useUi
+              .getState()
+              .notify('Auto-arrange put it back. Turn it off, at the top, to place steps freely.');
         }}
         onConnect={(c) => connectNodes(c.source, c.target)}
         onConnectEnd={(event, state) => {
@@ -530,15 +568,16 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         onEdgeContextMenu={(e, edge) => openMenu(e, { edge: edge.id })}
         onPaneContextMenu={(e) => openMenu(e, {})}
         onSelectionContextMenu={(e, nodes) => openMenu(e, { node: nodes[0]?.id })}
-        // Scrolling moves around; Ctrl/⌘+scroll and pinching zoom. Dragging on empty space
-        // selects; Space+drag or the middle button pans.
+        // Scrolling, or dragging on empty space, moves around; Ctrl/⌘+scroll and pinching zoom.
+        // Shift+drag draws a selection box, as a plain drag does while "Select" is chosen; then
+        // Space+drag or the middle button moves around.
         panOnScroll
         zoomOnScroll={false}
         zoomOnPinch
-        selectionOnDrag
-        panOnDrag={[1]}
-        // A plain drag already draws a selection box, so Shift is free to add to the
-        // selection, like Ctrl/⌘.
+        selectionOnDrag={boxing}
+        panOnDrag={boxing ? BOXING : PANNING}
+        // Not React Flow's own selection key, which would keep Shift+click from adding a step
+        // to the selection, like Ctrl/⌘.
         selectionKeyCode={null}
         multiSelectionKeyCode={MULTI_SELECT_KEYS}
         connectionMode={ConnectionMode.Loose}
@@ -642,14 +681,22 @@ const NEAR_EDGE = 30;
 /** How far past the first or last step of a run still counts as its start or end. */
 const PAST_END = 90;
 
+const isPane = (target: EventTarget) =>
+  (target as HTMLElement).classList.contains('react-flow__pane');
+
+/** Where the pointer is, on screen. */
+function pointOf(event: MouseEvent | TouchEvent): { x: number; y: number } {
+  const { clientX, clientY } = 'changedTouches' in event ? event.changedTouches[0]! : event;
+  return { x: clientX, y: clientY };
+}
+
 /** What a dragged step would land on if it were let go here, if that does anything. */
 function dropSpotOf(
   event: MouseEvent | TouchEvent,
   dragged: string,
   down: boolean,
 ): DropSpot | null {
-  const point = 'changedTouches' in event ? event.changedTouches[0]! : event;
-  const at = { x: point.clientX, y: point.clientY };
+  const at = pointOf(event);
   for (const el of document.elementsFromPoint(at.x, at.y)) {
     const id = el.closest<HTMLElement>('.react-flow__node-shape')?.dataset.id;
     if (!id || id === dragged) continue;

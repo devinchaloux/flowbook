@@ -2,7 +2,7 @@ import { Plus } from 'lucide-react';
 import { Panel } from '@xyflow/react';
 import type { SheetData } from '../format';
 import { isContainer } from '../model/containers';
-import { findNode, parentsOf } from '../model/graph';
+import { childrenOf, findNode } from '../model/graph';
 import { modKey } from '../shared/useCanvasZoom';
 import { useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
@@ -38,7 +38,11 @@ function useHints(sheet: SheetData): Hint[] {
       ['Delete', 'deletes it'],
     ];
   const step = nodes[0] ? findNode(sheet, nodes[0]) : undefined;
-  if (!step) return [['Enter', sheet.nodes.length ? 'adds a step' : 'adds the first step']];
+  if (!step)
+    return [
+      ['Enter', sheet.nodes.length ? 'adds a step' : 'adds the first step'],
+      ...(sheet.nodes.length > 1 ? ([['Shift+drag', 'selects an area']] as Hint[]) : []),
+    ];
   if (isContainer(step))
     return [
       ['Enter', 'adds a step inside'],
@@ -46,7 +50,8 @@ function useHints(sheet: SheetData): Hint[] {
     ];
   return [
     ['Enter', 'adds the next step'],
-    ...(parentsOf(sheet, step.id).length ? ([['Tab', 'adds a branch beside']] as Hint[]) : []),
+    // With nothing after the step yet, its first branch is the next step.
+    ...(childrenOf(sheet, step.id).length ? ([['Tab', 'adds a branch from it']] as Hint[]) : []),
     ['F2', 'edits the label'],
     ['/', 'changes the type'],
   ];

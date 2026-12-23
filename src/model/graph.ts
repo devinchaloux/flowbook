@@ -72,13 +72,28 @@ export function makeNode(
   return { id: newId(), type, label, details: '', position: { ...position } };
 }
 
+/**
+ * Whether a connector may go from one step to another. A trigger starts its workflow, so only
+ * an action that enrolls records in that workflow leads to one.
+ */
+export function canLead(sheet: SheetData, source: string, target: string): boolean {
+  if (source === target) return false;
+  if (findNode(sheet, target)?.type !== 'hubspot.trigger') return true;
+  return enrolls(findNode(sheet, source));
+}
+
+/** An action that starts another workflow, which may be on the same sheet. */
+export const enrolls = (node: FlowNodeData | undefined) =>
+  node?.hubspot?.actionType === 'Enroll in another workflow';
+
+/** Connect two steps. Null when there is such a connector already, or there can't be one. */
 export function connect(
   sheet: SheetData,
   source: string,
   target: string,
   label?: string,
 ): FlowEdgeData | null {
-  if (source === target) return null;
+  if (!canLead(sheet, source, target)) return null;
   if (sheet.edges.some((e) => e.source === source && e.target === target)) return null;
   const edge: FlowEdgeData = { id: newId(), source, target };
   if (label) edge.label = label;
@@ -156,25 +171,23 @@ export function addChild(sheet: SheetData, parentId: string, options: AddOptions
 }
 
 /**
- * Add a branch beside `nodeId`: a plain step after the same parent, on that side of it.
- * Returns the new node's id, or null when nothing leads to `nodeId`.
+ * Add a branch from `nodeId`: one more step after it, before or after the ones it has.
+ * Returns the new node's id.
  */
-export function addSibling(
+export function addBranch(
   sheet: SheetData,
   nodeId: string,
   options: Omit<AddOptions, 'before'> & { side?: 'after' | 'before' } = {},
-): string | null {
-  const node = findNode(sheet, nodeId);
-  if (!node) throw new Error(`No node ${nodeId}`);
+): string {
   const { side = 'after', ...rest } = options;
-  const [parentId] = parentsOf(sheet, nodeId);
-  if (!parentId) return null;
+  const [firstId] = childrenOf(sheet, nodeId);
+  const first = firstId ? findNode(sheet, firstId) : undefined;
+  if (side === 'after' || !first) return addChild(sheet, nodeId, rest);
   const direction = rest.direction ?? sheet.layoutDirection;
-  return addChild(sheet, parentId, {
+  return addChild(sheet, nodeId, {
     ...rest,
-    ...(side === 'before'
-      ? { before: nodeId, position: rest.position ?? besideBefore(node, direction) }
-      : {}),
+    before: first.id,
+    position: rest.position ?? besideBefore(first, direction),
   });
 }
 
@@ -271,7 +284,7 @@ export function reconnectEdge(
   target: string,
 ): boolean {
   const edge = sheet.edges.find((e) => e.id === edgeId);
-  if (!edge || source === target) return false;
+  if (!edge || !canLead(sheet, source, target)) return false;
   if (!findNode(sheet, source) || !findNode(sheet, target)) return false;
   if (sheet.edges.some((e) => e.id !== edgeId && e.source === source && e.target === target))
     return false;
@@ -320,12 +333,12 @@ function moveInList<T extends { id: string }>(list: T[], item: T, before: T | nu
 /**
  * Dragging a step onto another in Tidy layout: it now follows `targetId`, after the target's
  * other steps, and whatever follows it comes along. The connectors that led to it go.
- * Refused (false) for the step itself, a step that follows it (a loop), or no change.
+ * Refused (false) for the step itself, a step that follows it (a loop), a trigger, or no change.
  */
 export function moveUnder(sheet: SheetData, nodeId: string, targetId: string): boolean {
   const node = findNode(sheet, nodeId);
   const target = findNode(sheet, targetId);
-  if (!node || !target || nodeId === targetId) return false;
+  if (!node || !target || !canLead(sheet, targetId, nodeId)) return false;
   if (descendantsOf(sheet, nodeId).has(targetId)) return false;
   const parents = parentsOf(sheet, nodeId);
   if (parents.length === 1 && parents[0] === targetId) return false;

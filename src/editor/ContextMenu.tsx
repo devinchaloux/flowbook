@@ -12,10 +12,9 @@ import { getCollapsed, useActiveSheet, useEditor } from '../store/editorStore';
 import { useUi, type ContextMenuState } from '../store/uiStore';
 import {
   addConnectedAt,
+  addBranchOfSelection,
   addChildOfSelection,
   addFreeNode,
-  addSiblingOfSelection,
-  hasStepBefore,
   separateFlowLabel,
   startSeparateFlow,
   branchAction,
@@ -240,9 +239,7 @@ export function CanvasContextMenu({ menu, zoom }: { menu: ContextMenuState; zoom
           <>
             <Item label="Add next step" keys="Enter" onSelect={() => addChildOfSelection()} />
             <Item label="Add decision after" onSelect={() => addChildOfSelection('decision')} />
-            {hasStepBefore(one.id) && (
-              <Item label="Add a branch beside" keys="Tab" onSelect={addSiblingOfSelection} />
-            )}
+            <Item label="Add a branch" keys="Tab" onSelect={addBranchOfSelection} />
           </>
         )}
         {branch && (

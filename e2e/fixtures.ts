@@ -364,3 +364,6 @@ export async function menu(page: Page, name: string, item: string | RegExp) {
     .or(list.getByRole('menuitemcheckbox', { name: item, exact: true }))
     .click();
 }
+
+/** The switch above the canvas: whether steps arrange themselves. */
+export const autoArrange = (page: Page) => page.getByRole('switch', { name: 'Auto-arrange' });

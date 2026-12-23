@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import {
+  autoArrange,
   expect,
   newWorkbook,
   node,
@@ -288,9 +289,7 @@ test.describe('RevOps kit and faster building', () => {
     await page.getByRole('button', { name: 'Separate flow' }).click();
     await typeLabel(page, 'Outside');
     await page.keyboard.press('Escape');
-    const settings = await openSettings(page, 'Sheet');
-    await settings.getByLabel('Layout').selectOption('freeform');
-    await settings.getByRole('button', { name: 'Done' }).click();
+    await autoArrange(page).click();
     await node(page, 'Inside').click();
     await page.keyboard.press('ControlOrMeta+g');
     await typeLabel(page, 'Team');
