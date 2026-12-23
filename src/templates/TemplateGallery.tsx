@@ -27,7 +27,7 @@ export function TemplateGallery({ forSheet = false }: { forSheet?: boolean }) {
         <li key={t.id}>
           <button
             className="template-card"
-            onClick={() => (forSheet ? addSheetFromTemplate(t) : newWorkbookFromTemplate(t))}
+            onClick={() => (forSheet ? addSheetFromTemplate(t) : void newWorkbookFromTemplate(t))}
           >
             <TemplatePicture template={t} />
             <span className="template-text">
@@ -69,7 +69,7 @@ export function TeamTemplateButton({ forSheet = false }: { forSheet?: boolean })
 
   function start(opened: OpenedFile) {
     if (forSheet) addSheetsFromTeamTemplate(opened);
-    else newWorkbookFromTeamTemplate(opened);
+    else void newWorkbookFromTeamTemplate(opened);
   }
 
   async function pick() {

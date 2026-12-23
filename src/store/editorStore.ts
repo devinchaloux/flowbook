@@ -1,5 +1,6 @@
 import { produce, type Draft } from 'immer';
 import { create } from 'zustand';
+import type { DriveFile } from '../files/driveApi';
 import type { FlowbookFile, SheetData } from '../format';
 import {
   changedSteps,
@@ -23,7 +24,10 @@ const HISTORY_LIMIT = 200;
 export interface OpenDoc {
   file: FlowbookFile;
   fileName: string;
+  /** The file on this computer that Save writes to. */
   handle?: FileSystemFileHandle;
+  /** The file in Google Drive that Save writes to. A workbook has one or the other, or neither. */
+  drive?: DriveFile;
   /** What we last read from or wrote to disk. Null for a workbook never saved. */
   diskText: string | null;
   /** The file as last saved or opened; `file !== savedFile` means unsaved changes. */
@@ -61,7 +65,7 @@ export interface LogEntry {
   text: string;
 }
 
-export type SaveState = 'idle' | 'saving' | 'conflict' | 'error';
+export type SaveState = 'idle' | 'saving' | 'conflict' | 'error' | 'signin';
 
 export interface EditOptions {
   /** Edits sharing a merge key with the previous edit join its undo step. */
@@ -548,6 +552,11 @@ function showChanges(before: FlowbookFile) {
 
 export function isDirty(doc: OpenDoc | null): boolean {
   return !!doc && doc.file !== doc.savedFile;
+}
+
+/** Whether the workbook has a file that Save, and autosave, can write to. */
+export function hasHome(doc: OpenDoc | null): boolean {
+  return !!(doc?.handle ?? doc?.drive);
 }
 
 /**
