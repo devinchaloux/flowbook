@@ -14,6 +14,8 @@ import {
   distributeSelection,
   duplicateSelection,
   expandAll,
+  boxFlow,
+  flowToBox,
   groupSelection,
   insertOnConnector,
   openDetails,
@@ -267,12 +269,15 @@ export function appMenus(openFallback: () => void): MenuDef[] {
       name: 'Arrange',
       items: () => {
         const sheet = getActiveSheet();
-        const n = editor().selection.nodes.length;
+        const { nodes, edges } = editor().selection;
+        const n = nodes.length;
+        const canBox = !!sheet && n === 1 && !edges.length && !!flowToBox(sheet, nodes[0]!);
         const freeform = sheet?.layoutMode === 'freeform';
         const align = (label: string, mode: Parameters<typeof alignSelection>[0]) =>
           cmd(label, () => alignSelection(mode), { disabled: n < 2 });
         return [
           cmd('Group', () => groupSelection(), { keys: `${modKey}+G`, disabled: !n }),
+          cmd('Box the whole flow', boxFlow, { disabled: !canBox }),
           cmd('Swimlane', () => groupSelection('lane'), { disabled: !n }),
           cmd('Ungroup', ungroupSelection, { keys: `${modKey}+Shift+G`, disabled: !n }),
           sep,

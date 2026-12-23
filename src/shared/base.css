@@ -301,6 +301,10 @@ kbd {
   font-weight: 700;
   margin-bottom: 3px;
 }
+/* The tag keeps its word whole; what follows it is cut short instead. */
+.shape-tag > span:not(.subline) {
+  flex: none;
+}
 .shape-tag .icon {
   flex: none;
   width: 15px;

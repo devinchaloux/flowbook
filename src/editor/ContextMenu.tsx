@@ -21,6 +21,8 @@ import {
   deleteSelection,
   duplicateSelection,
   expandAll,
+  boxFlow,
+  flowToBox,
   groupSelection,
   insertOnConnector,
   linkToNewSheet,
@@ -269,6 +271,9 @@ export function CanvasContextMenu({ menu, zoom }: { menu: ContextMenuState; zoom
         ) : (
           <>
             <Item label="Group" keys={`${modKey}+G`} onSelect={() => groupSelection()} />
+            {one && flowToBox(sheet, one.id) && (
+              <Item label="Box the whole flow" onSelect={boxFlow} />
+            )}
             <Item label="Put in a swimlane" onSelect={() => groupSelection('lane')} />
           </>
         )}

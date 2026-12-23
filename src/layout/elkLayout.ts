@@ -186,6 +186,80 @@ function centerOverBranches(result: ElkNode, sheet: SheetData) {
   }
 }
 
+/** Space between separate flows on one sheet. */
+const FLOW_GAP = 100;
+
+/**
+ * Put separate flows side by side, in the order of the file, each starting level with the
+ * others: ELK packs them to fill a page, so adding a step could move one under another. Steps
+ * on their own go in short rows, and a goal goes ahead of the flow it was added to. Changes
+ * `result` in place.
+ */
+function placeFlows(result: ElkNode, sheet: SheetData, groupOf: Map<string, string>) {
+  const boxes = result.children ?? [];
+  const flow = new Map(boxes.map((b) => [b.id, b.id]));
+  const flowOf = (id: string): string => (flow.get(id) === id ? id : flowOf(flow.get(id)!));
+  for (const e of sheet.edges) {
+    const [a, b] = [groupOf.get(e.source) ?? e.source, groupOf.get(e.target) ?? e.target];
+    if (flow.has(a) && flow.has(b)) flow.set(flowOf(b), flowOf(a));
+  }
+  const flows = new Map<string, ElkNode[]>();
+  for (const box of boxes) flows.set(flowOf(box.id), [...(flows.get(flowOf(box.id)) ?? []), box]);
+  if (flows.size < 2) return;
+
+  const types = new Map(sheet.nodes.map((n) => [n.id, n.type]));
+  const isGoal = (f: ElkNode[]) => f.length === 1 && types.get(f[0]!.id) === 'hubspot.goal';
+  const ordered: ElkNode[][] = [];
+  for (const f of flows.values()) {
+    if (isGoal(f) && ordered.length) ordered.splice(-1, 0, f);
+    else ordered.push(f);
+  }
+
+  const right = sheet.layoutDirection === 'right';
+  const [across, along] = right ? (['y', 'x'] as const) : (['x', 'y'] as const);
+  const [breadth, length] = right ? (['height', 'width'] as const) : (['width', 'height'] as const);
+  /** Move a flow so it starts at a place, and say how much room it takes. */
+  const put = (f: ElkNode[], atAcross: number, atAlong: number) => {
+    const min = (axis: 'x' | 'y') => Math.min(...f.map((n) => n[axis] ?? 0));
+    const [fromAcross, fromAlong] = [min(across), min(along)];
+    const size = {
+      across: Math.max(...f.map((n) => (n[across] ?? 0) + (n[breadth] ?? 0))) - fromAcross,
+      along: Math.max(...f.map((n) => (n[along] ?? 0) + (n[length] ?? 0))) - fromAlong,
+    };
+    for (const n of f) {
+      n[across] = (n[across] ?? 0) - fromAcross + atAcross;
+      n[along] = (n[along] ?? 0) - fromAlong + atAlong;
+    }
+    return size;
+  };
+
+  const groups = new Set(groupOf.values());
+  const alone = (f: ElkNode[] | undefined) => f?.length === 1 && !groups.has(f[0]!.id);
+  let start = 0;
+  for (let i = 0; i < ordered.length;) {
+    // Steps on their own, one after another: many of them fold into rows.
+    let end = i;
+    while (alone(ordered[end])) end++;
+    const loose = ordered.slice(i, Math.max(end, i + 1));
+    const perRow = loose.length > 4 ? Math.ceil(Math.sqrt(loose.length)) : loose.length;
+    let level = 0;
+    let widest = 0;
+    for (let at = 0; at < loose.length; at += perRow) {
+      let next = start;
+      let tallest = 0;
+      for (const f of loose.slice(at, at + perRow)) {
+        const size = put(f, next, level);
+        next += size.across + FLOW_GAP;
+        tallest = Math.max(tallest, size.along);
+      }
+      widest = Math.max(widest, next - start);
+      level += tallest + NODE_GAP;
+    }
+    start += widest;
+    i += loose.length;
+  }
+}
+
 /**
  * Steps, with each group's steps laid out inside it. Each group is laid out on its own first,
  * then takes part in the sheet as one box: ELK only keeps branches in order in a graph of its
@@ -279,6 +353,7 @@ async function groupLayout(sheet: SheetData, sizes: Sizes): Promise<Positions> {
   const result = await layoutOf(children, outer);
   for (const child of result.children ?? []) child.children = boxes.get(child.id)?.children;
   centerOverBranches(result, sheet);
+  placeFlows(result, sheet, groupOf);
   const positions: Positions = {};
   for (const child of result.children ?? []) {
     const x = round(child.x);
