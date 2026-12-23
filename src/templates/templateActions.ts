@@ -8,7 +8,7 @@ import {
 } from '../format';
 import { readDefaultBrand } from '../store/brandDefault';
 import type { OpenedFile } from '../files/fileAccess';
-import { confirmDiscard, describeError, replaceDoc, userMessage } from '../files/fileActions';
+import { describeError, leaveCurrent, replaceDoc, userMessage } from '../files/fileActions';
 import { measureSteps } from '../export/sheetDrawing';
 import { applyPositions, computeLayout } from '../layout/elkLayout';
 import { getActiveSheet, useEditor } from '../store/editorStore';
@@ -37,7 +37,7 @@ function openNew(file: FlowbookFile, note: string, { saved = false } = {}) {
 
 /** The example to learn from. Until it's changed there is nothing to save or to warn about. */
 export async function openExample() {
-  if (!confirmDiscard()) return;
+  if (!(await leaveCurrent())) return;
   const file = exampleWorkbook();
   // Sheets are laid out as they're opened, but this one may be shared before that.
   for (const sheet of file.sheets)
@@ -45,8 +45,10 @@ export async function openExample() {
   openNew(file, 'Opened the example workbook', { saved: true });
 }
 
-export function newWorkbookFromTemplate(template: Template) {
-  if (!confirmDiscard()) return;
+export async function newWorkbookFromTemplate(template: Template) {
+  // Google's windows, which saving first may need, would open behind this one.
+  useUi.getState().set({ templatesOpen: false });
+  if (!(await leaveCurrent())) return;
   const file = createWorkbook(template.title);
   file.sheets = [sheetFromTemplate(template)];
   const brand = readDefaultBrand();
@@ -108,10 +110,11 @@ function readTemplate(opened: OpenedFile): FlowbookFile | null {
   }
 }
 
-export function newWorkbookFromTeamTemplate(opened: OpenedFile) {
-  if (!confirmDiscard()) return;
+export async function newWorkbookFromTeamTemplate(opened: OpenedFile) {
   const template = readTemplate(opened);
   if (!template) return;
+  useUi.getState().set({ templatesOpen: false });
+  if (!(await leaveCurrent())) return;
   openNew(workbookFromTeamTemplate(template), `Created a new workbook from "${opened.name}"`);
 }
 

@@ -1,10 +1,13 @@
 import { Compass } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { listRecent, type RecentFile } from '../files/fileAccess';
+import { prepareDrive } from '../files/driveAuth';
+import { driveAvailable } from '../files/driveConfig';
 import {
   discardDraft,
   newWorkbook,
   openFile,
+  openFromDrive,
   openRecentFile,
   recoverDraft,
 } from '../files/fileActions';
@@ -20,6 +23,9 @@ export function StartScreen({ onNeedFileInput }: { onNeedFileInput: () => void }
   const [recent, setRecent] = useState<RecentFile[] | null>(null);
   const [drafts, setDrafts] = useState<RecoveryDraft[]>([]);
   const installable = useUi((s) => s.installable);
+
+  // Files in Drive can't be opened without it.
+  const recentShown = recent?.filter((item) => !item.drive || driveAvailable) ?? [];
 
   const refresh = () => {
     listRecent()
@@ -47,6 +53,15 @@ export function StartScreen({ onNeedFileInput }: { onNeedFileInput: () => void }
         <button onClick={() => void openFile().then((ok) => ok || onNeedFileInput())}>
           Open a file…
         </button>
+        {driveAvailable && (
+          <button
+            onPointerEnter={prepareDrive}
+            onFocus={prepareDrive}
+            onClick={() => void openFromDrive()}
+          >
+            Open from Google Drive…
+          </button>
+        )}
         {recent?.length === 0 && (
           <button onClick={() => void openExample()}>
             <Compass size={15} aria-hidden />
@@ -96,16 +111,19 @@ export function StartScreen({ onNeedFileInput }: { onNeedFileInput: () => void }
         </>
       )}
 
-      {!!recent?.length && (
+      {recentShown.length > 0 && (
         <>
           <h2>Recent files</h2>
           <ul className="recent">
-            {recent.map((item) => (
-              <li key={`${item.name}-${item.openedAt}`}>
+            {recentShown.map((item) => (
+              <li key={item.id}>
                 <button className="link" onClick={() => void openRecentFile(item).finally(refresh)}>
                   {item.name}
                 </button>
-                <span className="muted">{whenOpened(item.openedAt)}</span>
+                <span className="muted">
+                  {whenOpened(item.openedAt)}
+                  {item.drive && ' · Google Drive'}
+                </span>
               </li>
             ))}
           </ul>

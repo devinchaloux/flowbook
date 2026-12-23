@@ -1,6 +1,16 @@
 import type { NodeType } from '../format';
 import { supportsSaveInPlace } from '../files/fileAccess';
-import { newWorkbook, openFile, save, saveAs } from '../files/fileActions';
+import { driveAccount, prepareDrive } from '../files/driveAuth';
+import { driveAvailable } from '../files/driveConfig';
+import {
+  newWorkbook,
+  openFile,
+  openFromDrive,
+  save,
+  saveAs,
+  saveToDrive,
+  switchDriveAccount,
+} from '../files/fileActions';
 import { canvasHandle } from '../editor/canvasHandle';
 import {
   addChildOfSelection,
@@ -48,6 +58,8 @@ export interface MenuCommand {
   /** The shortcut, as shown in the menu and the shortcuts list. */
   keys?: string;
   run: () => unknown;
+  /** Gets something ready while the person is on the item, before they choose it. */
+  prepare?: () => void;
   disabled?: boolean;
   /** For on/off settings: shown with a check mark. */
   checked?: boolean;
@@ -119,10 +131,26 @@ export function appMenus(openFallback: () => void): MenuDef[] {
             keys: `${modKey}+O`,
             disabled: busy,
           }),
+          ...(driveAvailable
+            ? [
+                cmd('Open from Google Drive…', openFromDrive, {
+                  prepare: prepareDrive,
+                  disabled: busy,
+                }),
+              ]
+            : []),
           sep,
           cmd('Save', save, { keys: `${modKey}+S`, disabled: busy || !doc }),
           cmd('Save as…', saveAs, { keys: `${modKey}+Shift+S`, disabled: busy || !doc }),
-          ...(supportsSaveInPlace
+          ...(driveAvailable
+            ? [
+                cmd('Save to Google Drive…', saveToDrive, {
+                  prepare: prepareDrive,
+                  disabled: busy || !doc,
+                }),
+              ]
+            : []),
+          ...(supportsSaveInPlace || driveAvailable
             ? [
                 cmd('Autosave', () => ui().setAutosave(!autosave), {
                   checked: autosave,
@@ -135,6 +163,14 @@ export function appMenus(openFallback: () => void): MenuDef[] {
           cmd('Export…', () => ui().set({ exportOpen: true }), { disabled: !doc }),
           sep,
           cmd('Settings…', () => ui().set({ settingsOpen: 'workbook' }), { disabled: !doc }),
+          ...(driveAvailable && driveAccount()
+            ? [
+                cmd('Switch Google account…', switchDriveAccount, {
+                  prepare: prepareDrive,
+                  disabled: busy,
+                }),
+              ]
+            : []),
         ];
       },
     },

@@ -275,7 +275,7 @@ test.describe('sharing with clients', () => {
     await expect(client.locator('.viewer-header.brand')).toContainText('Harbor Consulting');
     await client.context().close();
 
-    page.once('dialog', (d) => d.accept()); // discard unsaved changes
+    // The change is saved to the file on the way out.
     await menu(page, 'File', 'New workbook');
     await openSettings(page, 'Branding');
     await expect(settings.getByLabel('Name', { exact: true })).toHaveValue('Harbor Consulting');

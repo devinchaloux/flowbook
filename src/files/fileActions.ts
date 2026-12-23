@@ -8,9 +8,21 @@ import {
   suggestedFileName,
   type FlowbookFile,
 } from '../format';
-import { isDirty, useEditor, whenLayoutSettled, type OpenDoc } from '../store/editorStore';
+import { hasHome, isDirty, useEditor, whenLayoutSettled, type OpenDoc } from '../store/editorStore';
 import { readDefaultBrand } from '../store/brandDefault';
-import { useUi } from '../store/uiStore';
+import { useUi, type LeaveChoice } from '../store/uiStore';
+import {
+  accountEmail,
+  createDriveFile,
+  folderRefused,
+  readDriveFile,
+  saveToDriveFile,
+  type DriveFile,
+  type DriveFolder,
+} from './driveApi';
+import { driveAccount, isConnected, rememberAccount, signIn, SignInNeededError } from './driveAuth';
+import { driveAvailable } from './driveConfig';
+import { pickDriveWorkbook } from './drivePicker';
 import {
   FileChangedError,
   forgetRecent,
@@ -19,12 +31,15 @@ import {
   openLaunched,
   openRecent,
   openWithPicker,
+  readHandle,
   RecentFileUnavailableError,
+  rememberRecentDrive,
   saveAs as saveAsFile,
   saveToHandle,
   supportsSaveInPlace,
   type OpenedFile,
   type RecentFile,
+  type SavedFile,
 } from './fileAccess';
 import { deleteDraft, draftHandle, getDraft, saveDraft, type RecoveryDraft } from './recovery';
 
@@ -94,19 +109,43 @@ class UnsavableError extends Error {
 async function run(action: () => Promise<void>) {
   if (ui().busy) return; // a second click while a file dialog is open
   ui().set({ busy: true, error: null });
+  await attempt(action);
+  ui().set({ busy: false });
+}
+
+/** Do something that may fail, and show it if it does. */
+async function attempt(action: () => Promise<unknown>) {
   try {
     await action();
   } catch (e) {
     ui().set({ error: userMessage(e) });
     editor().note(describeError(e), 'error');
-  } finally {
-    ui().set({ busy: false });
   }
 }
 
-export function confirmDiscard(): boolean {
-  const doc = editor().doc;
-  return !isDirty(doc) || window.confirm('You have unsaved changes. Discard them?');
+/**
+ * Before another workbook takes this one's place, keep its unsaved changes. They are saved
+ * without a word when there's a file to save to and autosave is on; otherwise the person
+ * chooses. False if they'd rather stay, or if the save needs them first.
+ */
+export async function leaveCurrent(): Promise<boolean> {
+  if (!isDirty(editor().doc)) return true;
+  if (ui().leaving) return false; // already asking
+  if (ui().autosave && hasHome(editor().doc)) await save({ auto: true });
+  while (isDirty(editor().doc)) {
+    if (editor().saveState === 'conflict') {
+      ui().notify('First choose what to do with your changes, at the top.');
+      return false;
+    }
+    const choice = await new Promise<LeaveChoice>((answer) => ui().set({ leaving: { answer } }));
+    ui().set({ leaving: null, error: null });
+    if (choice === 'cancel') return false;
+    if (choice === 'discard') return true;
+    if (choice === 'save') await save();
+    else if (choice === 'computer') await attempt(saveAsNow);
+    else if (await connectDrive()) await attempt(saveToDriveNow);
+  }
+  return true;
 }
 
 /**
@@ -146,12 +185,21 @@ async function unsavedChanges(
 }
 
 async function load(opened: OpenedFile, startedAt: number) {
-  const file = parseFlowbook(opened.text);
+  let file = parseFlowbook(opened.text);
+  const wasDirty = isDirty(editor().doc);
+  if (!(await leaveCurrent())) return;
+  if (wasDirty && !isDirty(editor().doc)) {
+    // Saving may have just changed the very file being opened.
+    if (opened.handle) opened = await readHandle(opened.handle);
+    else if (opened.drive) opened = await readDriveFile(opened.drive.id);
+    file = parseFlowbook(opened.text);
+  }
   const unsaved = await unsavedChanges(opened, file);
   await replaceDoc({
     file: unsaved?.file ?? file,
     fileName: opened.name,
     handle: opened.handle,
+    drive: opened.drive,
     // What the changes were made on, so a file that has changed since isn't overwritten.
     diskText: unsaved?.draft.diskText ?? opened.text,
     savedFile: unsaved ? null : file,
@@ -160,16 +208,21 @@ async function load(opened: OpenedFile, startedAt: number) {
   editor().note(
     `Opened "${opened.name}" (${formatBytes(opened.size)}, ${file.sheets.length} sheets, ` +
       `modified ${new Date(opened.lastModified).toISOString()}) in ${ms(startedAt)}` +
-      (opened.handle ? '' : ' (read-only copy: Save will download)'),
+      (opened.handle || opened.drive ? '' : ' (read-only copy: Save will download)'),
   );
 }
 
-export function newWorkbook() {
-  if (!confirmDiscard()) return;
+export async function newWorkbook() {
+  await run(async () => {
+    if (await leaveCurrent()) await startNew();
+  });
+}
+
+async function startNew() {
   const file = createWorkbook();
   const brand = readDefaultBrand();
   if (brand) file.workbook.theme = brand;
-  void replaceDoc({
+  await replaceDoc({
     file,
     fileName: suggestedFileName(file.workbook.title),
     diskText: null,
@@ -182,7 +235,6 @@ export function newWorkbook() {
 
 /** Returns false when the browser needs the plain file input instead of the picker. */
 export async function openFile(): Promise<boolean> {
-  if (!confirmDiscard()) return true;
   if (!supportsSaveInPlace) return false;
   await run(async () => {
     const startedAt = performance.now();
@@ -201,15 +253,68 @@ export async function openInputFile(file: File) {
 
 /** Open a .flowbook file double-clicked on the computer, when Flowbook is installed. */
 export async function openLaunchedFile(handle: FileSystemFileHandle) {
-  if (!confirmDiscard()) return;
   await run(async () => {
     const startedAt = performance.now();
     await load(await openLaunched(handle), startedAt);
   });
 }
 
+/** Choose a workbook in Google Drive. Must be called from a click. */
+export async function openFromDrive() {
+  if (ui().busy || !(await connectDrive())) return;
+  let id: string | null = null;
+  await attempt(async () => (id = await pickDriveWorkbook()));
+  if (id) await openDriveFile(id);
+}
+
+async function openDriveFile(id: string) {
+  await run(async () => {
+    const startedAt = performance.now();
+    const opened = await readDriveFile(id);
+    await load(opened, startedAt);
+    await rememberRecentDrive(opened.drive!);
+  });
+}
+
+/**
+ * Sign in to Google if that's needed. Must be called from a click. False if the person closed
+ * Google's window or it didn't work, which is then shown.
+ */
+async function connectDrive(options: { chooseAccount?: boolean } = {}): Promise<boolean> {
+  if (isConnected() && !options.chooseAccount) return true;
+  try {
+    if (!(await signIn(options))) return false;
+  } catch (e) {
+    ui().set({ error: userMessage(e) });
+    editor().note(describeError(e), 'error');
+    return false;
+  }
+  try {
+    const email = await accountEmail();
+    if (email && email !== driveAccount()) {
+      rememberAccount(email);
+      rememberDriveFolder(null); // it was the other account's
+    }
+  } catch (e) {
+    editor().note(`Could not read the Google account: ${describeError(e)}`, 'warn');
+  }
+  editor().note('Connected to Google Drive');
+  if (editor().saveState === 'signin') editor().setSaveState('idle'); // autosave carries on
+  return true;
+}
+
+/** Use another Google account from now on. An open workbook stays where it is. */
+export async function switchDriveAccount(): Promise<boolean> {
+  const switched = await connectDrive({ chooseAccount: true });
+  if (switched) ui().notify(`Google Drive now uses ${driveAccount() ?? 'the account you chose'}.`);
+  return switched;
+}
+
 export async function openRecentFile(item: RecentFile) {
-  if (!confirmDiscard()) return;
+  if (item.drive) {
+    if (!ui().busy && (await connectDrive())) await openDriveFile(item.drive.id);
+    return;
+  }
   await run(async () => {
     const startedAt = performance.now();
     try {
@@ -232,17 +337,18 @@ export async function openRecentFile(item: RecentFile) {
   });
 }
 
-function markSaved(
-  saved: { name: string; handle?: FileSystemFileHandle; downloaded: boolean; lastModified: number },
-  text: string,
-  file: FlowbookFile,
-  startedAt: number,
-) {
+function markSaved(saved: SavedFile, text: string, file: FlowbookFile, startedAt: number) {
   const doc = editor().doc;
   if (!doc) return;
+  if (saved.downloaded && hasHome(doc)) {
+    // An extra copy. The workbook's own file still doesn't have these changes.
+    editor().note(`Downloaded a copy, "${saved.name}"`);
+    return;
+  }
   editor().updateDoc({
     fileName: saved.name,
-    handle: saved.handle ?? doc.handle,
+    handle: saved.handle,
+    drive: saved.drive,
     diskText: saved.downloaded ? doc.diskText : text,
     // Only the version that was written counts as saved; edits made during the save stay unsaved.
     savedFile: file,
@@ -268,24 +374,39 @@ let lastSave: Promise<void> = Promise.resolve();
 export async function save(options: SaveOptions = {}) {
   const doc = editor().doc;
   if (!doc) return;
-  if (!doc.handle) {
-    if (!options.auto) await saveAs();
+  const home = doc.handle ?? doc.drive;
+  if (!home) {
+    if (options.auto) return;
+    if (savesToDrive()) await saveToDrive();
+    else await saveAs();
+    return;
+  }
+  // Now, during the click: the browser wouldn't allow Google's window later on.
+  if (doc.drive && !options.auto && !(await connectDrive())) {
+    if (!isConnected() && isDirty(editor().doc)) editor().setSaveState('signin');
     return;
   }
   // One at a time: a save that overlapped another would take its work for someone else's.
-  const { handle } = doc;
-  lastSave = lastSave.then(() => saveTo(handle, options));
+  lastSave = lastSave.then(() => saveTo(home, options));
   await lastSave;
 }
 
-async function saveTo(handle: FileSystemFileHandle, options: SaveOptions) {
+const isHandle = (home: FileSystemFileHandle | DriveFile): home is FileSystemFileHandle =>
+  'getFile' in home;
+
+async function saveTo(home: FileSystemFileHandle | DriveFile, options: SaveOptions) {
   // Another workbook may open at any moment. Then this save must not touch that one: it would
   // take over this file and, at its next save, replace what's in it.
-  const isOpen = () => editor().doc?.handle === handle;
+  const isOpen = () => {
+    const { doc } = editor();
+    return (doc?.handle ?? doc?.drive) === home;
+  };
   if (!isOpen()) return;
   const retrying = editor().saveState === 'error';
   // Trying again by itself never brings back a permission prompt someone turned down.
-  if (options.auto && retrying && !(await hasPermission(handle).catch(() => false))) return;
+  if (options.auto && retrying && isHandle(home)) {
+    if (!(await hasPermission(home).catch(() => false))) return;
+  }
   const startedAt = performance.now();
   editor().setSaveState('saving');
   try {
@@ -294,14 +415,17 @@ async function saveTo(handle: FileSystemFileHandle, options: SaveOptions) {
     if (!current || !isOpen()) return;
     const file = current.file;
     const text = toFileText(file);
-    const saved = await saveToHandle(handle, text, current.diskText ?? '', options.force);
+    const expected = current.diskText ?? '';
+    const saved = isHandle(home)
+      ? await saveToHandle(home, text, expected, options.force)
+      : await saveToDriveFile(home, text, expected, options.force);
     if (!isOpen()) return;
     markSaved(saved, text, file, startedAt);
     if (retrying) ui().set({ error: null }); // what went wrong is behind us
   } catch (e) {
     if (!isOpen()) {
       editor().note(
-        `Save of "${handle.name}" failed after it was closed: ${describeError(e)}`,
+        `Save of "${home.name}" failed after it was closed: ${describeError(e)}`,
         'error',
       );
       return;
@@ -315,6 +439,12 @@ async function saveTo(handle: FileSystemFileHandle, options: SaveOptions) {
       );
       return;
     }
+    if (e instanceof SignInNeededError) {
+      // About an hour after signing in. The app bar offers to reconnect.
+      editor().setSaveState('signin');
+      editor().note('Save stopped: Google Drive needs a new sign-in', 'warn');
+      return;
+    }
     editor().setSaveState('error');
     editor().note(`${options.auto ? 'Autosave' : 'Save'} failed: ${describeError(e)}`, 'error');
     // Trying again won't fix a workbook that can't be saved, so say so right away.
@@ -322,7 +452,7 @@ async function saveTo(handle: FileSystemFileHandle, options: SaveOptions) {
     const missing = e instanceof DOMException && e.name === 'NotFoundError';
     ui().set({
       error: missing
-        ? `“${handle.name}” was moved, renamed or deleted after you opened it. Choose File, then Save as… to keep your work.`
+        ? `“${home.name}” was moved, renamed or deleted after you opened it. Choose File, then Save as… to keep your work.`
         : userMessage(e),
     });
   }
@@ -343,29 +473,114 @@ const withTitle = (file: FlowbookFile, title: string): FlowbookFile => ({
   workbook: { ...file.workbook, title },
 });
 
+/** Save as a new file on this computer. */
 export async function saveAs() {
+  if (editor().doc) await run(saveAsNow);
+}
+
+const saveAsNow = () =>
+  saveAsNew('computer', (textFor, file) =>
+    saveAsFile(textFor, suggestedFileName(file.workbook.title)),
+  );
+
+/** Save as a new file in Google Drive. Must be called from a click. */
+export async function saveToDrive() {
+  if (!editor().doc || ui().busy || !(await connectDrive())) return;
+  await run(saveToDriveNow);
+}
+
+const saveToDriveNow = () =>
+  saveAsNew('drive', async (textFor, file) => {
+    const suggested = suggestedFileName(file.workbook.title).replace(/\.flowbook$/, '');
+    const choice = await new Promise<{ name: string; folder: DriveFolder | null } | null>(
+      (answer) => ui().set({ driveSave: { name: suggested, answer } }),
+    );
+    ui().set({ driveSave: null });
+    if (!choice) return null;
+    const name = `${choice.name.trim().replace(/\.flowbook$/i, '') || suggested}.flowbook`;
+    const text = textFor(name);
+    let saved: SavedFile;
+    try {
+      saved = await createDriveFile(name, text, choice.folder);
+      rememberDriveFolder(choice.folder);
+    } catch (e) {
+      if (!choice.folder || !folderRefused(e)) throw e;
+      // Better saved in the wrong place than not saved.
+      saved = await createDriveFile(name, text, null);
+      rememberDriveFolder(null);
+      ui().set({
+        error: `Google didn’t let Flowbook save in “${choice.folder.name}”, so “${name}” is in My Drive. You can move it there in Google Drive: Flowbook will keep saving to it.`,
+      });
+    }
+    await rememberRecentDrive(saved.drive!).catch(() => undefined);
+    return saved;
+  });
+
+/** Write the open workbook to a new file, which it then belongs to. */
+async function saveAsNew(
+  place: SavePlace,
+  write: (textFor: (name: string) => string, file: FlowbookFile) => Promise<SavedFile | null>,
+) {
   const doc = editor().doc;
   if (!doc) return;
-  await run(async () => {
-    const startedAt = performance.now();
-    await whenLayoutSettled();
-    const current = editor().doc;
-    if (current?.file.workbook.id !== doc.file.workbook.id) return; // another file was opened
-    const file = current.file;
-    let title: string | null = null;
-    let named = file;
-    let text = '';
-    const saved = await saveAsFile((name) => {
-      title = titleFromFile(file.workbook.title, name);
-      named = title ? withTitle(file, title) : file;
-      return (text = toFileText(named));
-    }, suggestedFileName(file.workbook.title));
-    if (!saved) return;
-    const now = editor().doc;
-    if (now?.file.workbook.id !== file.workbook.id || now.handle !== current.handle) return;
-    if (title) nameEverywhere(file, named, title);
-    markSaved(saved, text, named, startedAt);
-  });
+  const startedAt = performance.now();
+  await whenLayoutSettled();
+  const current = editor().doc;
+  if (current?.file.workbook.id !== doc.file.workbook.id) return; // another file was opened
+  const file = current.file;
+  let title: string | null = null;
+  let named = file;
+  let text = '';
+  const saved = await write((name) => {
+    title = titleFromFile(file.workbook.title, name);
+    named = title ? withTitle(file, title) : file;
+    return (text = toFileText(named));
+  }, file);
+  if (!saved) return;
+  rememberPlace(place);
+  const now = editor().doc;
+  if (now?.file.workbook.id !== file.workbook.id) return;
+  if (now.handle !== current.handle || now.drive !== current.drive) return;
+  if (title) nameEverywhere(file, named, title);
+  markSaved(saved, text, named, startedAt);
+}
+
+type SavePlace = 'computer' | 'drive';
+const PLACE_KEY = 'flowbook.saveTo';
+const FOLDER_KEY = 'flowbook.drive.folder';
+
+/** Private browsing may refuse storage; then these are simply not remembered. */
+function remember(key: string, value: string | null) {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {
+    // Not remembered.
+  }
+}
+
+const rememberPlace = (place: SavePlace) => remember(PLACE_KEY, place);
+
+/** Whether Save puts a new workbook in Google Drive: it goes where the last new one went. */
+export function savesToDrive(): boolean {
+  try {
+    return driveAvailable && localStorage.getItem(PLACE_KEY) === 'drive';
+  } catch {
+    return false;
+  }
+}
+
+const rememberDriveFolder = (folder: DriveFolder | null) =>
+  remember(FOLDER_KEY, folder && JSON.stringify(folder));
+
+/** The Drive folder last saved in. Null for My Drive itself. */
+export function lastDriveFolder(): DriveFolder | null {
+  try {
+    const folder = JSON.parse(localStorage.getItem(FOLDER_KEY) ?? 'null') as DriveFolder | null;
+    return folder?.id && folder.name ? { id: folder.id, name: folder.name } : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Give the open workbook its name, in its undo history too: Undo shouldn't take it back. */
@@ -407,6 +622,7 @@ export async function keepDraft(doc: OpenDoc) {
         text: toFileText(doc.file),
         diskText: doc.diskText,
         hasHandle: !!doc.handle,
+        drive: doc.drive,
         at: Date.now(),
       },
       doc.handle,
@@ -417,7 +633,6 @@ export async function keepDraft(doc: OpenDoc) {
 }
 
 export async function recoverDraft(draft: RecoveryDraft) {
-  if (!confirmDiscard()) return;
   await run(async () => {
     const file = parseFlowbook(draft.text);
     // The draft is recovered even if its file can't be: then Save asks where to save.
@@ -429,11 +644,14 @@ export async function recoverDraft(draft: RecoveryDraft) {
         .catch(() => 'denied' as const);
       if (permission !== 'granted') handle = undefined;
     }
+    if (!(await leaveCurrent())) return;
+    const drive = driveAvailable ? draft.drive : undefined;
     await replaceDoc({
       file,
       fileName: draft.fileName,
       handle,
-      diskText: handle ? draft.diskText : null,
+      drive,
+      diskText: handle || drive ? draft.diskText : null,
       savedFile: null,
     });
     ui().set({ conflict: null });

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { FlowbookFile } from '../format';
+import type { DriveFolder } from '../files/driveApi';
 import type { FileChangedError } from '../files/fileAccess';
 
 const AUTOSAVE_KEY = 'flowbook.autosave';
@@ -72,6 +73,9 @@ function readAutosave(): boolean {
 /** The tabs of the Settings dialog. */
 export type SettingsTab = 'workbook' | 'sheet' | 'branding';
 
+/** What to do with unsaved changes before another workbook opens. */
+export type LeaveChoice = 'save' | 'computer' | 'drive' | 'discard' | 'cancel';
+
 /** Transient UI state that is not part of the workbook. */
 interface UiState extends ViewPrefs {
   typeMenuOpen: boolean;
@@ -93,6 +97,13 @@ interface UiState extends ViewPrefs {
   /** Choosing a template: for a new workbook, or for a new sheet in this one. */
   templatesOpen: false | 'workbook' | 'sheet';
   busy: boolean;
+  /** Another workbook is about to open, and this one's changes couldn't be saved by themselves. */
+  leaving: { answer(choice: LeaveChoice): void } | null;
+  /** Naming a new file in Google Drive and choosing its folder. Null answers cancel. */
+  driveSave: {
+    name: string;
+    answer(choice: { name: string; folder: DriveFolder | null } | null): void;
+  } | null;
   error: string | null;
   conflict: FileChangedError | null;
   deletion: DeletionNotice | null;
@@ -129,6 +140,8 @@ export const useUi = create<UiState>()((set, get) => ({
   outlineOpen: false,
   templatesOpen: false,
   busy: false,
+  leaving: null,
+  driveSave: null,
   error: null,
   conflict: null,
   deletion: null,
