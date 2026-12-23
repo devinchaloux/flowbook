@@ -74,7 +74,7 @@ export function App() {
           This browser can’t save back to a file on your computer, so Save downloads a copy instead.{' '}
           {driveAvailable
             ? 'Save to Google Drive, or use Chrome or Edge.'
-            : 'Use Chrome or Edge to save directly into your Box folder.'}
+            : 'Use Chrome or Edge to save straight to the file on your computer.'}
         </div>
       )}
       {updateReady && (

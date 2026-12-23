@@ -18,23 +18,28 @@ import {
   addSiblingOfSelection,
   alignSelection,
   branchAction,
+  canSelectWorkflow,
   collapseAll,
   copySelectionText,
   deleteSelection,
   distributeSelection,
   duplicateSelection,
   expandAll,
+  boxFlow,
+  flowToBox,
   groupSelection,
   insertOnConnector,
   openDetails,
   pasteFromClipboard,
   selectAll,
+  selectWorkflow,
   startEditingEdge,
   startEditingNode,
   tidyUp,
   toggleBranches,
   ungroupSelection,
 } from '../editor/commands';
+import { openFind } from '../editor/find';
 import { copyPicture } from '../editor/copyPicture';
 import { collapsibleSteps } from '../model/branches';
 import { getActiveSheet, getCollapsed, useEditor } from '../store/editorStore';
@@ -198,8 +203,9 @@ export function appMenus(openFallback: () => void): MenuDef[] {
           cmd('Delete', deleteSelection, { keys: 'Delete', disabled: none }),
           sep,
           cmd('Select all', selectAll, { keys: `${modKey}+A`, disabled: !doc }),
-          cmd('Find…', () => ui().set({ findOpen: true }), { keys: `${modKey}+F`, disabled: !doc }),
-          cmd('Find and replace…', () => ui().set({ findOpen: true, replaceOpen: true }), {
+          cmd('Select whole workflow', selectWorkflow, { disabled: !canSelectWorkflow() }),
+          cmd('Find…', () => openFind(), { keys: `${modKey}+F`, disabled: !doc }),
+          cmd('Find and replace…', () => openFind({ replace: true }), {
             keys: replaceKeys,
             disabled: !doc,
           }),
@@ -303,12 +309,15 @@ export function appMenus(openFallback: () => void): MenuDef[] {
       name: 'Arrange',
       items: () => {
         const sheet = getActiveSheet();
-        const n = editor().selection.nodes.length;
+        const { nodes, edges } = editor().selection;
+        const n = nodes.length;
+        const canBox = !!sheet && n === 1 && !edges.length && !!flowToBox(sheet, nodes[0]!);
         const freeform = sheet?.layoutMode === 'freeform';
         const align = (label: string, mode: Parameters<typeof alignSelection>[0]) =>
           cmd(label, () => alignSelection(mode), { disabled: n < 2 });
         return [
           cmd('Group', () => groupSelection(), { keys: `${modKey}+G`, disabled: !n }),
+          cmd('Box the whole flow', boxFlow, { disabled: !canBox }),
           cmd('Swimlane', () => groupSelection('lane'), { disabled: !n }),
           cmd('Ungroup', ungroupSelection, { keys: `${modKey}+Shift+G`, disabled: !n }),
           sep,

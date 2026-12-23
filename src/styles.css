@@ -402,6 +402,9 @@ label.check {
 }
 .empty-hint {
   margin-top: 80px;
+  width: max-content;
+  max-width: calc(100% - 40px);
+  box-sizing: border-box;
   background: var(--panel);
   border: 1px dashed var(--line);
   border-radius: var(--radius);
@@ -416,8 +419,40 @@ label.check {
 .canvas .empty-hint button {
   pointer-events: auto;
 }
-.empty-hint p {
+.empty-hint h2 {
   margin: 0 0 12px;
+  font-size: 16px;
+  color: var(--ink);
+}
+.empty-hint p {
+  margin: 12px 0 0;
+}
+.start-kinds {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 180px));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+@media (max-width: 660px) {
+  .start-kinds {
+    grid-template-columns: minmax(0, 260px);
+    justify-content: center;
+  }
+}
+.start-kinds button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 14px 10px;
+  white-space: normal;
+}
+.start-kinds svg {
+  color: var(--accent-text);
+}
+.start-kinds .muted {
+  font-size: 13px;
+  font-weight: 400;
 }
 .empty-hint .actions {
   justify-content: center;
@@ -1377,7 +1412,10 @@ dialog.settings[aria-label='Settings'] .tab-panel {
   align-items: center;
   gap: 4px;
 }
-.find-bar input {
+.find-bar .find-scope {
+  padding: 2px 6px 4px;
+}
+.find-bar input:not([type='checkbox']) {
   width: 220px;
 }
 .find-bar button {

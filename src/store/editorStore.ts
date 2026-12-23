@@ -55,6 +55,8 @@ export interface Editing {
    * added from, so the step you clicked doesn't slide around as you type.
    */
   anchor?: string;
+  /** An action nobody had picked yet: what it does is read from the label as it is typed. */
+  guessAction?: boolean;
 }
 
 export interface LogEntry {
@@ -105,6 +107,8 @@ interface EditorState {
   layoutAnchor: string | null;
   /** Fit the whole sheet in view once the next layout lands (new sheets from templates). */
   fitPending: boolean;
+  /** Steps to bring into view once the next layout lands (what was just pasted). */
+  showPending: readonly string[] | null;
   saveState: SaveState;
   log: LogEntry[];
   /** Where "Back" returns to after following a link to another sheet. */
@@ -136,6 +140,7 @@ interface EditorState {
   setPlaced(sheetId: string, placed: Positions | null): void;
   requestLayout(anchor?: string | null, options?: { fit?: boolean }): void;
   fitDone(): void;
+  showSteps(ids: readonly string[] | null): void;
   layoutDone(): void;
   setLayoutRunning(running: boolean): void;
   setSaveState(state: SaveState): void;
@@ -211,6 +216,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
   layoutRunning: false,
   layoutAnchor: null,
   fitPending: false,
+  showPending: null,
   saveState: 'idle',
   log: [],
   sheetBack: null,
@@ -364,6 +370,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
       selection: { nodes: [], edges: [] },
       editing: null,
       sizes: {},
+      showPending: null,
       layoutPending: stale,
       layoutViewOnly: false,
       layoutAnchor: null,
@@ -450,6 +457,10 @@ export const useEditor = create<EditorState>()((set, get) => ({
 
   fitDone() {
     set({ fitPending: false });
+  },
+
+  showSteps(showPending) {
+    set({ showPending });
   },
 
   layoutDone() {

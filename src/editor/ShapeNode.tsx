@@ -10,7 +10,7 @@ import {
   openLinkedSheet,
   quickAdd,
   quickAddAction,
-  quickAddTitles,
+  quickAddTitle,
   toggleBranches,
   type Side,
 } from './commands';
@@ -21,6 +21,8 @@ export type ShapeNodeData = {
   linkTitle?: string;
   /** Steps hidden in this one's branch: 0 while it's open, undefined if it has none. */
   hidden?: number;
+  /** Nothing leads to it: a flow starts here. */
+  first?: boolean;
 };
 export type ShapeFlowNode = Node<ShapeNodeData, 'shape'>;
 
@@ -38,7 +40,7 @@ export const ShapeNode = memo(function ShapeNode({ id, data, selected }: NodePro
       (s.doc?.file.sheets.find((x) => x.id === s.activeSheetId) ?? s.doc?.file.sheets[0])
         ?.layoutDirection ?? 'down',
   );
-  const { node, linkTitle, hidden } = data;
+  const { node, linkTitle, hidden, first } = data;
   return (
     <ShapeView
       node={node}
@@ -52,7 +54,14 @@ export const ShapeNode = memo(function ShapeNode({ id, data, selected }: NodePro
       className={`${selected ? 'selected' : ''}${editing ? ' editing' : ''}`}
       label={
         editing ? (
-          <LabelEditor kind="node" id={id} value={node.label} placeholder="Type a label" />
+          <LabelEditor
+            kind="node"
+            id={id}
+            value={node.label}
+            placeholder={
+              node.type === 'hubspot.trigger' ? 'What starts this workflow?' : 'Type a label'
+            }
+          />
         ) : undefined
       }
     >
@@ -67,6 +76,8 @@ export const ShapeNode = memo(function ShapeNode({ id, data, selected }: NodePro
           const action = quickAddAction(side, direction);
           // A collapsed step shows how much it hides here instead.
           if (hidden && action === 'next') return null;
+          // Nothing comes before the trigger that starts a workflow.
+          if (first && action === 'before' && node.type === 'hubspot.trigger') return null;
           return (
             <Handle
               key={side}
@@ -75,7 +86,7 @@ export const ShapeNode = memo(function ShapeNode({ id, data, selected }: NodePro
               id={`add-${side}`}
               className="quick-add nodrag"
               data-quick-add={action}
-              title={`${quickAddTitles[action]}. Drag to connect`}
+              title={`${quickAddTitle(action, node.type, !!first)}. Drag to connect`}
               onClick={(e) => {
                 e.stopPropagation();
                 quickAdd(id, side);

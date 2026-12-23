@@ -36,17 +36,31 @@ export function ToolMenu({
   useLayoutEffect(() => {
     if (!open) return;
     const menu = box.current?.querySelector<HTMLElement>(':scope > .tool-menu');
-    const canvas = box.current?.closest('.canvas')?.getBoundingClientRect();
+    const canvas = box.current?.closest('.canvas');
     if (!menu || !canvas) return;
-    const tool = box.current!.getBoundingClientRect();
-    const { width, height } = menu.getBoundingClientRect();
-    // Below the button if it fits there, else on the side with more room, scrolling if need be.
-    const below = canvas.bottom - tool.bottom - MENU_ROOM;
-    const above = tool.top - canvas.top - MENU_ROOM;
-    const up = height > below && above > below;
-    menu.classList.toggle('opens-up', up);
-    if (height > Math.max(below, above)) menu.style.maxHeight = `${Math.max(below, above)}px`;
-    menu.classList.toggle('from-right', tool.left + width + 8 > canvas.right);
+    let last = '';
+    let frame = 0;
+    const place = () => {
+      frame = requestAnimationFrame(place);
+      const tool = box.current?.getBoundingClientRect();
+      if (!tool) return;
+      const area = canvas.getBoundingClientRect();
+      // The toolbar moves while the view is still sliding to a new step: place the menu again.
+      const at = [tool.left, tool.top, area.top, area.right, area.bottom].join();
+      if (at === last) return;
+      last = at;
+      menu.style.maxHeight = '';
+      const { width, height } = menu.getBoundingClientRect();
+      // Below the button if it fits there, else on the side with more room, scrolling if need be.
+      const below = area.bottom - tool.bottom - MENU_ROOM;
+      const above = tool.top - area.top - MENU_ROOM;
+      const up = height > below && above > below;
+      menu.classList.toggle('opens-up', up);
+      if (height > Math.max(below, above)) menu.style.maxHeight = `${Math.max(below, above)}px`;
+      menu.classList.toggle('from-right', tool.left + width + 8 > area.right);
+    };
+    place();
+    return () => cancelAnimationFrame(frame);
   }, [open]);
 
   useEffect(() => {

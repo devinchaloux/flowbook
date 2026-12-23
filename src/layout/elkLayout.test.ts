@@ -75,9 +75,12 @@ describe('computeLayout', () => {
     const p = await computeLayout(sheet, sizes);
     const [at, size] = dir === 'down' ? (['x', 'width'] as const) : (['y', 'height'] as const);
     const center = (id: string) => p[id]![at] + sizes[id]![size] / 2;
+    const joins = (id: string) => sheet.edges.filter((e) => e.target === id).length > 1;
     for (const n of sheet.nodes) {
-      const next = sheet.edges.filter((e) => e.source === n.id).map((e) => center(e.target));
-      if (!next.length) continue;
+      const after = sheet.edges.filter((e) => e.source === n.id).map((e) => e.target);
+      // Several branches that meet at one step can't all be straight above it.
+      if (!after.length || after.some(joins)) continue;
+      const next = after.map(center);
       const middle = (Math.min(...next) + Math.max(...next)) / 2;
       // Positions are whole pixels, so allow for rounding.
       expect(Math.abs(center(n.id) - middle), n.label).toBeLessThanOrEqual(1.5);
@@ -102,7 +105,14 @@ describe('computeLayout', () => {
         base.layoutDirection === 'right'
           ? (['y', 'x', DEFAULT_SIZE.width] as const)
           : (['x', 'y', DEFAULT_SIZE.height] as const);
-      const branchOf = (id: string): string[] => [id, ...childrenOf(base, id).flatMap(branchOf)];
+      // A branch goes as far as where another one joins it.
+      const joins = (id: string) => base.edges.filter((e) => e.target === id).length > 1;
+      const branchOf = (id: string): string[] => [
+        id,
+        ...childrenOf(base, id)
+          .filter((next) => !joins(next))
+          .flatMap(branchOf),
+      ];
       const siblings = base.nodes.map((n) => childrenOf(base, n.id)).filter((c) => c.length > 1);
       const apart = siblings.flat().filter((id) => branchOf(id).length < 8);
       for (const id of apart) {
@@ -145,10 +155,91 @@ describe('computeLayout', () => {
     expect(rows).toEqual([...rows].sort((a, b) => a - b));
   });
 
+  it.each(['down', 'right'] as const)(
+    'puts separate flows side by side in file order, however they grow: %s',
+    async (direction) => {
+      const [across, along] = direction === 'down' ? (['x', 'y'] as const) : (['y', 'x'] as const);
+      const sheet = createSheet('Test', 'hubspotWorkflow');
+      sheet.layoutDirection = direction;
+      const start = (label: string) => {
+        const node = makeNode('hubspot.trigger', label, { x: 0, y: 0 });
+        sheet.nodes.push(node);
+        return node.id;
+      };
+      const [a, b, c] = [start('A'), start('B'), start('C')];
+      const inOrder = async () => {
+        const p = await computeLayout(sheet, {});
+        expect(p[a]![across]).toBeLessThan(p[b]![across]);
+        expect(p[b]![across]).toBeLessThan(p[c]![across]);
+        expect(new Set([a, b, c].map((id) => p[id]![along])).size).toBe(1);
+      };
+      await inOrder();
+      let last = b;
+      for (let i = 0; i < 6; i++) {
+        last = addChild(sheet, last, { label: `B${i}` });
+        await inOrder();
+      }
+    },
+  );
+
+  it.each([['goal first'], ['trigger first']])(
+    'keeps each goal just before its own flow: %s',
+    async (listed) => {
+      const sheet = createSheet('Test', 'hubspotWorkflow');
+      const labels = ['1', '2'].map((n) => {
+        const goal = makeNode('hubspot.goal', `Goal ${n}`, { x: 0, y: 0 });
+        const trigger = makeNode('hubspot.trigger', `Flow ${n}`, { x: 0, y: 0 });
+        sheet.nodes.push(...(listed === 'goal first' ? [goal, trigger] : [trigger, goal]));
+        addChild(sheet, trigger.id, { label: 'Step' });
+        return [goal, trigger];
+      });
+      const p = await computeLayout(sheet, {});
+      const x = labels.flat().map((n) => p[n.id]!.x);
+      expect(x).toEqual([...x].sort((a, b) => a - b));
+    },
+  );
+
+  it('folds many loose steps into rows, and keeps a goal beside its flow', async () => {
+    const sheet = createSheet('Test');
+    for (let i = 0; i < 9; i++) sheet.nodes.push(makeNode('process', `${i}`, { x: 0, y: 0 }));
+    const p = await computeLayout(sheet, {});
+    expect(new Set(Object.values(p).map((at) => at.x)).size).toBe(3);
+    expect(new Set(Object.values(p).map((at) => at.y)).size).toBe(3);
+
+    const flow = sheetFromTemplate(builtInTemplates.find((t) => t.id === 'lead-routing')!);
+    const q = await computeLayout(flow, {});
+    const goal = flow.nodes.find((n) => n.type === 'hubspot.goal')!.id;
+    expect(Math.min(...Object.values(q).map((at) => at.x))).toBe(q[goal]!.x);
+  });
+
   it('reports whether applying moved anything', async () => {
     const { sheet } = tree();
     const p = await computeLayout(sheet, {});
     expect(applyPositions(sheet, p)).toBe(true);
     expect(applyPositions(sheet, await computeLayout(sheet, {}))).toBe(false);
   });
+});
+
+describe('several workflows on one sheet', () => {
+  for (const direction of ['down', 'right'] as const) {
+    it(`keeps each beside its own goal, in order (${direction})`, async () => {
+      const sheet = createSheet('Test');
+      sheet.layoutDirection = direction;
+      for (const w of [0, 1, 2]) {
+        sheet.nodes.push(makeNode('hubspot.goal', `goal ${w}`, { x: 0, y: 0 }));
+        const trigger = makeNode('hubspot.trigger', `trigger ${w}`, { x: 0, y: 0 });
+        sheet.nodes.push(trigger);
+        let last = trigger.id;
+        for (let i = 0; i < 6; i++) last = addChild(sheet, last, { label: `step ${w}` });
+      }
+      const positions = await computeLayout(sheet, {});
+      const across = (label: string) => {
+        const p = positions[sheet.nodes.find((n) => n.label === label)!.id]!;
+        return direction === 'down' ? p.x : p.y;
+      };
+      const order = [0, 1, 2].flatMap((w) => [across(`goal ${w}`), across(`trigger ${w}`)]);
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+      expect(new Set(order).size).toBe(6);
+    });
+  }
 });

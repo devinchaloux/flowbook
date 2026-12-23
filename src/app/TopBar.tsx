@@ -99,11 +99,11 @@ function SaveStatus() {
           onClick={() => void saveAs()}
           title={
             supportsSaveInPlace
-              ? 'Save to your Box folder to keep your work. After that, Flowbook saves as you go.'
-              : 'Download the file to keep your work, then put it in your Box folder.'
+              ? 'Save the workbook as a file on your computer, or in a synced folder such as Box. After that, Flowbook saves as you go.'
+              : 'Download the file to your computer to keep your work.'
           }
         >
-          {supportsSaveInPlace ? 'Save to Box' : 'Download a copy'}
+          {supportsSaveInPlace ? 'Save to computer' : 'Download a copy'}
         </button>
       )}
       {firstSave && driveAvailable && (
