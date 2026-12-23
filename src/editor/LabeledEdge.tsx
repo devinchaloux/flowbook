@@ -1,20 +1,21 @@
 import { BaseEdge, EdgeLabelRenderer, type Edge, type EdgeProps } from '@xyflow/react';
 import { memo } from 'react';
 import type { FlowEdgeData } from '../format';
+import type { EdgeRoute } from '../layout/edgeRoutes';
 import { useEditor } from '../store/editorStore';
 import { startEditingEdge } from './commands';
 import { dashFor, edgeGeometry } from '../shared/edgeGeometry';
 import { LabelEditor } from './LabelEditor';
 import { ConnectorToolbar } from './SelectionToolbar';
 
-export type LabeledEdgeData = { edge: FlowEdgeData };
+export type LabeledEdgeData = { edge: FlowEdgeData; way?: EdgeRoute };
 export type LabeledFlowEdge = Edge<LabeledEdgeData, 'labeled'>;
 
 export const LabeledEdge = memo(function LabeledEdge(props: EdgeProps<LabeledFlowEdge>) {
   const { id, data, selected, markerEnd } = props;
   const editing = useEditor((s) => s.editing?.kind === 'edge' && s.editing.id === id);
   const edge = data?.edge;
-  const { path, labelX, labelY } = edgeGeometry(props, edge);
+  const { path, labelX, labelY } = edgeGeometry(props, edge, data?.way);
 
   return (
     <>

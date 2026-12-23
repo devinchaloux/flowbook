@@ -13,11 +13,12 @@ import {
 import '@xyflow/react/dist/style.css';
 import { LayoutTemplate, ListTree, Zap } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { FlowNodeData, SheetData } from '../format';
+import type { FlowEdgeData, FlowNodeData, SheetData } from '../format';
+import { groupBoxes, routeEdges, sameRoute } from '../layout/edgeRoutes';
 import { preloadLayout } from '../layout/elkLayout';
 import { collapsibleSteps, positionsOf } from '../model/branches';
 import { containerRects, isContainer, updateMembership } from '../model/containers';
-import { DEFAULT_SIZE, childrenOf, findNode } from '../model/graph';
+import { DEFAULT_SIZE, childrenOf, findNode, sizeOf } from '../model/graph';
 import type { Guide } from '../model/guides';
 import {
   getActiveSheet,
@@ -64,6 +65,8 @@ type EditorFlowNode = ShapeFlowNode | ContainerFlowNode;
 
 /** Last render's React Flow step for each step in the file (edits make new step objects). */
 const shapeCache = new WeakMap<FlowNodeData, ShapeFlowNode>();
+/** The same for connectors. */
+const edgeCache = new WeakMap<FlowEdgeData, LabeledFlowEdge>();
 
 const nodeTypes = { shape: ShapeNode, container: ContainerNode };
 const edgeTypes = { labeled: LabeledEdge };
@@ -187,20 +190,42 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
     return measuring.length ? [...drawn, ...measuring] : drawn;
   }, [sheet, shown, selection.nodes, freeform, sheetTitles, sizes]);
 
+  const ways = useMemo(() => {
+    const steps = shown.sheet.nodes
+      .filter((n) => !isContainer(n))
+      .map((n) => [n.id, { ...n.position, ...sizeOf(sizes, n.id) }] as const);
+    const groups = groupBoxes(shown.sheet.nodes, containerRects(shown.sheet, sizes));
+    return routeEdges(shown.sheet.edges, new Map(steps), sheet.layoutDirection, groups);
+  }, [shown.sheet, sizes, sheet.layoutDirection]);
+
   const edges = useMemo((): LabeledFlowEdge[] => {
     const selected = new Set(selection.edges);
-    return shown.sheet.edges.map((edge) => ({
+    const draw = (edge: FlowEdgeData): LabeledFlowEdge => ({
       id: edge.id,
       type: 'labeled',
       source: edge.source,
       target: edge.target,
       sourceHandle: down ? 'b' : 'r',
       targetHandle: down ? 't' : 'l',
-      data: { edge },
+      data: { edge, way: ways.get(edge.id) },
       selected: selected.has(edge.id),
       markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18 },
-    }));
-  }, [shown.sheet.edges, selection.edges, down]);
+    });
+    return shown.sheet.edges.map((edge) => {
+      // As with steps, a connector that looks the same isn't redrawn.
+      const next = draw(edge);
+      const last = edgeCache.get(edge);
+      if (
+        last &&
+        last.selected === next.selected &&
+        last.sourceHandle === next.sourceHandle &&
+        sameRoute(last.data?.way, next.data?.way)
+      )
+        return last;
+      edgeCache.set(edge, next);
+      return next;
+    });
+  }, [shown.sheet.edges, selection.edges, down, ways]);
 
   const dragSession = useRef(0);
   const reconnecting = useRef(false);
