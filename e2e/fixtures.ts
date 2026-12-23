@@ -42,7 +42,17 @@ export class Files {
   async read(name: string): Promise<string> {
     return this.page.evaluate(async (n) => {
       const root = await navigator.storage.getDirectory();
-      return (await (await root.getFileHandle(n)).getFile()).text();
+      for (let tries = 1; ; tries++) {
+        try {
+          return await (await (await root.getFileHandle(n)).getFile()).text();
+        } catch (e) {
+          // A save replaces the file, which can happen in the middle of this read: read again.
+          const replaced =
+            e instanceof DOMException && ['NotReadableError', 'NotFoundError'].includes(e.name);
+          if (!replaced || tries === 5) throw e;
+          await new Promise((r) => setTimeout(r, 50));
+        }
+      }
     }, name);
   }
   /** A saved file's bytes, for binary exports such as PDFs and PNGs. */

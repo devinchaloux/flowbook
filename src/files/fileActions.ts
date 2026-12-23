@@ -12,6 +12,7 @@ import { useUi } from '../store/uiStore';
 import {
   FileChangedError,
   forgetRecent,
+  hasPermission,
   openFromInput,
   openLaunched,
   openRecent,
@@ -201,6 +202,9 @@ export async function save(options: { force?: boolean; auto?: boolean } = {}) {
     return;
   }
   const handle = doc.handle;
+  const retrying = editor().saveState === 'error';
+  // Trying again by itself never brings back a permission prompt someone turned down.
+  if (options.auto && retrying && !(await hasPermission(handle).catch(() => false))) return;
   const startedAt = performance.now();
   editor().setSaveState('saving');
   try {
@@ -214,6 +218,7 @@ export async function save(options: { force?: boolean; auto?: boolean } = {}) {
     const text = toFileText(file);
     const saved = await saveToHandle(handle, text, current.diskText ?? '', options.force);
     markSaved(saved, text, file, startedAt);
+    if (retrying) ui().set({ error: null }); // what went wrong is behind us
   } catch (e) {
     if (e instanceof FileChangedError) {
       editor().setSaveState('conflict');
