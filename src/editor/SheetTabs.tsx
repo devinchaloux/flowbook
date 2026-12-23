@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { createSheet, LIMITS, newId, type SheetData } from '../format';
 import { useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
+import { canvasHandle, focusCanvas } from './canvasHandle';
+import { addOutlineText } from './commands';
 
 /** Excel-style sheet tabs: click to switch, double-click to rename, drag to reorder, ⋯ for more. */
 export function SheetTabs() {
@@ -123,6 +125,15 @@ export function SheetTabs() {
                 defaultValue={sheet.title}
                 maxLength={LIMITS.sheetTitle}
                 onFocus={(e) => e.target.select()}
+                onPaste={(e) => {
+                  // A new sheet opens on its name, but a list is meant for the sheet.
+                  const text = e.clipboardData.getData('text/plain').trim();
+                  if (!text.includes('\n') || sheet.nodes.length > 0) return;
+                  e.preventDefault();
+                  e.currentTarget.blur();
+                  addOutlineText(text, canvasHandle()?.center() ?? { x: 0, y: 0 });
+                  focusCanvas();
+                }}
                 onBlur={(e) => {
                   const title = e.target.value.trim();
                   if (title && title !== sheet.title)

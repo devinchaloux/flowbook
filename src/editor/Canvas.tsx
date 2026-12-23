@@ -29,7 +29,7 @@ import {
   useShownSheet,
 } from '../store/editorStore';
 import { showsMinimap, useUi } from '../store/uiStore';
-import { setCanvasHandle } from './canvasHandle';
+import { byPointer, focusCanvas, setCanvasHandle } from './canvasHandle';
 import {
   NEW_NODE_OFFSET,
   addFreeNode,
@@ -77,6 +77,8 @@ const edgeCache = new WeakMap<FlowEdgeData, LabeledFlowEdge>();
 const nodeTypes = { shape: ShapeNode, container: ContainerNode };
 const edgeTypes = { labeled: LabeledEdge };
 const GRID = 20;
+/** How close to the canvas's edge a dragged step scrolls it, in pixels, with room to spare. */
+const EDGE_ZONE = 80;
 /** Keeps fitted diagrams clear of the toolbar along the top and the zoom bar at the bottom. */
 const INSETS: Insets = { top: 72, right: 40, bottom: 72, left: 40 };
 
@@ -132,6 +134,10 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
   const contextMenu = useUi((s) => s.contextMenu);
   const flow = useReactFlow<EditorFlowNode, LabeledFlowEdge>();
   const wrapper = useRef<HTMLDivElement>(null);
+  const dragSession = useRef(0);
+  const dragging = useRef(false);
+  // Dragging a step to an edge scrolls the canvas, but not a step that was already there.
+  const [scrollsAtEdge, setScrollsAtEdge] = useState(true);
   const freeform = sheet.layoutMode === 'freeform';
   const down = sheet.layoutDirection === 'down';
 
@@ -149,7 +155,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
   const onMoveStart = useOpenView(sheet, zoom);
   useFitWhenAsked(zoom);
   useShowWhenAsked(wrapper, zoom);
-  useKeepSelectionVisible(wrapper, shown.sheet);
+  useKeepSelectionVisible(wrapper, shown.sheet, dragging);
 
   const sheetTitles = useMemo(() => new Map((sheets ?? []).map((s) => [s.id, s.title])), [sheets]);
 
@@ -264,7 +270,6 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
     });
   }, [shown.sheet.edges, selection.edges, down, ways]);
 
-  const dragSession = useRef(0);
   const reconnecting = useRef(false);
   // The lines that show what a dragged step lines up with (Freeform only).
   const [guides, setGuides] = useState<Guide[]>([]);
@@ -355,6 +360,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
     store.select({ edges: [...next] });
   }
 
+  const arriving = useEditor((s) => s.arriving);
   const multi = selection.nodes.length >= 2;
   // Marked while a layout is waiting or running, so tests can wait for steps to settle.
   const laying = useEditor((s) => s.layoutPending || s.layoutRunning);
@@ -382,7 +388,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
 
   return (
     <div
-      className={multi ? 'canvas multi' : 'canvas'}
+      className={`canvas${multi ? ' multi' : ''}${arriving ? ' arriving' : ''}`}
       ref={wrapper}
       style={{ '--brand-font': font } as CSSProperties}
       // One Tab stop for the canvas: the building keys work while it (or a step) has focus.
@@ -390,6 +396,22 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
       role="region"
       aria-label="Canvas"
       data-layout={laying ? 'busy' : 'idle'}
+      onPointerDownCapture={(e) => {
+        const area = e.currentTarget.getBoundingClientRect();
+        setScrollsAtEdge(
+          Math.min(
+            e.clientX - area.left,
+            area.right - e.clientX,
+            e.clientY - area.top,
+            area.bottom - e.clientY,
+          ) > EDGE_ZONE,
+        );
+      }}
+      // The second half of a double-click never means the "+" that is under the pointer by
+      // then: the view or the steps moved, or the "+" itself was clicked twice.
+      onMouseDownCapture={ignoreSecondClickOnPlus}
+      onClickCapture={ignoreSecondClickOnPlus}
+      onDoubleClickCapture={ignoreSecondClickOnPlus}
       onDoubleClick={(e) => {
         if (!(e.target as HTMLElement).classList.contains('react-flow__pane')) return;
         const p = flow.screenToFlowPosition({ x: e.clientX, y: e.clientY });
@@ -404,12 +426,17 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         nodeDragThreshold={4}
-        onNodeDragStart={() => void dragSession.current++}
+        autoPanOnNodeDrag={scrollsAtEdge}
+        onNodeDragStart={() => {
+          dragSession.current++;
+          dragging.current = true;
+        }}
         onNodeDrag={(event, node, dragged) => {
           if (freeform) return;
           showDropTarget(dragged.length === 1 ? dropTargetOf(event, node.id) : null);
         }}
         onNodeDragStop={(event, node, dragged) => {
+          dragging.current = false;
           setGuides([]);
           const store = useEditor.getState();
           const merge = `drag:${dragSession.current}`;
@@ -515,7 +542,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         <AlignmentGuides guides={guides} />
         {minimapShown && <MiniMap pannable zoomable ariaLabel="Overview" position="bottom-left" />}
         <ZoomLevel canvas={wrapper} />
-        <ZoomControl zoom={zoom} />
+        <ZoomControl zoom={zoom} onClick={(e) => byPointer(e) && focusCanvas()} />
         <DeletionNotice />
         {freeform && multi && (
           <Panel position="top-center" className="canvas-toolbar align-toolbar" aria-label="Align">
@@ -582,6 +609,12 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
       {contextMenu && <CanvasContextMenu menu={contextMenu} zoom={zoom} />}
     </div>
   );
+}
+
+function ignoreSecondClickOnPlus(e: React.MouseEvent) {
+  if (e.detail < 2 || !(e.target as HTMLElement).closest('.quick-add')) return;
+  e.preventDefault();
+  e.stopPropagation();
 }
 
 /** Tells the stylesheet the zoom level, for what keeps its size at any zoom. */
@@ -702,8 +735,13 @@ function useFitWhenAsked(zoom: CanvasZoom) {
   const ready = useEditor((s) => s.fitPending && !s.layoutPending && !s.layoutRunning);
   useEffect(() => {
     if (!ready) return;
-    useEditor.getState().fitDone();
-    requestAnimationFrame(() => zoom.readable(200));
+    const { arriving, fitDone } = useEditor.getState();
+    if (!arriving) fitDone();
+    requestAnimationFrame(() => {
+      zoom.readable(arriving ? 0 : 200);
+      // In place now, so it can be seen.
+      if (arriving) fitDone();
+    });
   }, [ready, zoom]);
 }
 
@@ -757,11 +795,25 @@ function useShowWhenAsked(wrapper: React.RefObject<HTMLDivElement | null>, zoom:
  * below the fold. Waits for layout to land, so it never chases a step's first, rough
  * position, and leaves the view alone while the step is already in sight. A match from Find
  * that is out of sight goes to the middle of the view instead, with its neighbors around it.
+ * A step being dragged, or clicked where it can be seen, stays under the pointer.
  */
 function useKeepSelectionVisible(
   wrapper: React.RefObject<HTMLDivElement | null>,
   shown: SheetData,
+  dragging: React.RefObject<boolean>,
 ) {
+  const pointed = useRef(false);
+  useEffect(() => {
+    const onPointer = () => void (pointed.current = true);
+    const onKey = () => void (pointed.current = false);
+    window.addEventListener('pointerdown', onPointer, true);
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPointer, true);
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, []);
+
   const flow = useReactFlow();
   const focusId = useEditor((s) => (s.selection.nodes.length === 1 ? s.selection.nodes[0] : null));
   const sizes = useEditor((s) => s.sizes);
@@ -771,6 +823,8 @@ function useKeepSelectionVisible(
 
   useEffect(() => {
     if (!settled || !focusId || !position || !wrapper.current) return;
+    // A diagram that is just arriving is shown from its start instead.
+    if (dragging.current || useEditor.getState().arriving) return;
     const rectOf = (id: string) => {
       const p = flow.getInternalNode(id)?.internals.positionAbsolute;
       const size = sizes[id];
@@ -790,16 +844,20 @@ function useKeepSelectionVisible(
     // Branches a question just got come along, so there is something to see and fill in.
     const blank = childrenOf(shown, focusId).filter((id) => !findNode(shown, id)?.label.trim());
     const box = boundsOf([step, ...blank.map(rectOf).filter((r) => r !== null)])!;
-    const { dx, dy } = panInto(
-      {
-        x: box.x * zoom + x,
-        y: box.y * zoom + y,
-        width: box.width * zoom,
-        height: box.height * zoom,
-      },
-      area,
-    );
+    const onScreen = {
+      x: box.x * zoom + x,
+      y: box.y * zoom + y,
+      width: box.width * zoom,
+      height: box.height * zoom,
+    };
+    const { dx, dy } = panInto(onScreen, area);
     if (!dx && !dy) return;
+    const inSight =
+      onScreen.x >= 0 &&
+      onScreen.y >= 0 &&
+      onScreen.x + onScreen.width <= rect.width &&
+      onScreen.y + onScreen.height <= rect.height - MARGIN.bottom;
+    if (pointed.current && inSight && !useEditor.getState().editing?.isNew) return;
     const to = useUi.getState().findOpen
       ? {
           x: rect.width / 2 - (step.x + step.width / 2) * zoom,
@@ -807,7 +865,8 @@ function useKeepSelectionVisible(
         }
       : { x: x + dx, y: y + dy };
     void flow.setViewport({ ...to, zoom }, { duration: 200 });
-  }, [settled, focusId, position, sizes, shown, flow, wrapper]);
+  }, [settled, focusId, position, sizes, shown, flow, wrapper, dragging]);
 }
 
-const MARGIN = { top: 72, right: 40, bottom: 72, left: 40 };
+/** At the bottom, room for a step's "+" above the quick keys as well. */
+const MARGIN = { top: 72, right: 40, bottom: 96, left: 40 };

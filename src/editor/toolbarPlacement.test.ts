@@ -32,8 +32,14 @@ describe('placeToolbar', () => {
     expect(placeToolbar({ ...base, target: box(500, 20, 200, 80) }).y).toBe(125);
   });
 
-  it('docks at the top when both sides are taken, or the steps are small', () => {
+  it('goes beside the steps when there is no room above or below', () => {
     const steps = [box(500, 300, 200, 60), box(500, 515, 200, 60)];
+    expect(placeToolbar({ ...base, steps })).toEqual({ x: 725, y: 423, docked: false });
+  });
+
+  it('docks at the top when every side is taken, or the steps are small', () => {
+    const steps = [box(260, 300, 680, 60), box(260, 515, 680, 60)];
+    steps.push(box(260, 400, 200, 60), box(740, 400, 200, 60));
     expect(placeToolbar({ ...base, steps })).toEqual({ x: 490, y: 12, docked: true });
     expect(placeToolbar({ ...base, zoom: 0.4 })).toEqual({ x: 490, y: 12, docked: true });
   });

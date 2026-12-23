@@ -38,8 +38,24 @@
 .topbar > .spacer {
   flex: 1 0 0;
 }
-@media (max-width: 1040px) {
+/* The button beside it says the same: a workbook that was never saved. */
+@media (max-width: 1100px) {
+  .save-status {
+    min-width: 0;
+  }
+  .save-status:has(.first-save) > span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+@media (max-width: 960px) {
   .topbar {
+    flex-wrap: wrap;
+  }
+}
+/* With a second place to save to, there is less room for the workbook's name. */
+@media (max-width: 1040px) {
+  .topbar:has(.two-places) {
     flex-wrap: wrap;
   }
 }
@@ -1492,6 +1508,16 @@ dialog.settings[aria-label='Settings'] .tab-panel {
 .react-flow:has(.react-flow__node.dragging) .step-toolbar {
   opacity: 0;
   pointer-events: none;
+}
+
+/* A template or a pasted list is hidden until it is laid out and in view. */
+.canvas .react-flow__viewport {
+  transition: opacity 120ms;
+}
+.canvas.arriving .react-flow__viewport,
+.canvas.arriving .step-toolbar {
+  opacity: 0;
+  transition: none;
 }
 
 /*

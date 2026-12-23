@@ -4,6 +4,7 @@ import { LIMITS } from '../format';
 import { hasHome, isDirty, useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
 import { modKey } from '../shared/useCanvasZoom';
+import { byPointer, focusCanvas } from '../editor/canvasHandle';
 import { MenuBar } from './MenuBar';
 import { supportsSaveInPlace } from '../files/fileAccess';
 import { prepareDrive } from '../files/driveAuth';
@@ -30,7 +31,10 @@ export function TopBar({ onNeedFileInput }: { onNeedFileInput: () => void }) {
           <div className="history" role="group" aria-label="History">
             <button
               className="icon-button"
-              onClick={() => useEditor.getState().undo()}
+              onClick={(e) => {
+                useEditor.getState().undo();
+                if (byPointer(e)) focusCanvas();
+              }}
               disabled={!canUndo}
               title={`Undo (${modKey}+Z)`}
               aria-label="Undo"
@@ -39,7 +43,10 @@ export function TopBar({ onNeedFileInput }: { onNeedFileInput: () => void }) {
             </button>
             <button
               className="icon-button"
-              onClick={() => useEditor.getState().redo()}
+              onClick={(e) => {
+                useEditor.getState().redo();
+                if (byPointer(e)) focusCanvas();
+              }}
               disabled={!canRedo}
               title={`Redo (${modKey}+Shift+Z)`}
               aria-label="Redo"
@@ -72,7 +79,6 @@ export function TopBar({ onNeedFileInput }: { onNeedFileInput: () => void }) {
 function SaveStatus() {
   const doc = useEditor((s) => s.doc);
   const saveState = useEditor((s) => s.saveState);
-  const changed = useEditor((s) => s.past.length > 0);
   if (!doc) return null;
   let text: string;
   if (saveState === 'saving') text = 'Saving…';
@@ -86,7 +92,7 @@ function SaveStatus() {
       : 'No changes';
   // A workbook that has never been saved can't autosave: once it has changes, ask for the
   // first save.
-  const firstSave = !hasHome(doc) && changed && saveState === 'idle';
+  const firstSave = !hasHome(doc) && isDirty(doc) && saveState === 'idle';
   return (
     <div
       className={`save-status save-${saveState}${firstSave && driveAvailable ? ' two-places' : ''}`}
