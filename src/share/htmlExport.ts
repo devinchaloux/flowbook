@@ -1,11 +1,12 @@
 import type { FlowbookFile } from '../format';
+import { EMBEDDED_FONT_ID } from '../shared/typefaceFiles';
 
 /**
  * The interactive HTML export: the built viewer page with its script, stylesheet and the
  * snapshot all inlined, so one file opens offline in any browser.
  *
  * The file carries a strict Content-Security-Policy: it may run only its own inline code
- * and show embedded images, and it cannot connect anywhere. A client's diagram never
+ * and show embedded images and fonts, and it cannot connect anywhere. A client's diagram never
  * leaves their computer, even if the file is opened on a network.
  */
 
@@ -14,6 +15,7 @@ export const EXPORT_CSP = [
   "script-src 'unsafe-inline'",
   "style-src 'unsafe-inline'",
   'img-src data:',
+  'font-src data:',
   "base-uri 'none'",
   "form-action 'none'",
 ].join('; ');
@@ -49,16 +51,22 @@ export function viewerAssetPaths(template: string): string[] {
   return [...template.matchAll(SCRIPT_TAG), ...template.matchAll(STYLE_TAG)].map((m) => m[1]!);
 }
 
-export function assembleHtml({ template, files }: ViewerAssets, snapshot: FlowbookFile): string {
+export function assembleHtml(
+  { template, files }: ViewerAssets,
+  snapshot: FlowbookFile,
+  /** The workbook's font, as CSS that holds the font itself (typefaceCss). */
+  fontCss = '',
+): string {
   if (!CSP_BLOCK.test(template) || !template.includes(DATA_TAG)) {
     throw new Error('The viewer page is not the built one, so it cannot be exported.');
   }
   // JSON may contain "</script>" in a label; < keeps it valid JSON and inert HTML.
   const data = JSON.stringify(snapshot).replace(/</g, '\\u003c');
+  const font = fontCss && `\n    <style id="${EMBEDDED_FONT_ID}">${fontCss}</style>`;
   return template
     .replace(
       CSP_BLOCK,
-      () => `<meta http-equiv="Content-Security-Policy" content="${EXPORT_CSP}" />`,
+      () => `<meta http-equiv="Content-Security-Policy" content="${EXPORT_CSP}" />${font}`,
     )
     .replace(
       /<title>[\s\S]*?<\/title>/,

@@ -1,6 +1,7 @@
 import { execSync } from 'node:child_process';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import { assetFileNames } from './scripts/asset-names.ts';
 
 function buildId(): string {
   if (process.env.GITHUB_SHA) return process.env.GITHUB_SHA.slice(0, 7);
@@ -16,6 +17,7 @@ export default defineConfig({
   base: '/flowbook/',
   plugins: [react()],
   define: { __APP_BUILD__: JSON.stringify(buildId()) },
+  build: { rolldownOptions: { output: { assetFileNames: assetFileNames('assets') } } },
   test: {
     include: ['src/**/*.test.ts'],
   },

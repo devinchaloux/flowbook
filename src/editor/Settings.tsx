@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { BrandThemeData, WorkbookData } from '../format';
 import { BrandFont, HeaderStyle, LIMITS } from '../format';
 import { brandStyle, fontNames } from '../shared/brand';
+import { typefaceIds, typefaceOf, typefaces } from '../shared/typefaces';
 import { emptyBrand, readDefaultBrand, saveDefaultBrand } from '../store/brandDefault';
 import { useActiveSheet, useEditor } from '../store/editorStore';
 import { useUi, type SettingsTab } from '../store/uiStore';
@@ -208,10 +209,19 @@ function BrandSection({ theme, edit }: { theme: BrandThemeData | undefined; edit
       change(w.theme);
     });
   const saved = readDefaultBrand();
+  const typeface = typefaceOf(current);
+  // The computer's own fonts other than the standard one look different on each computer, so
+  // they are only offered to workbooks that already use one.
+  const computerFonts = BrandFont.options.filter(
+    (f) => f === 'system' || (!typeface && f === current.font),
+  );
 
   return (
     <div className="settings-body brand">
-      <p className="hint">Your branding on client deliverables: the HTML file, links and PDFs.</p>
+      <p className="hint">
+        Your branding on client deliverables: the HTML file, links and PDFs. The font shows on your
+        canvas too.
+      </p>
       <label>
         Name
         <input
@@ -255,12 +265,27 @@ function BrandSection({ theme, edit }: { theme: BrandThemeData | undefined; edit
         <label>
           Font
           <select
-            value={current.font}
-            onChange={(e) => set('font', (t) => (t.font = BrandFont.parse(e.target.value)))}
+            value={typeface ?? current.font}
+            onChange={(e) => {
+              const picked = e.target.value;
+              set('typeface', (t) => {
+                const system = BrandFont.safeParse(picked);
+                t.font = system.success ? system.data : 'system';
+                if (system.success) delete t.typeface;
+                else t.typeface = picked;
+              });
+              // Text takes more or less room now, so every sheet is laid out again.
+              useEditor.getState().relayoutSheets();
+            }}
           >
-            {BrandFont.options.map((f) => (
+            {computerFonts.map((f) => (
               <option key={f} value={f}>
                 {fontNames[f]}
+              </option>
+            ))}
+            {typefaceIds.map((id) => (
+              <option key={id} value={id}>
+                {typefaces[id].name}
               </option>
             ))}
           </select>

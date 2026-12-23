@@ -3,6 +3,8 @@ import { parseFlowbook } from '../format';
 import { saveExport } from '../files/fileAccess';
 import { describeError, toFileText, userMessage } from '../files/fileActions';
 import { makeDeliverable } from '../share/deliverable';
+import { typefaceCss } from '../shared/typefaceFiles';
+import { typefaceOf } from '../shared/typefaces';
 import { assembleHtml, fetchViewerAssets, htmlFileName } from '../share/htmlExport';
 import { encodeFragment, LONG_LINK, MAX_LINK, viewerUrl } from '../share/link';
 import { useEditor } from '../store/editorStore';
@@ -59,7 +61,12 @@ export function ShareDialog() {
     setStatus(null);
     try {
       const data = snapshot(true);
-      const html = assembleHtml(await fetchViewerAssets(appBase()), data);
+      const typeface = typefaceOf(data.workbook.theme);
+      const html = assembleHtml(
+        await fetchViewerAssets(appBase()),
+        data,
+        typeface && (await typefaceCss(typeface)),
+      );
       const saved = await saveExport(html, htmlFileName(data), {
         description: 'Web page',
         mime: 'text/html',

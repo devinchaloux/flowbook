@@ -12,7 +12,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { GitFork, LayoutTemplate, ListTree, Workflow, Zap } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { FlowEdgeData, FlowNodeData, SheetData } from '../format';
 import { groupBoxes, routeEdges, sameRoute } from '../layout/edgeRoutes';
 import { preloadLayout } from '../layout/elkLayout';
@@ -42,7 +42,10 @@ import {
   startEditingNode,
   startSheetAs,
 } from './commands';
+import { fontStackOf } from '../shared/brand';
 import { Legend } from '../shared/Legend';
+import { useTypefaceReady } from '../shared/typefaceFiles';
+import { typefaceOf } from '../shared/typefaces';
 import { LabeledEdge, type LabeledFlowEdge } from './LabeledEdge';
 import { ShapeNode, type ShapeFlowNode } from './ShapeNode';
 import { ContainerNode, type ContainerFlowNode } from './ContainerNode';
@@ -102,7 +105,9 @@ const MULTI_SELECT_KEYS = ['Shift', 'Meta', 'Control'];
 
 export function Canvas() {
   const sheet = useActiveSheet();
-  if (!sheet) return null;
+  const workbook = useEditor((s) => s.doc?.file.workbook);
+  const ready = useTypefaceReady(typefaceOf(workbook?.theme), workbook?.id ?? '');
+  if (!sheet || !ready) return null;
   return (
     <ReactFlowProvider key={sheet.id}>
       <SheetCanvas sheet={sheet} />
@@ -116,6 +121,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
   const selection = useEditor((s) => s.selection);
   const sizes = useEditor((s) => s.sizes);
   const sheets = useEditor((s) => s.doc?.file.sheets);
+  const font = useEditor((s) => fontStackOf(s.doc?.file.workbook.theme));
   const typeMenuOpen = useUi((s) => s.typeMenuOpen);
   const outlineOpen = useUi((s) => s.outlineOpen);
   const findOpen = useUi((s) => s.findOpen);
@@ -374,6 +380,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
     <div
       className={multi ? 'canvas multi' : 'canvas'}
       ref={wrapper}
+      style={{ '--brand-font': font } as CSSProperties}
       // One Tab stop for the canvas: the building keys work while it (or a step) has focus.
       tabIndex={0}
       role="region"

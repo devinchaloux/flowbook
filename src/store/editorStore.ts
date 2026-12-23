@@ -134,6 +134,8 @@ interface EditorState {
   ): void;
   /** Where steps are drawn while branches are collapsed; null once everything is open. */
   setPlaced(sheetId: string, placed: Positions | null): void;
+  /** Lay out the other Tidy sheets again when they are next opened: their text changed size. */
+  relayoutSheets(): void;
   requestLayout(anchor?: string | null, options?: { fit?: boolean }): void;
   fitDone(): void;
   showSteps(ids: readonly string[] | null): void;
@@ -440,6 +442,14 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const { branches } = get();
     const current = branches[sheetId];
     if (current) set({ branches: { ...branches, [sheetId]: { ...current, placed } } });
+  },
+
+  relayoutSheets() {
+    const { doc, activeSheetId } = get();
+    const others = doc?.file.sheets.filter(
+      (s) => s.id !== activeSheetId && s.layoutMode === 'tidy',
+    );
+    set({ staleSheets: new Set(others?.map((s) => s.id)) });
   },
 
   requestLayout(anchor = null, options = {}) {

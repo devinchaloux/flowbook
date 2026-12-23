@@ -1,5 +1,6 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { assetFileNames } from './scripts/asset-names.ts';
 
 /**
  * The read-only viewer, built on its own as one script and one stylesheet (no code
@@ -18,7 +19,7 @@ export default defineConfig({
     chunkSizeWarningLimit: 2500,
     rolldownOptions: {
       input: 'view/index.html',
-      output: { codeSplitting: false },
+      output: { codeSplitting: false, assetFileNames: assetFileNames('view/assets') },
     },
   },
 });
