@@ -207,11 +207,7 @@ test.describe('Building with the mouse', () => {
     await typeLabel(page, 'Start', 'Tab');
     await typeLabel(page, 'Left');
     await settled(page);
-    // Left's toolbar floats over Start's lower "+": pointing at the part that shows moves the
-    // toolbar out of the way.
-    await node(page, 'Start').hover();
-    await plus(page, 'Start', 'next').hover({ position: { x: 14, y: 2 } });
-    await plus(page, 'Start', 'next').click();
+    await plus(page, 'Left', 'beside-after').click();
     await typeLabel(page, 'Right');
     await settled(page);
     await expect(edges(page)).toHaveCount(2);

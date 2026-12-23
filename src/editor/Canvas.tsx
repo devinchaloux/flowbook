@@ -17,7 +17,7 @@ import type { FlowNodeData, SheetData } from '../format';
 import { preloadLayout } from '../layout/elkLayout';
 import { collapsibleSteps, positionsOf } from '../model/branches';
 import { containerRects, isContainer, updateMembership } from '../model/containers';
-import { DEFAULT_SIZE, childrenOf, findNode } from '../model/graph';
+import { DEFAULT_SIZE, childrenOf, descendantsOf, findNode } from '../model/graph';
 import type { Guide } from '../model/guides';
 import {
   getActiveSheet,
@@ -320,7 +320,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
 
   return (
     <div
-      className="canvas"
+      className={multi ? 'canvas multi' : 'canvas'}
       ref={wrapper}
       // One Tab stop for the canvas: the building keys work while it (or a step) has focus.
       tabIndex={0}
@@ -527,7 +527,11 @@ function dropTargetOf(event: MouseEvent | TouchEvent, dragged: string): string |
   const point = 'changedTouches' in event ? event.changedTouches[0]! : event;
   for (const el of document.elementsFromPoint(point.clientX, point.clientY)) {
     const step = el.closest<HTMLElement>('.react-flow__node-shape');
-    if (step && step.dataset.id !== dragged) return step.dataset.id ?? null;
+    if (!step || step.dataset.id === dragged) continue;
+    const id = step.dataset.id ?? null;
+    // A step can't go under one that follows it, so that one isn't a place to drop it.
+    const sheet = getActiveSheet();
+    return id && sheet && descendantsOf(sheet, dragged).has(id) ? null : id;
   }
   return null;
 }

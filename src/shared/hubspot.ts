@@ -238,6 +238,13 @@ export function inferActionType(label: string): string | undefined {
   return actionTypes.find((a) => text.startsWith(a.toLowerCase()));
 }
 
+/** A step called just "End", "Stop" or "End of the workflow" is where the flow ends. */
+export function isEndLabel(label: string): boolean {
+  return /^(?:end|stop)(?:\s+(?:of\s+)?(?:the\s+)?(?:workflow|flow|process))?[.!]?$/i.test(
+    label.trim(),
+  );
+}
+
 /** "Wait 2 days", "Delay for 1 business day": how long, or nothing for "Wait until Monday". */
 const DELAY_LABEL =
   /^(?:wait|delay)(?::|\s+for)?\s+(?:((?:\d+|an?|one|two|three)\s+(?:business\s+)?(?:minute|hour|day|week|month)s?)\b|until\b)/i;

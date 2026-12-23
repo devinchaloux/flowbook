@@ -447,6 +447,14 @@ kbd {
 .shape.selected .react-flow__handle.quick-add {
   opacity: 1;
 }
+/* With several steps selected, a "+" on every side of each would bury the diagram. */
+.canvas.multi .react-flow__node:not(:hover) .shape.selected .quick-add {
+  opacity: 0;
+}
+/* The step being dragged is on top of the ones it passes over. */
+.react-flow__node-shape.dragging {
+  z-index: 1000 !important;
+}
 /* Pointing at another step: only that one shows its "+", so two never stack in one gap. */
 .react-flow:has(.react-flow__node:not(.selected):hover) .shape.selected .quick-add:not(:hover) {
   opacity: 0;

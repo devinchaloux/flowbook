@@ -84,9 +84,9 @@ test.describe('RevOps kit and faster building', () => {
     await expect(page.locator('.canvas')).toHaveAttribute('data-layout', 'idle');
     await node(page, 'Send internal notification to the SMB manager').click();
     await menu(page, 'Insert', 'Steps from a list…');
-    const dialog = page.getByRole('dialog', { name: 'Add from an outline' });
+    const dialog = page.getByRole('dialog', { name: 'Steps from a list' });
     await dialog
-      .getByLabel('Outline')
+      .getByLabel('List')
       .fill(
         '[Delay] 2 days\n  ? Owner responded\n    Yes: [End] Done\n    No: Rotate owner to the backup queue\n    > Backup queue is the team lead',
       );

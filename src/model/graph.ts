@@ -229,13 +229,16 @@ export function insertBefore(sheet: SheetData, nodeId: string, options: AddOptio
 
 /**
  * Add a step in the middle of one connector. The connector's label (such as "Yes") stays on
- * the way in, and any other connectors to the same step are left alone. Returns the new id.
+ * the way in, and any other connectors to the same step are left alone. On a Freeform sheet,
+ * what follows moves along when there isn't room for the new step. Returns the new id.
  */
 export function insertOnEdge(sheet: SheetData, edgeId: string, options: AddOptions = {}): string {
   const edge = sheet.edges.find((e) => e.id === edgeId);
   const source = edge && findNode(sheet, edge.source);
   const target = edge && findNode(sheet, edge.target);
   if (!edge || !source || !target) throw new Error(`No connector ${edgeId}`);
+  if (sheet.layoutMode === 'freeform' && !options.position)
+    makeRoom(sheet, source, target, options);
   const middle = (axis: 'x' | 'y', side: 'width' | 'height') => {
     const center = (n: FlowNodeData) =>
       n.position[axis] + sizeOf(options.sizes ?? {}, n.id)[side] / 2;
@@ -252,6 +255,26 @@ export function insertOnEdge(sheet: SheetData, edgeId: string, options: AddOptio
   const onward = connect(sheet, fresh.id, target.id);
   if (onward && edge.style) onward.style = { ...edge.style };
   return fresh.id;
+}
+
+/** Move `target`, and what follows it, along the flow until a step fits after `source`. */
+function makeRoom(
+  sheet: SheetData,
+  source: FlowNodeData,
+  target: FlowNodeData,
+  { direction = sheet.layoutDirection, sizes = {} }: AddOptions,
+) {
+  const [axis, side] =
+    direction === 'down' ? (['y', 'height'] as const) : (['x', 'width'] as const);
+  const end = source.position[axis] + sizeOf(sizes, source.id)[side];
+  const gap = target.position[axis] - end;
+  const missing = DEFAULT_SIZE[side] + LAYER_GAP - gap;
+  // A connector that goes back up the flow has nothing to push along.
+  if (gap < 0 || missing <= 0) return;
+  const following = descendantsOf(sheet, target.id).add(target.id);
+  for (const node of sheet.nodes)
+    if (following.has(node.id) && node.id !== source.id && node.position[axis] >= end)
+      node.position = { ...node.position, [axis]: node.position[axis] + Math.round(missing) };
 }
 
 /**
@@ -346,16 +369,8 @@ export function addDecisionBranches(
   decisionId: string,
   options: AddOptions = {},
 ): [string, string] {
-  const yes = addChild(sheet, decisionId, {
-    ...options,
-    type: options.type ?? 'process',
-    edgeLabel: 'Yes',
-  });
-  const no = addChild(sheet, decisionId, {
-    ...options,
-    type: options.type ?? 'process',
-    edgeLabel: 'No',
-  });
+  const yes = addChild(sheet, decisionId, { ...options, edgeLabel: 'Yes' });
+  const no = addChild(sheet, decisionId, { ...options, edgeLabel: 'No' });
   return [yes, no];
 }
 

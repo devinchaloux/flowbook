@@ -23,6 +23,14 @@ function decisionSheet() {
 }
 
 describe('the "+" on each side of a step', () => {
+  it('keeps the branches of a HubSpot question HubSpot steps', () => {
+    const sheet = createSheet('Test');
+    const ask = makeNode('hubspot.branch', 'In the US?', { x: 0, y: 0 });
+    sheet.nodes.push(ask);
+    addDecisionBranches(sheet, ask.id);
+    expect(sheet.nodes.slice(1).map((n) => n.type)).toEqual(['hubspot.action', 'hubspot.action']);
+  });
+
   it('maps sides to next, before and beside, by flow direction', () => {
     expect(quickAddAction('b', 'down')).toBe('next');
     expect(quickAddAction('t', 'down')).toBe('before');
@@ -56,6 +64,18 @@ describe('the "+" on each side of a step', () => {
     const onward = sheet.edges.find((e) => e.source === added)!;
     expect(onward.label).toBeUndefined();
     expect(onward.style).toEqual({ line: 'dashed' });
+  });
+
+  it('makes room for the new step on a Freeform sheet, moving only what follows', () => {
+    const { sheet, start, ask, yes, no } = decisionSheet();
+    sheet.layoutMode = 'freeform';
+    const y = (id: string) => sheet.nodes.find((n) => n.id === id)!.position.y;
+    const before = { start: y(start), ask: y(ask), yes: y(yes), no: y(no) };
+    const edge = sheet.edges.find((e) => e.source === ask && e.target === yes)!;
+    const added = insertOnEdge(sheet, edge.id);
+    expect(y(added)).toBeGreaterThan(before.ask + 56);
+    expect(y(yes)).toBeGreaterThan(y(added) + 56);
+    expect([y(start), y(ask), y(no)]).toEqual([before.start, before.ask, before.no]);
   });
 
   it('puts a step beside another on the chosen side, in file order', () => {
