@@ -27,6 +27,8 @@ import { TemplatesDialog } from './templates/TemplatesDialog';
 import { loadUpdate } from './app/installedApp';
 
 const AUTOSAVE_DELAY = 1500;
+/** After a failed save, such as a file Box has locked for a moment. */
+const RETRY_DELAY = 10_000;
 const DRAFT_DELAY = 800;
 
 export function App() {
@@ -172,9 +174,12 @@ function useAutosaveAndRecovery() {
   useEffect(() => {
     if (!doc || !dirty) return;
     const draftTimer = setTimeout(() => void keepDraft(doc), DRAFT_DELAY);
-    const canAutosave = autosave && doc.handle && saveState === 'idle';
+    const canAutosave = autosave && doc.handle && (saveState === 'idle' || saveState === 'error');
     const saveTimer = canAutosave
-      ? setTimeout(() => void save({ auto: true }), AUTOSAVE_DELAY)
+      ? setTimeout(
+          () => void save({ auto: true }),
+          saveState === 'error' ? RETRY_DELAY : AUTOSAVE_DELAY,
+        )
       : undefined;
     return () => {
       clearTimeout(draftTimer);
