@@ -1178,6 +1178,14 @@ export function tidyUp(options: { fit?: boolean } = {}) {
   store().requestLayout(store().selection.nodes[0] ?? null, { ...options, all: true });
 }
 
+/** Turn the sheet between top to bottom and left to right, and show it whole from its start. */
+export function turnSheet() {
+  store().editSheet(
+    (s) => void (s.layoutDirection = s.layoutDirection === 'right' ? 'down' : 'right'),
+  );
+  store().requestLayout(null, { fit: true, all: true });
+}
+
 export const NEW_NODE_OFFSET = { x: DEFAULT_SIZE.width / 2, y: DEFAULT_SIZE.height / 2 };
 
 /** Where a drop would move one step by itself. A collapsed one always brings its branch. */

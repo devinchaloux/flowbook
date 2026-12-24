@@ -87,6 +87,10 @@ export function keepFlows(
     (p, q) => Number(p.length === 1) - Number(q.length === 1),
   );
   const axis = sheet.layoutDirection === 'right' ? 'y' : 'x';
+  // Loose steps from the middle out, so those that make way keep their order.
+  const first = flows[0] && byId.get(heldStep(flows[0], byId, anchorId))!.position[axis];
+  const away = ([id]: string[]) => Math.abs(byId.get(id!)!.position[axis] - (first ?? 0));
+  flows.sort((p, q) => (p.length === 1 && q.length === 1 ? away(p) - away(q) : 0));
   const side = axis === 'x' ? 'width' : 'height';
   const other = axis === 'x' ? 'y' : 'x';
   const otherSide = axis === 'x' ? 'height' : 'width';

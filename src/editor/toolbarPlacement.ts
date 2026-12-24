@@ -28,9 +28,9 @@ const overlaps = (a: Box, b: Box) =>
 
 /**
  * Where the toolbar for a selection goes: just above it, or else just below or beside it (for a
- * connector, beside it first), wherever it hides no other step, connector label or panel. With no such place, or with
- * the selection scrolled out of sight, it docks at the top of the
- * canvas, clear of the panels there.
+ * connector, beside it first), wherever it hides no other step, connector label or panel. With
+ * no such place it docks at the top of the canvas, clear of the panels there. Null while the
+ * selection is out of sight: a toolbar for something unseen would only puzzle people.
  */
 export function placeToolbar({
   target,
@@ -55,7 +55,7 @@ export function placeToolbar({
   labels: Box[];
   /** What else floats over the canvas: zoom, find, the legend. */
   panels: Box[];
-}): Placement {
+}): Placement | null {
   const at = (x: number, y: number): Box => ({
     left: x,
     top: y,
@@ -65,7 +65,8 @@ export function placeToolbar({
   const within = (x: number) => Math.max(EDGE, Math.min(x, view.width - size.width - EDGE));
 
   const canvas = { left: 0, top: 0, right: view.width, bottom: view.height };
-  if (zoom >= DOCK_BELOW_ZOOM && overlaps(target, canvas)) {
+  if (!overlaps(target, canvas)) return null;
+  if (zoom >= DOCK_BELOW_ZOOM) {
     const x = within((target.left + target.right - size.width) / 2);
     const gap = connector ? EDGE : HANDLE * zoom + 1;
     const above = target.top - gap - size.height;

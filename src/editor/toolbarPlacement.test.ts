@@ -28,8 +28,8 @@ describe('placeToolbar', () => {
   });
 
   it('goes below when a step is in the way above, or the top is too near', () => {
-    expect(placeToolbar({ ...base, steps: [box(500, 300, 200, 60)] }).y).toBe(505);
-    expect(placeToolbar({ ...base, target: box(500, 20, 200, 80) }).y).toBe(125);
+    expect(placeToolbar({ ...base, steps: [box(500, 300, 200, 60)] })!.y).toBe(505);
+    expect(placeToolbar({ ...base, target: box(500, 20, 200, 80) })!.y).toBe(125);
   });
 
   it('goes beside the steps when there is no room above or below', () => {
@@ -44,9 +44,9 @@ describe('placeToolbar', () => {
     expect(placeToolbar({ ...base, zoom: 0.4 })).toEqual({ x: 490, y: 12, docked: true });
   });
 
-  it('docks while the selection is scrolled out of sight', () => {
-    expect(placeToolbar({ ...base, target: box(500, 900, 200, 80) }).docked).toBe(true);
-    expect(placeToolbar({ ...base, target: box(-300, 400, 200, 80) }).docked).toBe(true);
+  it('is away while the selection is scrolled out of sight', () => {
+    expect(placeToolbar({ ...base, target: box(500, 900, 200, 80) })).toBeNull();
+    expect(placeToolbar({ ...base, target: box(-300, 400, 200, 80) })).toBeNull();
   });
 
   it('sits beside a connector, on the side with room', () => {
@@ -60,11 +60,11 @@ describe('placeToolbar', () => {
 
   it('docks under a panel that is already at the top, such as Find', () => {
     const panels = [box(480, 15, 320, 42)];
-    expect(placeToolbar({ ...base, zoom: 0.4, panels }).y).toBe(65);
+    expect(placeToolbar({ ...base, zoom: 0.4, panels })!.y).toBe(65);
   });
 
   it('stays inside the canvas at its sides', () => {
-    expect(placeToolbar({ ...base, target: box(-20, 400, 200, 80) }).x).toBe(8);
-    expect(placeToolbar({ ...base, target: box(1150, 400, 200, 80) }).x).toBe(972);
+    expect(placeToolbar({ ...base, target: box(-20, 400, 200, 80) })!.x).toBe(8);
+    expect(placeToolbar({ ...base, target: box(1150, 400, 200, 80) })!.x).toBe(972);
   });
 });

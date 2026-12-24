@@ -183,6 +183,13 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
   const onMoveStart = useOpenView(sheet, zoom);
   useFitWhenAsked(zoom);
   useShowWhenAsked(wrapper, zoom);
+  // The keyboard goes with the selection: the ring around a step that was let go, or copied,
+  // would look like it is still selected.
+  useEffect(() => {
+    const at = document.activeElement?.closest<HTMLElement>('.react-flow__node');
+    if (at && at === document.activeElement && !selection.nodes.includes(at.dataset.id ?? ''))
+      focusCanvas();
+  }, [selection.nodes]);
   useKeepSelectionVisible(wrapper, shown.sheet, dragging);
 
   const sheetTitles = useMemo(() => new Map((sheets ?? []).map((s) => [s.id, s.title])), [sheets]);

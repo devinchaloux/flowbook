@@ -26,7 +26,13 @@ export function focusCanvas() {
   const target =
     document.querySelector<HTMLElement>('.react-flow__node.selected') ??
     document.querySelector<HTMLElement>('.canvas');
-  target?.focus({ preventScroll: true });
+  if (!target) return;
+  // The ring around the canvas is for people who Tab to it, not for the keyboard coming back.
+  if (target.matches('.canvas')) {
+    target.dataset.returned = '';
+    target.addEventListener('blur', () => delete target.dataset.returned, { once: true });
+  }
+  target.focus({ preventScroll: true });
 }
 
 /**
