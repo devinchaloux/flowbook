@@ -36,7 +36,7 @@ const groups: { name: string; shortcuts: [string, string][] }[] = [
       ['Alt+Enter', 'Notes and details of the selected step'],
       ['Arrow keys', 'Move the selected steps, with Auto-arrange off'],
       ['Delete', 'Delete the selection'],
-      [`${mod}+D`, 'Duplicate'],
+      [`${mod}+D, or ${isMac ? '⌥' : 'Alt'}+drag`, 'Duplicate'],
       [`${mod}+C / ${mod}+X / ${mod}+V`, 'Copy / cut / paste (works between files)'],
       [`${mod}+Shift+C`, 'Copy the selected steps, or the sheet, as a picture'],
       ['Paste a web link', 'Puts it on the selected step'],
