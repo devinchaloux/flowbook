@@ -13,8 +13,8 @@ import {
   quickAddAction,
   quickAddTitles,
   toggleBranches,
-  type Side,
 } from './commands';
+import type { Side } from '../model/place';
 import { LabelEditor } from './LabelEditor';
 
 export type ShapeNodeData = {
@@ -71,6 +71,9 @@ export const ShapeNode = memo(function ShapeNode({ id, data, selected }: NodePro
       <Handle type="target" position={Position.Left} id="l" className="anchor" />
       <Handle type="source" position={Position.Bottom} id="b" className="anchor" />
       <Handle type="source" position={Position.Right} id="r" className="anchor" />
+      {/* A connector to a step beside or above this one leaves from here (see routeEdges). */}
+      <Handle type="source" position={Position.Top} id="t" className="anchor" />
+      <Handle type="source" position={Position.Left} id="l" className="anchor" />
       {/* "+" on each side: click to add a step that way, drag to connect or pick a shape. */}
       {!editing &&
         sides.map(([side, position]) => {

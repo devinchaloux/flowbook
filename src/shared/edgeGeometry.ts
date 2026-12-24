@@ -6,6 +6,7 @@ import {
   type EdgeProps,
 } from '@xyflow/react';
 import type { FlowEdgeData } from '../format';
+import type { Side } from '../model/place';
 import {
   LABEL_BEFORE_DOWN,
   LABEL_BEFORE_RIGHT,
@@ -33,7 +34,7 @@ export function edgeGeometry(
   const shape = edge?.style?.shape ?? 'orthogonal';
   // Centers can be a hair apart: positions are rounded, and an action's thick left edge
   // pushes its connection points over.
-  const down = props.targetPosition === Position.Top;
+  const down = props.targetPosition === Position.Top || props.targetPosition === Position.Bottom;
   const snapX = down && Math.abs(props.sourceX - props.targetX) <= ALIGNED;
   const snapY = !down && Math.abs(props.sourceY - props.targetY) <= ALIGNED;
   const params = {
@@ -44,14 +45,30 @@ export function edgeGeometry(
     sourcePosition: props.sourcePosition,
     targetPosition: props.targetPosition,
   };
+  const facing = route?.facing;
+  const upright = (side: Side) => side === 't' || side === 'b';
+  const corner = !!facing && upright(facing.from) !== upright(facing.to);
+  const bends = facing
+    ? { out: facing.mid, lane: down ? params.targetX : params.targetY, into: facing.mid }
+    : route?.bends;
   const [path, midX, midY] =
-    shape === 'orthogonal' && route?.bends
-      ? [pathVia(params, route.bends, down), 0, 0]
-      : shape === 'straight'
-        ? getStraightPath(params)
-        : shape === 'curved'
-          ? getBezierPath(params)
-          : getSmoothStepPath({ ...params, borderRadius: CORNER, offset: 16 });
+    shape === 'orthogonal' && corner
+      ? [
+          roundedPath([
+            [params.sourceX, params.sourceY],
+            down ? [params.targetX, params.sourceY] : [params.sourceX, params.targetY],
+            [params.targetX, params.targetY],
+          ]),
+          0,
+          0,
+        ]
+      : shape === 'orthogonal' && bends
+        ? [pathVia(params, bends, down), 0, 0]
+        : shape === 'straight'
+          ? getStraightPath(params)
+          : shape === 'curved'
+            ? getBezierPath(params)
+            : getSmoothStepPath({ ...params, borderRadius: CORNER, offset: 16 });
   if (shape !== 'orthogonal') return { path, labelX: midX, labelY: midY };
   // On right-angle connectors, branches share their first segment, so labels at the midpoint
   // pile up. Put them on the last segment, just before the step they lead to.
@@ -84,6 +101,11 @@ function pathVia(
     ...turns.map(([a, b]): [number, number] => (down ? [a, b] : [b, a])),
     [ends.targetX, ends.targetY],
   ];
+  return roundedPath(points);
+}
+
+/** A path through these points, with rounded corners. */
+function roundedPath(points: [number, number][]): string {
   // Only real corners: no repeated points, and none along a straight stretch.
   const corners = points.filter(
     (p, i) => i === 0 || p[0] !== points[i - 1]![0] || p[1] !== points[i - 1]![1],
@@ -109,3 +131,15 @@ function pathVia(
   }
   return `${path}L ${kept.at(-1)!.join(',')}`;
 }
+
+/** A handle's name on a step's side, as React Flow's position. */
+export const sidePosition = {
+  t: Position.Top,
+  r: Position.Right,
+  b: Position.Bottom,
+  l: Position.Left,
+} as const;
+
+/** The sides a connector leaves and enters by, for a sheet that flows down or right. */
+export const sidesOf = (route: EdgeRoute | undefined, down: boolean): [Side, Side] =>
+  route?.facing ? [route.facing.from, route.facing.to] : down ? ['b', 't'] : ['r', 'l'];

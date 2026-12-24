@@ -7,6 +7,9 @@ import { Icon } from './icons';
 import { webLinkName } from './webLink';
 import { defaultColor, nodeTypeInfo, shapeOf } from './theme';
 
+/** Characters in a question that still fits in a diamond. */
+const LONG_QUESTION = 36;
+
 /**
  * How a step looks, shared by the editor and the client viewer so both always match.
  * `label` replaces the label text (the editor puts its text box there); `children` go last.
@@ -38,17 +41,19 @@ export function ShapeView({
   const tag = nodeTypeInfo[node.type].tag;
   const icon = iconFor(node);
   const subline = hubspotSubline(node);
+  // A diamond has no room for a long question: it gets flat ends, so the words stay inside.
+  const long = shape === 'diamond' && node.label.length > LONG_QUESTION;
   const large = node.style?.textSize === 'large' ? ' text-large' : '';
   return (
     <div
-      className={`shape shape-${shape} color-${color}${large} ${className}`.trim()}
+      className={`shape shape-${shape}${long ? ' long' : ''} color-${color}${large} ${className}`.trim()}
       data-testid="node"
       data-node-id={node.id}
       data-node-type={node.type}
     >
       {shape === 'diamond' && (
         <svg className="diamond-bg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
-          <polygon points="50,1 99,50 50,99 1,50" />
+          <polygon points={long ? '12,1 88,1 99,50 88,99 12,99 1,50' : '50,1 99,50 50,99 1,50'} />
         </svg>
       )}
       {tag && (

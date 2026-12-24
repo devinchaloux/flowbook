@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useEditor } from '../store/editorStore';
+import { getActiveSheet, useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
 import { runZoomKey, zoomKeyOf, type CanvasZoom } from '../shared/useCanvasZoom';
 import {
@@ -15,6 +15,7 @@ import {
   groupSelection,
   ungroupSelection,
   navigate,
+  nudgeSelection,
   openDetails,
   pasteLink,
   pasteText,
@@ -24,8 +25,8 @@ import {
   startEditingEdge,
   startEditingNode,
   toggleBranches,
-  type Side,
 } from './commands';
+import type { Side } from '../model/place';
 import { openFind } from './find';
 import { copyPicture } from './copyPicture';
 
@@ -166,7 +167,12 @@ export function useEditorKeyboard(
         deleteSelection();
       } else if (key in arrows) {
         e.preventDefault();
-        navigate(arrows[key as keyof typeof arrows]);
+        const direction = arrows[key as keyof typeof arrows];
+        // Where steps stay as put, arrows move them, as in other diagram tools. Shift+arrow
+        // goes from step to step there.
+        const free = getActiveSheet()?.layoutMode === 'freeform';
+        if (free && nodes.length && !e.shiftKey) nudgeSelection(direction);
+        else navigate(direction);
       } else if (key === 'Escape') {
         // Close the details panel first, then let go of the selection.
         if (ui.detailsOpen) closeDetails();

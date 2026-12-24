@@ -12,6 +12,7 @@ import {
   membersByContainer,
   paddingOf,
 } from '../model/containers';
+import { keepFlows } from './keepFlows';
 import { sizeOf, type Placement, type Positions, type Sizes } from '../model/graph';
 
 /**
@@ -114,11 +115,13 @@ export async function computeLayout(
   sheet: SheetData,
   sizes: Sizes,
   anchorId?: string | null,
+  /** Leave separate flows and loose steps where they are, instead of putting them in a row. */
+  { keep = false }: { keep?: boolean } = {},
 ): Promise<Positions> {
   if (sheet.nodes.length === 0) return {};
-  const positions = lanesOf(sheet).length
-    ? await laneLayout(sheet, sizes)
-    : await groupLayout(sheet, sizes);
+  const lanes = lanesOf(sheet).length > 0;
+  const positions = lanes ? await laneLayout(sheet, sizes) : await groupLayout(sheet, sizes);
+  if (keep && !lanes) return keepFlows(sheet, positions, sizes, anchorId);
 
   // Keep one step where it was (the one being worked on, or the first), so the diagram grows
   // around it instead of jumping.

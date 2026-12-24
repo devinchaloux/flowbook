@@ -1,13 +1,13 @@
-import { Position } from '@xyflow/react';
 import type { CSSProperties } from 'react';
 import type { FlowNodeData, SheetData } from '../format';
 import { groupBoxes, routeEdges } from '../layout/edgeRoutes';
 import { computeLayout } from '../layout/elkLayout';
 import { containerRects, isContainer, type Rect } from '../model/containers';
 import { DEFAULT_SIZE, type Positions, type Sizes } from '../model/graph';
+import type { Side } from '../model/place';
 import { defaultCollapsed, hasChildren, readerView } from '../model/visibility';
 import { ContainerView } from '../shared/ContainerView';
-import { dashFor, edgeGeometry } from '../shared/edgeGeometry';
+import { dashFor, edgeGeometry, sidePosition, sidesOf } from '../shared/edgeGeometry';
 import { Legend } from '../shared/Legend';
 import { showsLegend } from '../shared/legendEntries';
 import { ShapeView } from '../shared/ShapeView';
@@ -125,7 +125,9 @@ export async function drawSheet(
       void _style;
       return { ...rest, type: 'process' as const };
     });
-    positions = await computeLayout({ ...view.sheet, nodes, edges }, sizes);
+    positions = await computeLayout({ ...view.sheet, nodes, edges }, sizes, null, {
+      keep: true,
+    });
   } else {
     positions = Object.fromEntries(
       shown.map((n) => [
@@ -201,28 +203,22 @@ export async function drawSheet(
     steps,
     sheet.layoutDirection,
     groupBoxes(placed, new Map(groups.map((g) => [g.id, rects.get(g.id)!]))),
+    sheet.layoutMode === 'freeform',
   );
   for (const edge of edges) {
     const s = rects.get(edge.source);
     const t = rects.get(edge.target);
     if (!s || !t) continue;
-    const ends = down
-      ? {
-          sourceX: s.x + s.width / 2,
-          sourceY: s.y + s.height,
-          targetX: t.x + t.width / 2,
-          targetY: t.y,
-          sourcePosition: Position.Bottom,
-          targetPosition: Position.Top,
-        }
-      : {
-          sourceX: s.x + s.width,
-          sourceY: s.y + s.height / 2,
-          targetX: t.x,
-          targetY: t.y + t.height / 2,
-          sourcePosition: Position.Right,
-          targetPosition: Position.Left,
-        };
+    const [from, to] = sidesOf(ways.get(edge.id), down);
+    const [source, target] = [sidePoint(s, from), sidePoint(t, to)];
+    const ends = {
+      sourceX: source.x,
+      sourceY: source.y,
+      targetX: target.x,
+      targetY: target.y,
+      sourcePosition: sidePosition[from],
+      targetPosition: sidePosition[to],
+    };
     const { path, labelX, labelY } = edgeGeometry(ends, edge, ways.get(edge.id));
     const dash = dashFor[edge.style?.line ?? 'solid'];
     const area = pathArea(path);
@@ -232,7 +228,7 @@ export async function drawSheet(
       d: path,
       stroke: { color: EDGE_COLOR, width: 1.5, ...(dash ? { dash } : {}) },
     });
-    items.push({ ...arrowhead(ends.targetX, ends.targetY, down), area });
+    items.push({ ...arrowhead(ends.targetX, ends.targetY, to), area });
     bounds.add(area);
     if (edge.label) {
       const shape = captured.get(`label:${edge.id}`);
@@ -286,21 +282,28 @@ export async function drawSheet(
   };
 }
 
+/** The middle of one side of a step, where a connector meets it. */
+const sidePoint = (r: Rect, side: Side) => ({
+  x: side === 'l' ? r.x : side === 'r' ? r.x + r.width : r.x + r.width / 2,
+  y: side === 't' ? r.y : side === 'b' ? r.y + r.height : r.y + r.height / 2,
+});
+
 /** The closed arrow at the end of a connector, pointing into the step. */
-function arrowhead(x: number, y: number, down: boolean): Item {
-  const length = 7;
+function arrowhead(x: number, y: number, into: Side): Item {
+  const length = into === 't' || into === 'l' ? -7 : 7;
   const half = 4.5;
-  const points: [number, number][] = down
-    ? [
-        [x, y],
-        [x - half, y - length],
-        [x + half, y - length],
-      ]
-    : [
-        [x, y],
-        [x - length, y - half],
-        [x - length, y + half],
-      ];
+  const points: [number, number][] =
+    into === 't' || into === 'b'
+      ? [
+          [x, y],
+          [x - half, y + length],
+          [x + half, y + length],
+        ]
+      : [
+          [x, y],
+          [x + length, y - half],
+          [x + length, y + half],
+        ];
   return { kind: 'polygon', points, fill: EDGE_COLOR };
 }
 

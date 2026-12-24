@@ -391,6 +391,18 @@ label.check {
   min-height: 0;
   position: relative;
 }
+/* Dragging across the canvas or its bars never highlights their text. */
+.topbar,
+.sheet-header,
+.sheet-tabs,
+.canvas {
+  -webkit-user-select: none;
+  user-select: none;
+}
+:is(.topbar, .sheet-header, .sheet-tabs, .canvas) :is(input, textarea, dialog) {
+  -webkit-user-select: text;
+  user-select: text;
+}
 .canvas:focus {
   outline: none;
 }
