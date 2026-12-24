@@ -403,11 +403,16 @@ label.check {
   -webkit-user-select: text;
   user-select: text;
 }
+/* React Flow's box around several steps lies over them, and takes the clicks meant for them.
+   Each selected step has its own ring, and dragging any of them moves them all. */
+.react-flow__nodesselection {
+  display: none;
+}
 .canvas:focus {
   outline: none;
 }
 /* Reached with Tab: show that the building keys now work here. */
-.canvas:focus-visible {
+.canvas:focus-visible:not([data-returned]) {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
@@ -478,6 +483,7 @@ label.check {
 }
 .canvas-toolbar button {
   border-color: transparent;
+  white-space: nowrap;
 }
 .canvas-toolbar .divider {
   width: 1px;

@@ -68,6 +68,8 @@ function labelSize(text: string) {
 
 /** Space between steps side by side. */
 const NODE_GAP = 40;
+/** Closer to the middle than this, in pixels, looks like a mistake rather than a choice. */
+const NEARLY = 12;
 
 function layeredOptions(sheet: SheetData): Record<string, string> {
   return {
@@ -81,6 +83,8 @@ function layeredOptions(sheet: SheetData): Record<string, string> {
     'elk.edgeRouting': 'ORTHOGONAL',
     // In a loop, follow the flow from where it starts, so it's the way back that points back.
     'elk.layered.cycleBreaking.strategy': 'DEPTH_FIRST',
+    // Branches start level, however long each is, rather than ending level where they meet.
+    'elk.layered.layering.strategy': 'LONGEST_PATH_SOURCE',
     'elk.edgeLabels.placement': 'CENTER',
     'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
     // Without this, steps line up with one side of their branches instead of the middle.
@@ -89,6 +93,11 @@ function layeredOptions(sheet: SheetData): Record<string, string> {
     'elk.layered.crossingMinimization.forceNodeModelOrder': 'true',
   };
 }
+
+/** Steps of different heights in a row start level, and so do the labels above them. */
+const inRow = (sheet: SheetData) => ({
+  'elk.alignment': sheet.layoutDirection === 'right' ? 'LEFT' : 'TOP',
+});
 
 /**
  * Connectors for ELK. It gives labels a row of their own, so a branch without one gets a blank
@@ -107,6 +116,42 @@ function elkEdges(edges: SheetData['edges']): ElkExtendedEdge[] {
         ? [{ text: ' ', width: 1, height: labelSize('').height }]
         : [],
   }));
+}
+
+/**
+ * The connectors with each way back ("send it back for changes") turned round, following the
+ * flow in the order of the sheet: whatever order ELK gets the steps in, the first stays first.
+ */
+function forward(sheet: SheetData): SheetData['edges'] {
+  const out = new Map<string, SheetData['edges']>();
+  for (const e of sheet.edges) out.set(e.source, [...(out.get(e.source) ?? []), e]);
+  const entered = new Set(sheet.edges.map((e) => e.target));
+  const starts = [...sheet.nodes].sort(
+    (a, b) => Number(entered.has(a.id)) - Number(entered.has(b.id)),
+  );
+  const back = new Set<string>();
+  const open = new Set<string>();
+  const done = new Set<string>();
+  for (const { id: start } of starts) {
+    if (done.has(start)) continue;
+    const path = [{ id: start, next: 0 }];
+    open.add(start);
+    for (let at = path.at(-1); at; at = path.at(-1)) {
+      const edge = out.get(at.id)?.[at.next++];
+      if (!edge) {
+        open.delete(at.id);
+        done.add(at.id);
+        path.pop();
+      } else if (open.has(edge.target)) back.add(edge.id);
+      else if (!done.has(edge.target)) {
+        open.add(edge.target);
+        path.push({ id: edge.target, next: 0 });
+      }
+    }
+  }
+  return sheet.edges.map((e) =>
+    back.has(e.id) && e.source !== e.target ? { ...e, source: e.target, target: e.source } : e,
+  );
 }
 
 const round = (n: number | undefined) => Math.round(n ?? 0);
@@ -182,7 +227,10 @@ function centerOverBranches(result: ElkNode, sheet: SheetData) {
     // Where branches merge, or lead back up, no single step has the say.
     if (!next.length || next.some((id) => parents.get(id)!.size > 1 || !centers.has(id))) continue;
     const at = next.map((id) => centers.get(id)!);
-    let start = (Math.min(...at) + Math.max(...at)) / 2 - me.size / 2;
+    const middle = (Math.min(...at) + Math.max(...at)) / 2;
+    // Straight above a branch that is all but in the middle, so its connector has no kink.
+    const straight = at.find((c) => Math.abs(c - middle) < NEARLY);
+    let start = (straight ?? middle) - me.size / 2;
     let min = -Infinity;
     let max = Infinity;
     for (const other of placed) {
@@ -275,6 +323,20 @@ function placeFlows(result: ElkNode, sheet: SheetData, groupOf: Map<string, stri
   }
 }
 
+/** Put what isn't connected inside a group side by side too, and fit the group around it. */
+function sideBySide(inner: ElkNode, sheet: SheetData, pad: ReturnType<typeof paddingOf>) {
+  placeFlows(inner, sheet, new Map());
+  const steps = inner.children ?? [];
+  const left = Math.min(...steps.map((n) => n.x ?? 0));
+  const top = Math.min(...steps.map((n) => n.y ?? 0));
+  for (const n of steps) {
+    n.x = (n.x ?? 0) - left + pad.left;
+    n.y = (n.y ?? 0) - top + pad.top;
+  }
+  inner.width = Math.max(...steps.map((n) => n.x! + (n.width ?? 0))) + pad.right;
+  inner.height = Math.max(...steps.map((n) => n.y! + (n.height ?? 0))) + pad.bottom;
+}
+
 /**
  * Steps, with each group's steps laid out inside it. Each group is laid out on its own first,
  * then takes part in the sheet as one box: ELK only keeps branches in order in a graph of its
@@ -286,7 +348,11 @@ async function groupLayout(sheet: SheetData, sizes: Sizes): Promise<Positions> {
   const byId = new Map(sheet.nodes.map((n) => [n.id, n]));
   const filled = new Map([...membersByContainer(sheet)].filter(([, ids]) => ids.length));
   const groupOf = new Map([...filled].flatMap(([id, ids]) => ids.map((m) => [m, id] as const)));
-  const leaf = (id: string): ElkNode => ({ id, ...sizeOf(sizes, id) });
+  const leaf = (id: string): ElkNode => ({
+    id,
+    ...sizeOf(sizes, id),
+    layoutOptions: inRow(sheet),
+  });
   // Connectors to a container itself don't take part in the layout.
   const edges = sheet.edges.filter(
     (e) => !isContainer(byId.get(e.source)) && !isContainer(byId.get(e.target)),
@@ -311,6 +377,7 @@ async function groupLayout(sheet: SheetData, sizes: Sizes): Promise<Positions> {
       },
     );
     centerOverBranches(inner, sheet);
+    sideBySide(inner, sheet, pad);
     boxes.set(id, { id, width: inner.width, height: inner.height, children: inner.children });
   }
 
@@ -353,7 +420,7 @@ async function groupLayout(sheet: SheetData, sizes: Sizes): Promise<Positions> {
         width,
         height,
         ports: ports.get(group) ?? [],
-        layoutOptions: { 'elk.portConstraints': 'FIXED_POS' },
+        layoutOptions: { 'elk.portConstraints': 'FIXED_POS', ...inRow(sheet) },
       });
     } else if (!group)
       children.push(
@@ -403,8 +470,12 @@ async function laneLayout(sheet: SheetData, sizes: Sizes): Promise<Positions> {
   ).layout({
     id: 'root',
     layoutOptions: layeredOptions(sheet),
-    children: steps.map((n) => ({ id: n.id, ...sizeOf(sizes, n.id) })),
-    edges: elkEdges(sheet.edges.filter((e) => stepIds.has(e.source) && stepIds.has(e.target))),
+    children: steps.map((n) => ({
+      id: n.id,
+      ...sizeOf(sizes, n.id),
+      layoutOptions: inRow(sheet),
+    })),
+    edges: elkEdges(forward(sheet).filter((e) => stepIds.has(e.source) && stepIds.has(e.target))),
   });
 
   const flat = new Map(

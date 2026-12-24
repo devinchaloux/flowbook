@@ -177,7 +177,8 @@ function SelectionAnchor({
         labels: [...boxesOf('.edge-label'), ...boxesOf('.container-header')],
         panels: boxesOf('.react-flow__panel'),
       });
-      el.style.transform = `translate(${Math.round(spot.x)}px, ${Math.round(spot.y)}px)`;
+      el.style.visibility = spot ? 'visible' : 'hidden';
+      if (spot) el.style.transform = `translate(${Math.round(spot.x)}px, ${Math.round(spot.y)}px)`;
     };
     place();
     // Again a frame later: connector labels follow their steps a moment after.

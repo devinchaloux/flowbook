@@ -44,6 +44,9 @@ async function ensureDetails(page: Page) {
 async function fromTemplate(page: Page, name: RegExp) {
   await page.goto('./');
   await page.getByRole('button', { name }).click();
+  // Until then the diagram is out of sight, so nobody could click a step.
+  await expect(nodes(page).first()).toBeVisible();
+  await still(page);
 }
 
 /** Paste text onto the canvas, as Ctrl/⌘+V does. */

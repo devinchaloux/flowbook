@@ -85,6 +85,13 @@ function listLines(text: string): string[] {
   return fenced.some((l) => l.trim()) ? fenced : lines.filter((l) => !isFence(l));
 }
 
+/** One line such as "Receive invoice → Check it → Pay" is a chain: a step for each part. */
+function chainLines(lines: string[]): string[] {
+  if (lines.length !== 1) return lines;
+  const parts = lines[0]!.split(/\s*(?:-+>|=+>|[→➔➜➡]\uFE0F?)\s*/).filter(Boolean);
+  return parts.length > 2 ? parts : lines;
+}
+
 function indentOf(raw: string): number {
   let cols = 0;
   for (const ch of raw) {
@@ -120,7 +127,7 @@ export function parseOutline(
   options: { hubspot?: boolean; underDecision?: boolean } = {},
 ): OutlineItem[] {
   const hubspot = !!options.hubspot;
-  const lines = listLines(text).filter((l) => l.trim() !== '');
+  const lines = chainLines(listLines(text).filter((l) => l.trim() !== ''));
   // Google Docs copies nested bullets as ● ○ ■ with no indentation, so use the glyph.
   const flat = lines.every((l) => indentOf(l) === 0);
   const decisionType: NodeType = hubspot ? 'hubspot.branch' : 'decision';

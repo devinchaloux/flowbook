@@ -39,6 +39,7 @@ import {
   startEditingNode,
   setAutoArrange,
   tidyUp,
+  turnSheet,
   toggleBranches,
   ungroupSelection,
 } from '../editor/commands';
@@ -333,6 +334,10 @@ export function appMenus(openFallback: () => void): MenuDef[] {
           sep,
           cmd('Auto-arrange', () => setAutoArrange(freeform), {
             checked: !!sheet && !freeform,
+            disabled: !sheet,
+          }),
+          cmd('Left to right', turnSheet, {
+            checked: sheet?.layoutDirection === 'right',
             disabled: !sheet,
           }),
           cmd('Tidy up', tidyUp, { disabled: !sheet }),
