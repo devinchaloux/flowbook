@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, menu, newWorkbook, node, nodes, openSettings, test, typeLabel } from './fixtures';
+import { autoArrange, expect, menu, newWorkbook, node, nodes, test, typeLabel } from './fixtures';
 
 /** Building a HubSpot workflow from an empty workbook, by keyboard, mouse and list. */
 
@@ -42,9 +42,10 @@ test.describe('Building a workflow from an empty sheet', () => {
     await next(page, 'In the US?');
     await expect(nodes(page)).toHaveCount(4);
 
-    // Enter names the blank Yes, and Tab goes on to the blank No: no extra branches.
+    // Enter names the blank Yes; an arrow key goes on to the blank No.
     await next(page, 'Rotate owner among US reps');
-    await page.keyboard.press('Tab');
+    await settled(page);
+    await page.keyboard.press('ArrowRight');
     await typeLabel(page, 'Rotate owner among partner reps');
     await expect(nodes(page)).toHaveCount(4);
 
@@ -79,9 +80,7 @@ test.describe('Building a workflow from an empty sheet', () => {
     await next(page, 'Second');
     await expect(edges(page)).toHaveCount(2);
 
-    const settings = await openSettings(page, 'Sheet');
-    await settings.getByLabel('Layout').selectOption('freeform');
-    await settings.getByRole('button', { name: 'Done' }).click();
+    await autoArrange(page).click();
     await node(page, 'Second').click();
     await plus(page, 'Second', 'next').click();
     await typeLabel(page, 'Third');
@@ -161,14 +160,9 @@ test.describe('Building a workflow from an empty sheet', () => {
     await next(page, 'Create task: Call');
     await expect(node(page, 'Create task: Call').locator('.shape-tag')).not.toContainText('record');
 
-    // Nothing goes before or beside a trigger. Another workflow has a button of its own.
+    // Nothing goes before a trigger. Another workflow has a button of its own.
     await node(page, 'Contact created').click();
     await expect(plus(page, 'Contact created', 'before')).toHaveCount(0);
-    await expect(plus(page, 'Contact created', 'beside-after')).toHaveCount(0);
-    await expect(plus(page, 'Contact created', 'beside-before')).toHaveCount(0);
-    await page.keyboard.press('Tab');
-    await expect(page.getByText(/no branch beside it/)).toBeVisible();
-    await expect(nodes(page)).toHaveCount(2);
     await page.getByRole('button', { name: 'Separate workflow' }).click();
     await typeLabel(page, 'Company created');
     await next(page, 'Send email: Hello');

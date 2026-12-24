@@ -14,8 +14,15 @@ export interface ViewPrefs {
   editorLegend: boolean;
   /** The keys along the bottom of the canvas. */
   quickKeys: boolean;
+  /** Dragging on empty canvas draws a selection box instead of moving the view. */
+  dragSelects: boolean;
 }
-const defaultView: ViewPrefs = { minimap: 'auto', editorLegend: false, quickKeys: true };
+const defaultView: ViewPrefs = {
+  minimap: 'auto',
+  editorLegend: false,
+  quickKeys: true,
+  dragSelects: false,
+};
 
 /** Sheets with at least this many steps show the minimap unless it was turned off. */
 const MINIMAP_AUTO = 60;
@@ -34,6 +41,7 @@ function readView(): ViewPrefs {
         : defaultView.minimap,
       editorLegend: saved.editorLegend === true,
       quickKeys: saved.quickKeys !== false,
+      dragSelects: saved.dragSelects === true,
     };
   } catch {
     return defaultView;
@@ -168,9 +176,12 @@ export const useUi = create<UiState>()((set, get) => ({
   },
   setView(patch) {
     set(patch);
-    const { minimap, editorLegend, quickKeys } = get();
+    const { minimap, editorLegend, quickKeys, dragSelects } = get();
     try {
-      localStorage.setItem(VIEW_KEY, JSON.stringify({ minimap, editorLegend, quickKeys }));
+      localStorage.setItem(
+        VIEW_KEY,
+        JSON.stringify({ minimap, editorLegend, quickKeys, dragSelects }),
+      );
     } catch {
       // Private browsing: keep the setting for this tab only.
     }

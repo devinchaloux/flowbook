@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { SheetData } from '../format';
 import { statusLabels } from './theme';
 
@@ -6,12 +7,15 @@ export function SheetMeta({
   sheet,
   back,
   onEdit,
+  children,
 }: {
   sheet: SheetData;
   /** In the editor: clicking the title opens the sheet's settings. */
   onEdit?: () => void;
   /** After following a link: return to the sheet it came from. */
   back?: { title: string; onClick: () => void };
+  /** In the editor: the canvas's switches, at the end of the row. */
+  children?: ReactNode;
 }) {
   const { status, owner, lastReviewed, sourceUrl, summary } = sheet.metadata;
   return (
@@ -39,6 +43,7 @@ export function SheetMeta({
             Source
           </a>
         )}
+        {children}
       </div>
       {summary && <p className="summary">{summary}</p>}
     </header>

@@ -3,10 +3,10 @@ import { useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
 import { runZoomKey, zoomKeyOf, type CanvasZoom } from '../shared/useCanvasZoom';
 import {
+  addBranchOfSelection,
   addChildOfSelection,
   addOutlineText,
   addFreeNode,
-  addSiblingOfSelection,
   bufferTypeAhead,
   closeDetails,
   copySelectionText,
@@ -145,12 +145,12 @@ export function useEditorKeyboard(
       }
 
       if (key === 'Tab') {
-        // Tab adds a branch beside the selected step; Shift+Tab goes back up the flow.
+        // Tab adds a branch from the selected step; Shift+Tab goes back up the flow.
         // With no step selected, Tab moves focus on as usual.
         if (!single) return;
         e.preventDefault();
         if (e.shiftKey) selectParentOf(single);
-        else addSiblingOfSelection();
+        else addBranchOfSelection();
       } else if (key === 'Enter') {
         // Enter continues the flow: the next step (Yes and No after a bare decision).
         e.preventDefault();

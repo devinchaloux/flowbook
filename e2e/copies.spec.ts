@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, menu, newWorkbook, node, nodeLabels, nodes, test } from './fixtures';
+import { autoArrange, expect, menu, newWorkbook, node, nodeLabels, nodes, test } from './fixtures';
 
 /** Copying a workflow and changing the names in the copy only. */
 
@@ -48,12 +48,7 @@ for (const layout of ['Tidy', 'Freeform']) {
     await contactWorkflow(page);
     const before = await nodeLabels(page);
     if (layout === 'Freeform') {
-      await page.locator('.sheet-header').getByTitle('Sheet settings').click();
-      const settings = page.getByRole('dialog', { name: 'Settings' });
-      await settings
-        .getByRole('combobox', { name: 'Layout', exact: true })
-        .selectOption('freeform');
-      await page.keyboard.press('Escape');
+      await autoArrange(page).click();
     }
     await copyWorkflow(page);
     await expect(nodes(page)).toHaveCount(before.length * 2);

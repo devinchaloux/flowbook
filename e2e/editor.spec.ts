@@ -1,4 +1,5 @@
 import {
+  autoArrange,
   expect,
   newWorkbook,
   node,
@@ -63,7 +64,8 @@ test.describe('building with the keyboard', () => {
     // Enter on a selected step: the next step, below it.
     await page.keyboard.press('Enter');
     await typeLabel(page, 'Enrich the contact');
-    // Tab: a branch beside it, from the same step.
+    // Back to the first step, and Tab: another branch from it.
+    await page.keyboard.press('ArrowUp');
     await page.keyboard.press('Tab');
     await typeLabel(page, 'Send to partner');
     // Ctrl/⌘+↓: the next step below this one.
@@ -86,9 +88,9 @@ test.describe('building with the keyboard', () => {
     await node(page, 'Enrich the contact').hover();
     const plus = node(page, 'Enrich the contact').locator('xpath=..');
     await expect(plus.locator('[data-quick-add="next"]')).toHaveAttribute('data-tip', /\(Enter\)/);
-    await expect(plus.locator('[data-quick-add="beside-after"]')).toHaveAttribute(
+    await expect(plus.locator('[data-quick-add="branch-after"]')).toHaveAttribute(
       'data-tip',
-      'Branch beside (Tab)\nfrom “Form submitted”',
+      'Branch from this step (Tab)\nor drag to connect',
     );
   });
 
@@ -224,7 +226,9 @@ test.describe('building with the keyboard', () => {
     for (let i = 2; i <= 30; i++) {
       await page.keyboard.type(`Step ${i}`);
       await page.keyboard.press(i % 3 === 1 ? 'Tab' : 'Enter');
-      if (i % 3 !== 1 && i < 30) await page.keyboard.press('Enter');
+      if (i % 3 === 1 || i === 30) continue;
+      await page.keyboard.press('ArrowUp');
+      await page.keyboard.press('Tab');
     }
     await page.keyboard.press('Escape');
     await expect(nodes(page)).toHaveCount(30);
@@ -314,9 +318,7 @@ test.describe('sheets and details', () => {
 
   test('freeform sheets can be dragged and aligned', async ({ page }) => {
     await newWorkbook(page);
-    const settings = await openSettings(page, 'Sheet');
-    await settings.getByLabel('Layout').selectOption('freeform');
-    await settings.getByRole('button', { name: 'Done' }).click();
+    await autoArrange(page).click();
     await page.locator('.react-flow__pane').click();
     await page.keyboard.press('Enter');
     await typeLabel(page, 'One', 'Tab');

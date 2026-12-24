@@ -11,7 +11,7 @@ const groups: { name: string; shortcuts: [string, string][] }[] = [
     name: 'Build',
     shortcuts: [
       ['Enter', 'Add the next step (or the first one). After a decision: Yes and No'],
-      ['Tab', 'Add a branch beside the selected step, from the step before it'],
+      ['Tab', 'Add a branch from the selected step'],
       [`${mod}+arrow`, 'Add a connected step in that direction'],
       ['Enter (on a group)', 'Add a step inside it'],
       ['A label ending in ?', 'Makes the step a decision with Yes and No'],
@@ -49,7 +49,7 @@ const groups: { name: string; shortcuts: [string, string][] }[] = [
       ['Arrow keys', 'Move along the flow and between branches'],
       ['Shift+Tab', 'Select the step before'],
       [`Shift+click or ${mod}+click`, 'Add a step to the selection'],
-      ['Drag on empty space', 'Select an area'],
+      ['Shift+drag on empty space', 'Select an area (a plain drag does while “Select” is on)'],
       [`${mod}+A`, 'Select everything'],
       ['Right-click a step', 'Select its whole workflow, to copy or rename it'],
       ['Esc', 'Close the details, then clear the selection'],
@@ -58,7 +58,7 @@ const groups: { name: string; shortcuts: [string, string][] }[] = [
   {
     name: 'Move around',
     shortcuts: [
-      ['Scroll or Space+drag', 'Move around (the middle button drags too)'],
+      ['Scroll, or drag on empty space', 'Move around (Space+drag works anywhere)'],
       [`${mod}+scroll or pinch`, 'Zoom'],
       [`${mod}+= / ${mod}+−`, 'Zoom in / out'],
       [`${mod}+0`, 'Zoom to 100%'],

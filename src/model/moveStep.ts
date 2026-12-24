@@ -1,6 +1,14 @@
 import type { FlowNodeData, SheetData } from '../format';
 import { deleteElements } from './deleteSteps';
-import { childrenOf, connect, descendantsOf, findNode, isDecision, parentsOf } from './graph';
+import {
+  canLead,
+  childrenOf,
+  connect,
+  descendantsOf,
+  findNode,
+  isDecision,
+  parentsOf,
+} from './graph';
 
 /** Where a dragged step is let go on a Tidy sheet: on a connector or a step, or before one. */
 export type DropSpot = { kind: 'edge' | 'onto' | 'before'; id: string };
@@ -26,7 +34,8 @@ export function placeInRun(sheet: SheetData, id: string, spot: DropSpot): DropSp
   if (spot.id === id || !canMoveAlone(sheet, id)) return null;
   if (spot.kind === 'edge') {
     const edge = sheet.edges.find((e) => e.id === spot.id);
-    return edge && edge.source !== id && edge.target !== id ? spot : null;
+    if (!edge || edge.source === id || edge.target === id) return null;
+    return canLead(sheet, id, edge.target) ? spot : null;
   }
   const target = findNode(sheet, spot.id);
   if (!target) return null;
@@ -37,7 +46,7 @@ export function placeInRun(sheet: SheetData, id: string, spot: DropSpot): DropSp
   // A question's steps are its answers, so a drop on one means another answer.
   if (isDecision(target)) return null;
   const next = childrenOf(sheet, target.id);
-  if (next.length === 1 && next[0] !== id)
+  if (next.length === 1 && next[0] !== id && canLead(sheet, id, next[0]!))
     return { kind: 'edge', id: sheet.edges.find((e) => e.source === target.id)!.id };
   return !next.length && descendantsOf(sheet, id).has(target.id) ? spot : null;
 }

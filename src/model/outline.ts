@@ -1,6 +1,6 @@
 import { LIMITS, type FlowNodeData, type NodeType, type SheetData } from '../format';
 import { delayFromLabel, inferActionType, isEndLabel } from '../shared/hubspot';
-import { connect, DEFAULT_SIZE, makeNode } from './graph';
+import { connect, findNode, DEFAULT_SIZE, makeNode } from './graph';
 
 /**
  * Outline to tree: turn an indented list (from Google Docs, Notion, Slack, email or a text
@@ -331,6 +331,7 @@ export function addOutline(
     if (item.openQuestion) node.openQuestion = item.openQuestion;
     prefillHubspot(node);
     nodes.push(node);
+    sheet.nodes.push(node);
     return node.id;
   };
 
@@ -358,9 +359,14 @@ export function addOutline(
       } else {
         const id = add(item, level, at + (size.across - 1) / 2);
         for (const o of before) connect(sheet, o.id, id, o.label);
+        // Nothing leads to a trigger. Two in a row are two ways into the same workflow.
+        const alsoStarts =
+          item.type === 'hubspot.trigger'
+            ? before.filter((o) => findNode(sheet, o.id)?.type === 'hubspot.trigger')
+            : [];
         // A note beside the flow doesn't carry it on.
         if (ordered && item.type === 'note') continue;
-        after = place(item.children, [{ id }], under, level + 1, at);
+        after = place(item.children, [...alsoStarts, { id }], under, level + 1, at);
         if (item.ends && !item.children.length) after = [];
         else after = [...after, ...missingAnswer(item, id)];
       }
@@ -383,7 +389,6 @@ export function addOutline(
     place([goal], [], true, parent ? 1 : 0, beside);
     beside += room([goal], true, hubspot).across;
   }
-  sheet.nodes.push(...nodes);
   return nodes.map((n) => n.id);
 }
 

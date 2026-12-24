@@ -181,19 +181,19 @@ test.describe('Building with the mouse', () => {
     expect(await y('Check time zone')).toBeLessThan(await y('Call'));
   });
 
-  test('the "+" beside a step adds a sibling on that side', async ({ page }) => {
+  test('the "+" at a side adds a branch from that step, on that side', async ({ page }) => {
     await newWorkbook(page);
     await page.keyboard.press('Enter');
     await typeLabel(page, 'Pick a channel', 'Tab');
     await typeLabel(page, 'Email');
     await settled(page);
 
-    await node(page, 'Email').hover();
-    await plus(page, 'Email', 'beside-after').click();
+    await node(page, 'Pick a channel').hover();
+    await plus(page, 'Pick a channel', 'branch-after').click();
     await typeLabel(page, 'SMS');
     await settled(page);
-    await node(page, 'Email').hover();
-    await plus(page, 'Email', 'beside-before').click();
+    await node(page, 'Pick a channel').hover();
+    await plus(page, 'Pick a channel', 'branch-before').click();
     await typeLabel(page, 'Phone');
     await settled(page);
 
@@ -212,7 +212,8 @@ test.describe('Building with the mouse', () => {
     await typeLabel(page, 'Start', 'Tab');
     await typeLabel(page, 'Left');
     await settled(page);
-    await plus(page, 'Left', 'beside-after').click();
+    await node(page, 'Start').hover();
+    await plus(page, 'Start', 'branch-after').click();
     await typeLabel(page, 'Right');
     await settled(page);
     await expect(edges(page)).toHaveCount(2);

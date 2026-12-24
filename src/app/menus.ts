@@ -13,10 +13,9 @@ import {
 } from '../files/fileActions';
 import { canvasHandle } from '../editor/canvasHandle';
 import {
+  addBranchOfSelection,
   addChildOfSelection,
   addFreeNode,
-  addSiblingOfSelection,
-  hasStepBefore,
   separateFlowLabel,
   startSeparateFlow,
   alignSelection,
@@ -38,6 +37,7 @@ import {
   selectWorkflow,
   startEditingEdge,
   startEditingNode,
+  setAutoArrange,
   tidyUp,
   toggleBranches,
   ungroupSelection,
@@ -288,10 +288,7 @@ export function appMenus(openFallback: () => void): MenuDef[] {
           ...(one
             ? [
                 cmd('Next step', () => addChildOfSelection(), { keys: 'Enter' }),
-                cmd('Branch beside', addSiblingOfSelection, {
-                  keys: 'Tab',
-                  disabled: !hasStepBefore(nodes[0]!),
-                }),
+                cmd('Branch from this step', addBranchOfSelection, { keys: 'Tab' }),
                 sep,
               ]
             : []),
@@ -334,6 +331,10 @@ export function appMenus(openFallback: () => void): MenuDef[] {
           cmd('Swimlane', () => groupSelection('lane'), { disabled: !n }),
           cmd('Ungroup', ungroupSelection, { keys: `${modKey}+Shift+G`, disabled: !n }),
           sep,
+          cmd('Auto-arrange', () => setAutoArrange(freeform), {
+            checked: !!sheet && !freeform,
+            disabled: !sheet,
+          }),
           cmd('Tidy up', tidyUp, { disabled: !sheet }),
           // Tidy sheets place steps themselves.
           ...(freeform

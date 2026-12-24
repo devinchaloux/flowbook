@@ -97,6 +97,14 @@ describe('a list as a flow', () => {
     expect(links).toEqual(['Call -> No-show follow-up', 'No-show follow-up -> Yes they came']);
   });
 
+  it('starts another workflow at a trigger further down, and joins two in a row', () => {
+    expect(paste('Trigger: A\nDo one\nTrigger: B\nDo two').links).toEqual([
+      'A -> Do one',
+      'B -> Do two',
+    ]);
+    expect(paste('Trigger: A\nTrigger: B\nDo one').links).toEqual(['A -> Do one', 'B -> Do one']);
+  });
+
   it('keeps a goal on its own', () => {
     const { links, types } = paste('Trigger: Form sent\nGoal: Becomes a customer\nSet owner');
     expect(types['Becomes a customer']).toBe('goal');

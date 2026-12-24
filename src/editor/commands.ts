@@ -19,7 +19,9 @@ import { wholeWorkflow } from '../model/workflows';
 import {
   addChild,
   addDecisionBranches,
-  addSibling,
+  addBranch,
+  canLead,
+  enrolls,
   childrenOf,
   connect,
   descendantsOf,
@@ -349,7 +351,7 @@ export const separateFlowLabel = (kind: SheetData['kind'] | undefined) =>
  * Start another flow on the sheet, connected to nothing: at `position`, or past what is there
  * (below it, on a sheet that flows to the right).
  */
-export function startSeparateFlow(position?: { x: number; y: number }) {
+export function startSeparateFlow(position?: { x: number; y: number }, type?: NodeType) {
   const { editing } = store();
   if (editing) {
     const blank = editing.isNew && !currentLabel(editing.kind, editing.id)?.trim();
@@ -380,7 +382,7 @@ export function startSeparateFlow(position?: { x: number; y: number }) {
             y: Math.min(...boxes.map((b) => b.top)),
           };
   }
-  addFreeNode(at, firstNodeType(sheet.kind));
+  addFreeNode(at, type ?? firstNodeType(sheet.kind));
 }
 
 /** The first of these steps still waiting for a label. */
@@ -404,6 +406,11 @@ export function addChildOfSelection(type?: NodeType) {
     addInsideContainer(id, type);
     return;
   }
+  if (type === 'hubspot.trigger') {
+    // A trigger comes after nothing: it starts a workflow of its own.
+    startSeparateFlow(undefined, type);
+    return;
+  }
   const after = childrenOf(sheet, id);
   const blank = type ? undefined : unnamed(sheet, after);
   if (blank) {
@@ -412,7 +419,10 @@ export function addChildOfSelection(type?: NodeType) {
     return;
   }
   const between =
-    after.length === 1 && !isDecision(parent) && sheet.edges.find((e) => e.source === id);
+    after.length === 1 &&
+    !isDecision(parent) &&
+    findNode(sheet, after[0]!)?.type !== 'hubspot.trigger' &&
+    sheet.edges.find((e) => e.source === id);
   if (between) {
     openBranch(id);
     insertOnConnector(between.id, type);
@@ -509,29 +519,31 @@ export function moveToContainer(nodeId: string, containerId: string | null) {
   });
 }
 
-/** Tab: add a branch beside the selected step, under the same parent. */
-export function addSiblingOfSelection() {
+/** Tab: add a branch from the selected step, after the ones it has. */
+export function addBranchOfSelection() {
   const id = singleSelectedNode();
+  if (id) branchFrom(id, 'after');
+}
+
+/**
+ * A new branch from a step, on one side of the branches it has. As with Enter, a question
+ * without answers gets Yes and No, and a branch still without a name is named first.
+ */
+function branchFrom(nodeId: string, side: 'before' | 'after') {
   const sheet = getActiveSheet();
-  if (!id || !sheet) return;
-  const [parent] = parentsOf(sheet, id);
-  if (!parent) {
-    if (!isContainer(findNode(sheet, id))) sayNoBranch();
+  const node = sheet && findNode(sheet, nodeId);
+  if (!node || isContainer(node)) return;
+  const after = childrenOf(sheet, nodeId);
+  if (!after.length || unnamed(sheet, after)) {
+    addChildOfSelection();
     return;
   }
-  const blank = unnamed(
-    sheet,
-    childrenOf(sheet, parent).filter((other) => other !== id),
-  );
-  if (blank && findNode(sheet, id)!.label.trim()) {
-    startEditingNode(blank);
-    return;
-  }
+  openBranch(nodeId);
   let created = '';
   const sizes = store().sizes;
-  store().editSheet((s) => void (created = addSibling(s, id, { sizes })!), {
+  store().editSheet((s) => void (created = addBranch(s, nodeId, { sizes, side })), {
     layout: true,
-    anchor: id,
+    anchor: nodeId,
   });
   startEditingNode(created, { isNew: true });
 }
@@ -546,74 +558,60 @@ export type Side = 't' | 'r' | 'b' | 'l';
 export function quickAddAction(
   side: Side,
   direction: SheetData['layoutDirection'],
-): 'next' | 'before' | 'beside-after' | 'beside-before' {
+): 'next' | 'before' | 'branch-after' | 'branch-before' {
   const [forward, back, after, before]: Side[] =
     direction === 'down' ? ['b', 't', 'r', 'l'] : ['r', 'l', 'b', 't'];
   if (side === forward) return 'next';
   if (side === back) return 'before';
-  if (side === after) return 'beside-after';
+  if (side === after) return 'branch-after';
   void before;
-  return 'beside-before';
+  return 'branch-before';
 }
 
 /** What each "+" says when pointed at. It means the same on every step. */
 export const quickAddTitles = {
   next: 'Next step (Enter)',
   before: 'Step before',
-  'beside-after': 'Branch beside (Tab)',
-  'beside-before': 'Branch beside',
+  'branch-after': 'Branch from this step (Tab)',
+  'branch-before': 'Branch from this step',
 } as const;
 
 /**
- * Whether something leads to this step. A branch beside it starts from there, so without it
- * there is no such branch: a trigger, or the first step of any flow.
+ * Whether a flow always starts at this step, so nothing goes before it: a trigger, or a Start
+ * that nothing leads to.
  */
-export function hasStepBefore(nodeId: string): boolean {
-  const sheet = getActiveSheet();
-  return !!sheet && parentsOf(sheet, nodeId).length > 0;
-}
+export const alwaysFirst = (type: NodeType, first: boolean) =>
+  type === 'hubspot.trigger' || (type === 'terminal' && first);
 
-function sayNoBranch() {
-  const flow = separateFlowLabel(getActiveSheet()?.kind);
-  useUi
-    .getState()
-    .notify(`A flow starts at this step, so it has no branch beside it. ${flow} starts another.`);
-}
+/** Say why nothing happened, when a step would have gone before a trigger. */
+const sayTriggerFirst = () =>
+  useUi.getState().notify('A trigger starts its workflow, so nothing goes before it.');
 
 /**
  * The "+" on a step's side: the next step after it, a step before it (taking over what led
- * to it), or a branch beside it, from the same step. The new step opens for typing.
+ * to it), or one more branch from it. The new step opens for typing.
  */
 export function quickAdd(nodeId: string, side: Side) {
   const sheet = getActiveSheet();
   const node = sheet && findNode(sheet, nodeId);
   if (!sheet || !node) return;
   const action = quickAddAction(side, sheet.layoutDirection);
-  if (action === 'before' && node.type === 'hubspot.trigger' && !parentsOf(sheet, nodeId).length)
-    return;
+  if (action === 'before' && alwaysFirst(node.type, !parentsOf(sheet, nodeId).length)) return;
   store().select({ nodes: [nodeId], edges: [] });
   if (action === 'next') {
     addChildOfSelection();
     return;
   }
-  if (action !== 'before' && !hasStepBefore(nodeId)) {
-    sayNoBranch();
+  if (action !== 'before') {
+    branchFrom(nodeId, action === 'branch-before' ? 'before' : 'after');
     return;
   }
   const sizes = store().sizes;
   let created = '';
-  store().editSheet(
-    (s) => {
-      created =
-        action === 'before'
-          ? insertBefore(s, nodeId, { sizes })
-          : addSibling(s, nodeId, {
-              sizes,
-              side: action === 'beside-before' ? 'before' : 'after',
-            })!;
-    },
-    { layout: true, anchor: nodeId },
-  );
+  store().editSheet((s) => void (created = insertBefore(s, nodeId, { sizes })), {
+    layout: true,
+    anchor: nodeId,
+  });
   startEditingNode(created, { isNew: true });
 }
 
@@ -624,6 +622,10 @@ export function quickAdd(nodeId: string, side: Side) {
 export function addConnectedAt(fromId: string, type: NodeType, at: { x: number; y: number }) {
   const sheet = getActiveSheet();
   if (!sheet || !findNode(sheet, fromId)) return;
+  if (type === 'hubspot.trigger') {
+    startSeparateFlow(at, type);
+    return;
+  }
   const sizes = store().sizes;
   let created = '';
   store().editSheet((s) => void (created = addChild(s, fromId, { type, sizes, position: at })), {
@@ -635,8 +637,17 @@ export function addConnectedAt(fromId: string, type: NodeType, at: { x: number; 
 
 /** A step in the middle of a connector, which opens for typing. */
 export function insertOnConnector(edgeId: string, type?: NodeType) {
-  const edge = getActiveSheet()?.edges.find((e) => e.id === edgeId);
+  const sheet = getActiveSheet();
+  const edge = sheet?.edges.find((e) => e.id === edgeId);
   if (!edge) return;
+  if (type === 'hubspot.trigger') {
+    startSeparateFlow(undefined, type);
+    return;
+  }
+  if (findNode(sheet!, edge.target)?.type === 'hubspot.trigger') {
+    sayTriggerFirst();
+    return;
+  }
   const sizes = store().sizes;
   let created = '';
   store().editSheet((s) => void (created = insertOnEdge(s, edgeId, { type, sizes })), {
@@ -648,6 +659,7 @@ export function insertOnConnector(edgeId: string, type?: NodeType) {
 
 /** A connector's end dragged onto another step. */
 export function reconnect(edgeId: string, source: string, target: string) {
+  if (refused(source, target)) return;
   openBranch(source);
   store().editSheet((s) => void reconnectEdge(s, edgeId, source, target), {
     layout: true,
@@ -655,7 +667,16 @@ export function reconnect(edgeId: string, source: string, target: string) {
   });
 }
 
+/** Say so when a connector can't be: nothing leads to a trigger. */
+function refused(source: string, target: string): boolean {
+  const sheet = getActiveSheet();
+  if (!sheet || source === target || canLead(sheet, source, target)) return false;
+  sayTriggerFirst();
+  return true;
+}
+
 export function connectNodes(source: string, target: string) {
+  if (refused(source, target)) return;
   openBranch(source);
   store().editSheet((s) => void connect(s, source, target), { layout: true, anchor: source });
 }
@@ -693,7 +714,15 @@ export function deleteUnconnected(branches: string[]) {
 }
 
 export function setTypeOfSelection(type: NodeType) {
-  const ids = new Set(store().selection.nodes);
+  const sheet = getActiveSheet();
+  const chosen = store().selection.nodes;
+  // A step that something leads to can't start a workflow.
+  const ids = new Set(
+    type === 'hubspot.trigger' && sheet
+      ? chosen.filter((id) => parentsOf(sheet, id).every((from) => enrolls(findNode(sheet, from))))
+      : chosen,
+  );
+  if (ids.size < chosen.length) sayTriggerFirst();
   if (ids.size === 0) return;
   store().editSheet(
     (s) => {
@@ -1064,6 +1093,38 @@ export function distributeSelection(axis: DistributeAxis) {
   store().editSheet((s) => movingBranches(s, ids, () => distributeNodes(s, ids, sizes, axis)));
 }
 
+/**
+ * Auto-arrange (Tidy) keeps every step in its row. Without it (Freeform), steps stay where they
+ * are put. Turning it off moves nothing. Turning it on arranges them all, and one Undo brings
+ * back the places they had.
+ */
+export function setAutoArrange(on: boolean) {
+  const sheet = getActiveSheet();
+  if (!sheet || (sheet.layoutMode === 'tidy') === on) return;
+  if (on) {
+    store().editSheet((s) => void (s.layoutMode = 'tidy'));
+    if (!sheet.nodes.length) return;
+    // The first step stays where it is, rather than the one that was put somewhere.
+    store().requestLayout(sheet.nodes.find((n) => !isContainer(n))?.id ?? null);
+    useUi.getState().notify('Steps arranged. Undo puts them back where you had them.');
+    return;
+  }
+  // With branches collapsed, steps are drawn closer together than they are in the file, which
+  // keeps room for the hidden ones. Keep one step still, as the others make that room.
+  const chosen = store().selection.nodes[0];
+  const drawn = getShownSheet()?.sheet.nodes ?? [];
+  const still = drawn.find((n) => n.id === chosen) ?? drawn.find((n) => !isContainer(n));
+  const own = still && findNode(sheet, still.id);
+  const dx = own ? still.position.x - own.position.x : 0;
+  const dy = own ? still.position.y - own.position.y : 0;
+  store().editSheet((s) => {
+    s.layoutMode = 'freeform';
+    if (dx || dy)
+      for (const n of s.nodes) n.position = { x: n.position.x + dx, y: n.position.y + dy };
+  });
+  store().setPlaced(sheet.id, null);
+}
+
 /** One-off automatic layout (also used on Freeform sheets). */
 export function tidyUp(options: { fit?: boolean } = {}) {
   // Record an undo step first, so the layout can be undone.
@@ -1084,18 +1145,22 @@ export function canDrop(nodeId: string, spot: DropSpot): boolean {
   if (!sheet) return false;
   if (placeAlone(sheet, nodeId, spot)) return true;
   // With what follows it, a step can go under any step that isn't one of those.
-  return spot.kind === 'onto' && !descendantsOf(sheet, nodeId).has(spot.id);
+  return (
+    spot.kind === 'onto' &&
+    canLead(sheet, spot.id, nodeId) &&
+    !descendantsOf(sheet, nodeId).has(spot.id)
+  );
 }
 
 /**
  * A step let go after a drag on a Tidy sheet. Dropped into a run (on a connector, say), it
  * moves there by itself. Dropped on another step, it follows that step (bringing what follows
  * it); dropped elsewhere, it takes its new place among the steps beside it. Either way,
- * layout then puts every step back in tidy rows.
+ * layout then puts every step back in tidy rows. False when it only slides back.
  */
-export function dropInTidy(nodeId: string, spot: DropSpot | null, merge: string) {
+export function dropInTidy(nodeId: string, spot: DropSpot | null, merge: string): boolean {
   const sheet = getActiveSheet();
-  if (!sheet || !findNode(sheet, nodeId)) return;
+  if (!sheet || !findNode(sheet, nodeId)) return false;
   const place = spot && placeAlone(sheet, nodeId, spot);
   if (place) {
     const still =
@@ -1103,8 +1168,9 @@ export function dropInTidy(nodeId: string, spot: DropSpot | null, merge: string)
     if (place.kind !== 'before') openBranch(still);
     store().editSheet((s) => void moveInRun(s, nodeId, place), { merge });
     store().requestLayout(still);
-    return;
+    return true;
   }
+  let changed = false;
   const onto = spot?.kind === 'onto' ? spot.id : null;
   if (onto) openBranch(onto);
   const [parent] = parentsOf(sheet, nodeId);
@@ -1114,7 +1180,7 @@ export function dropInTidy(nodeId: string, spot: DropSpot | null, merge: string)
   store().editSheet(
     (s) => {
       if (onto) {
-        moveUnder(s, nodeId, onto);
+        changed = moveUnder(s, nodeId, onto);
         return;
       }
       if (!parent) return;
@@ -1127,7 +1193,7 @@ export function dropInTidy(nodeId: string, spot: DropSpot | null, merge: string)
       const before = childrenOf(s, parent)
         .filter((id) => id !== nodeId)
         .find((id) => middle(id) > middle(nodeId));
-      reorderSibling(s, nodeId, before ?? null);
+      changed = reorderSibling(s, nodeId, before ?? null);
     },
     { merge },
   );
@@ -1135,6 +1201,7 @@ export function dropInTidy(nodeId: string, spot: DropSpot | null, merge: string)
   // now follows stays still, so the rest of the diagram doesn't move.
   const still = onto ?? parent ?? sheet.nodes.find((n) => n.id !== nodeId)?.id ?? null;
   store().requestLayout(still);
+  return changed;
 }
 
 // ---------------------------------------------------------------------------

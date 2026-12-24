@@ -5,7 +5,7 @@ import { copyFragment, parseFragment, pasteFragment, serializeFragment } from '.
 import {
   addChild,
   addDecisionBranches,
-  addSibling,
+  addBranch,
   childrenOf,
   connect,
   makeNode,
@@ -46,18 +46,12 @@ describe('graph operations', () => {
     expect(sheet.nodes.find((n) => n.id === c)!.position.x).toBeGreaterThan(pa.x);
   });
 
-  it('adds a plain step beside another, from the same parent', () => {
+  it('adds a plain step as another branch', () => {
     const { sheet, root } = sheetWithRoot();
-    const a = addChild(sheet, root, { type: 'decision' });
-    const b = addSibling(sheet, a)!;
+    addChild(sheet, root, { type: 'decision' });
+    const b = addBranch(sheet, root);
     expect(parentsOf(sheet, b)).toEqual([root]);
     expect(sheet.nodes.find((n) => n.id === b)!.type).toBe('process');
-  });
-
-  it('adds nothing beside a step that nothing leads to', () => {
-    const { sheet, root } = sheetWithRoot();
-    expect(addSibling(sheet, root)).toBeNull();
-    expect(sheet.nodes).toHaveLength(1);
   });
 
   it('gives a decision Yes and No branches', () => {
