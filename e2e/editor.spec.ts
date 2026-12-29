@@ -313,7 +313,9 @@ test.describe('sheets and details', () => {
     const header = page.locator('.sheet-header');
     await expect(header.getByRole('heading')).toHaveText('Paid ads intake');
     await expect(header.getByText('Live')).toBeVisible();
-    await expect(header.getByText('What happens to paid-ad leads.')).toBeVisible();
+    // The rest is for readers: here, it is in the settings.
+    const again = await openSettings(page, 'Sheet');
+    await expect(again.getByLabel('Summary')).toHaveValue('What happens to paid-ad leads.');
   });
 
   test('freeform sheets can be dragged and aligned', async ({ page }) => {

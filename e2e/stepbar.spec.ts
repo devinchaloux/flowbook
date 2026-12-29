@@ -104,8 +104,8 @@ for (const arranged of [true, false])
 
 test('"More" has the other types, and works from the keyboard', async ({ page }) => {
   await newWorkbook(page);
-  await bar(page).getByRole('button', { name: 'Move around' }).focus();
-  for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowDown');
+  await bar(page).getByRole('button', { name: 'Add Process step' }).focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown');
   await expect(bar(page).getByRole('button', { name: 'More step types' })).toBeFocused();
   await page.keyboard.press('Enter');
   const more = page.getByRole('menu', { name: 'More step types' });
@@ -153,7 +153,17 @@ test('pointing at a button says what it does, once', async ({ page }) => {
   await button.hover();
   await expect(tip).toHaveText(/^Decision: click to add/);
   await expect(button).not.toHaveAttribute('title');
+  await expect(tip).toContainText('in the middle of the view');
   await page.mouse.move(700, 500);
   await expect(tip).toHaveCount(0);
   await expect(button).toHaveAttribute('title', /^Decision: click to add/);
+});
+
+test('a type says which step it would go after', async ({ page, files }) => {
+  await openSample(page, files);
+  await node(page, 'Company size?').click();
+  await bar(page).getByRole('button', { name: 'Add Delay' }).hover();
+  await expect(page.locator('.tip')).toHaveText(
+    'Delay: click to add one after “Company size?”, or drag it to where it goes',
+  );
 });

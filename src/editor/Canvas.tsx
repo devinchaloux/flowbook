@@ -58,6 +58,7 @@ import { ShapeNode, type ShapeFlowNode } from './ShapeNode';
 import { ContainerNode, type ContainerFlowNode } from './ContainerNode';
 import { resizing } from './resizeState';
 import { OutlineDialog } from './OutlineDialog';
+import { DragChoice } from './DragChoice';
 import { DeletionNotice } from './DeletionNotice';
 import { FindBar } from './FindBar';
 import { AlignmentGuides } from './AlignmentGuides';
@@ -654,6 +655,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         {minimapShown && <MiniMap pannable zoomable ariaLabel="Overview" position="bottom-right" />}
         <ZoomLevel canvas={wrapper} />
         <ZoomControl zoom={zoom} onClick={(e) => byPointer(e) && focusCanvas()} />
+        <DragChoice />
         <DeletionNotice />
         {freeform && multi && (
           <Panel position="top-center" className="canvas-toolbar align-toolbar" aria-label="Align">

@@ -1,20 +1,14 @@
-import { Ellipsis, Hand, ListPlus, SquareDashedMousePointer, Workflow } from 'lucide-react';
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type MouseEvent,
-} from 'react';
+import { Ellipsis, ListPlus, Workflow } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { kindFields, type SheetData, type StepKind } from '../format';
+import { isContainer } from '../model/containers';
 import { typeIcon } from '../shared/iconPaths';
 import { Icon } from '../shared/icons';
 import { stepTypeGroups, type StepTypeGroup } from '../shared/stepTypes';
 import { defaultColor, nodeTypeInfo } from '../shared/theme';
-import { useActiveSheet } from '../store/editorStore';
+import { useActiveSheet, useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
-import { byPointer, focusCanvas } from './canvasHandle';
+import { focusCanvas } from './canvasHandle';
 import { commitEditing, separateFlowLabel, startSeparateFlow } from './commands';
 import { STEP_DRAG, blankBeingNamed, insertStep, retypeBlank } from './insertStep';
 
@@ -22,22 +16,16 @@ const ICON = 18;
 const TOOLS = ':scope > button, :scope > [role="group"] > button';
 
 /**
- * Down the left of the canvas, always in sight: what dragging on empty canvas does, the step
- * types that fit the sheet (click to add one, or drag it into place), and other ways to add.
+ * Down the left of the canvas, always in sight, and only for adding: the step types that fit the
+ * sheet (click to add one, or drag it into place), and other ways to add.
  */
 export function StepBar() {
   const sheet = useActiveSheet();
-  const selects = useUi((s) => s.dragSelects);
   const [more, setMore] = useState(false);
   const bar = useRef<HTMLDivElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
   if (!sheet) return null;
-  const { setView } = useUi.getState();
   const [main, ...rest] = stepTypeGroups(sheet.kind);
-  // After a click with the mouse, the building keys go on working.
-  const done = (e: MouseEvent) => {
-    if (byPointer(e)) focusCanvas();
-  };
   const closeMore = () => {
     setMore(false);
     moreButton.current?.focus();
@@ -68,34 +56,12 @@ export function StepBar() {
       onPointerDownCapture={() => void (blank = blankBeingNamed())}
       onKeyDown={onKeyDown}
     >
-      <div role="group" aria-label="Dragging on empty canvas">
-        <button
-          aria-pressed={!selects}
-          onClick={(e) => {
-            setView({ dragSelects: false });
-            done(e);
-          }}
-          title="Drag on empty canvas to move around (Shift+drag selects an area)"
-        >
-          <Hand size={ICON} aria-hidden />
-          <span>Move around</span>
-        </button>
-        <button
-          tabIndex={-1}
-          aria-pressed={selects}
-          onClick={(e) => {
-            setView({ dragSelects: true });
-            done(e);
-          }}
-          title="Drag on empty canvas to select an area (Space+drag moves around)"
-        >
-          <SquareDashedMousePointer size={ICON} aria-hidden />
-          <span>Select</span>
-        </button>
+      <div className="menu-heading" aria-hidden>
+        Add
       </div>
       <div role="group" aria-label="Step types">
-        {main!.types.map((type) => (
-          <StepButton key={type} type={type} />
+        {main!.types.map((type, i) => (
+          <StepButton key={type} type={type} first={i === 0} />
         ))}
         <button
           ref={moreButton}
@@ -144,8 +110,23 @@ function SeparateFlow({ sheet }: { sheet: SheetData }) {
   );
 }
 
-const describe = (type: StepKind) =>
-  `${nodeTypeInfo[type].label}: click to add it after the selected step, or drag it into place`;
+/** Where a clicked type goes right now, in words. */
+function useWhere(): string {
+  const { nodes, edges } = useEditor((s) => s.selection);
+  const sheet = useActiveSheet();
+  if (nodes.length === 1) {
+    const step = sheet?.nodes.find((n) => n.id === nodes[0]);
+    if (step && isContainer(step)) return 'inside the selected group';
+    const label = step?.label.trim() ?? '';
+    if (!label) return 'after the selected step';
+    return `after “${label.length > 30 ? `${label.slice(0, 29).trimEnd()}…` : label}”`;
+  }
+  if (nodes.length === 0 && edges.length === 1) return 'on the selected connector';
+  return 'in the middle of the view';
+}
+
+const describe = (type: StepKind, where: string) =>
+  `${nodeTypeInfo[type].label}: click to add one ${type === 'note' ? where.replace('after', 'beside') : where}, or drag it to where it goes`;
 
 /** A step type is dragged as its name; the canvas puts the step where it is let go. */
 const draggable = (type: StepKind) => ({
@@ -168,14 +149,15 @@ function add(type: StepKind) {
   insertStep(type);
 }
 
-function StepButton({ type }: { type: StepKind }) {
+function StepButton({ type, first }: { type: StepKind; first: boolean }) {
+  const where = useWhere();
   const { label, tag } = nodeTypeInfo[type];
   return (
     <button
-      tabIndex={-1}
+      tabIndex={first ? 0 : -1}
       className={`color-${defaultColor(kindFields(type).type)}`}
       aria-label={`Add ${label}`}
-      title={describe(type)}
+      title={describe(type, where)}
       onClick={() => add(type)}
       {...draggable(type)}
     >
@@ -198,6 +180,7 @@ function MoreTypes({
   dismiss: (open: false) => void;
 }) {
   const menu = useRef<HTMLDivElement>(null);
+  const where = useWhere();
 
   useLayoutEffect(() => {
     const el = menu.current;
@@ -254,7 +237,7 @@ function MoreTypes({
               key={type}
               role="menuitem"
               tabIndex={-1}
-              title={describe(type)}
+              title={describe(type, where)}
               onClick={() => {
                 dismiss(false);
                 add(type);

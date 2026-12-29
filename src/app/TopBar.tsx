@@ -1,10 +1,8 @@
-import { Download, Redo2, Share2, SlidersHorizontal, Undo2 } from 'lucide-react';
+import { Download, Settings as SettingsIcon, Share2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { LIMITS } from '../format';
 import { hasHome, isDirty, useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
-import { modKey } from '../shared/useCanvasZoom';
-import { byPointer, focusCanvas } from '../editor/canvasHandle';
 import { MenuBar } from './MenuBar';
 import { supportsSaveInPlace } from '../files/fileAccess';
 import { prepareDrive } from '../files/driveAuth';
@@ -12,64 +10,50 @@ import { driveAvailable } from '../files/driveConfig';
 import { save, saveAs, saveToDrive } from '../files/fileActions';
 
 /**
- * The app bar: the app's name, its menus, the workbook's name, settings and whether it's saved,
- * then undo and redo, Export and Share.
+ * The app bar, for the workbook as a whole: the menus, its name and whether it's saved, and what to
+ * do with it when it's ready. What changes the sheet is in the row below (SheetHeader).
  */
 export function TopBar({ onNeedFileInput }: { onNeedFileInput: () => void }) {
   const doc = useEditor((s) => s.doc);
-  const canUndo = useEditor((s) => s.past.length > 0);
-  const canRedo = useEditor((s) => s.future.length > 0);
 
   return (
     <header className="topbar">
-      <div className="app-name">Flowbook</div>
-      <MenuBar onNeedFileInput={onNeedFileInput} />
-      {doc && <WorkbookName />}
-      {doc && <SaveStatus />}
-      <div className="spacer" />
+      <div className="topbar-start">
+        <div className="app-name">Flowbook</div>
+        <MenuBar onNeedFileInput={onNeedFileInput} />
+      </div>
       {doc && (
         <>
-          <div className="history" role="group" aria-label="History">
+          <div className="topbar-middle">
+            <WorkbookName />
+            <SaveStatus />
+          </div>
+          <div className="topbar-end">
             <button
               className="icon-button"
-              onClick={(e) => {
-                useEditor.getState().undo();
-                if (byPointer(e)) focusCanvas();
-              }}
-              disabled={!canUndo}
-              title={`Undo (${modKey}+Z)`}
-              aria-label="Undo"
+              onClick={() => useUi.getState().set({ settingsOpen: 'workbook' })}
+              title="Settings for the workbook, this sheet and branding"
+              aria-label="Settings"
             >
-              <Undo2 size={18} aria-hidden />
+              <SettingsIcon size={17} aria-hidden />
             </button>
             <button
-              className="icon-button"
-              onClick={(e) => {
-                useEditor.getState().redo();
-                if (byPointer(e)) focusCanvas();
-              }}
-              disabled={!canRedo}
-              title={`Redo (${modKey}+Shift+Z)`}
-              aria-label="Redo"
+              className="quiet"
+              onClick={() => useUi.getState().set({ exportOpen: true })}
+              title="Save a PDF or a picture"
             >
-              <Redo2 size={18} aria-hidden />
+              <Download size={15} aria-hidden />
+              Export…
+            </button>
+            <button
+              className="primary"
+              onClick={() => useUi.getState().set({ shareOpen: true })}
+              title="Send a client a link or a file they can explore"
+            >
+              <Share2 size={15} aria-hidden />
+              Share…
             </button>
           </div>
-          <button
-            onClick={() => useUi.getState().set({ exportOpen: true })}
-            title="Save a PDF or a picture"
-          >
-            <Download size={15} aria-hidden />
-            Export…
-          </button>
-          <button
-            className="primary"
-            onClick={() => useUi.getState().set({ shareOpen: true })}
-            title="Send a client a link or a file they can explore"
-          >
-            <Share2 size={15} aria-hidden />
-            Share…
-          </button>
         </>
       )}
     </header>
@@ -136,7 +120,7 @@ function SaveStatus() {
   );
 }
 
-/** The workbook's name: click to rename it in place. Settings sit in the button beside it. */
+/** The workbook's name: click to rename it in place. */
 function WorkbookName() {
   const workbook = useEditor((s) => s.doc?.file.workbook);
   const [draft, setDraft] = useState<string | null>(null);
@@ -166,7 +150,6 @@ function WorkbookName() {
           title="Rename the workbook"
         >
           <strong>{title}</strong>
-          {workbook.client && <span className="muted"> · {workbook.client}</span>}
         </button>
       ) : (
         <input
@@ -184,14 +167,6 @@ function WorkbookName() {
           }}
         />
       )}
-      <button
-        className="icon-button"
-        onClick={() => useUi.getState().set({ settingsOpen: 'workbook' })}
-        title="Settings for the workbook, this sheet and branding"
-        aria-label="Settings"
-      >
-        <SlidersHorizontal size={16} aria-hidden />
-      </button>
     </div>
   );
 }
