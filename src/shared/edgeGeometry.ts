@@ -8,12 +8,7 @@ import {
 } from '@xyflow/react';
 import type { FlowEdgeData } from '../format';
 import type { Side } from '../model/place';
-import {
-  LABEL_BEFORE_DOWN,
-  LABEL_BEFORE_RIGHT,
-  type Bends,
-  type EdgeRoute,
-} from '../layout/edgeRoutes';
+import type { Bends, EdgeRoute } from '../layout/edgeRoutes';
 
 export const dashFor = { solid: undefined, dashed: '8 6', dotted: '2 5' } as const;
 
@@ -91,13 +86,24 @@ export function edgeGeometry(
             ? getBezierPath(params)
             : getSmoothStepPath({ ...params, borderRadius: CORNER, offset: 16 });
   if (shape !== 'orthogonal') return { path, labelX: midX, labelY: midY };
-  // On right-angle connectors, branches share their first segment, so labels at the midpoint
-  // pile up. Put them on the last segment, just before the step they lead to.
-  return {
-    path,
-    labelX: route?.label?.x ?? (down ? props.targetX : props.targetX - LABEL_BEFORE_RIGHT),
-    labelY: route?.label?.y ?? (down ? props.targetY - LABEL_BEFORE_DOWN : props.targetY),
-  };
+  // In the middle, unless the connector shares part of its way with others (see routeEdges).
+  let labelX = (params.sourceX + params.targetX) / 2;
+  let labelY = (params.sourceY + params.targetY) / 2;
+  if (route?.label) {
+    ({ x: labelX, y: labelY } = route.label);
+    // Routes go by the steps' centers, which connection points can be a hair off.
+    if (down && Math.abs(labelX - params.targetX) <= ALIGNED) labelX = params.targetX;
+    if (!down && Math.abs(labelY - params.targetY) <= ALIGNED) labelY = params.targetY;
+  } else if (corner) {
+    // Halfway along the second stretch, which ends at the step it leads to.
+    if (down) labelX = params.targetX;
+    else labelY = params.targetY;
+  } else if (route?.bends) {
+    const { out, lane, into } = route.bends;
+    const between = (out + into) / 2;
+    [labelX, labelY] = down ? [lane, between] : [between, lane];
+  }
+  return { path, labelX, labelY };
 }
 
 /** The right-angle path through a route's bends, with rounded corners. */
