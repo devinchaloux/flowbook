@@ -13,6 +13,7 @@ import {
 } from '../model/branches';
 import { containersFirst, growContainers, isContainer } from '../model/containers';
 import { DEFAULT_SIZE, type Positions, type Size } from '../model/graph';
+import { lastSheet } from './places';
 
 /**
  * All editor state lives here. Workbook edits go through `edit`, which records undo history:
@@ -133,6 +134,8 @@ interface EditorState {
     recipe: (sheet: Draft<SheetData>, file: Draft<FlowbookFile>) => void,
     options?: EditOptions,
   ): void;
+  /** Put another version of the workbook in place of this one, as one edit that Undo takes back. */
+  restore(file: FlowbookFile): void;
   undo(): void;
   redo(): void;
   setActiveSheet(id: string, back?: { sheetId: string; nodeId: string } | null): void;
@@ -198,6 +201,16 @@ function sameWork(a: SheetData | undefined, b: SheetData): boolean {
   return work(a) === work(b);
 }
 
+/** Whether two versions of a workbook hold the same work, wherever Tidy put the steps. */
+export function sameWorkbook(a: FlowbookFile, b: FlowbookFile): boolean {
+  const about = (f: FlowbookFile) => JSON.stringify({ ...f.workbook, updatedAt: null });
+  return (
+    about(a) === about(b) &&
+    a.sheets.length === b.sheets.length &&
+    a.sheets.every((s, i) => sameWork(s, b.sheets[i]!))
+  );
+}
+
 /**
  * The sheet to show after an undo or redo: the one on screen if it changed, or else the one
  * that did, so nothing changes out of sight.
@@ -250,7 +263,8 @@ export const useEditor = create<EditorState>()((set, get) => ({
   openDoc(doc) {
     set({
       doc,
-      activeSheetId: doc.file.sheets[0]?.id ?? null,
+      // The sheet they were on last time, if it is still there.
+      activeSheetId: activeSheetOf(doc.file, lastSheet(doc.file.workbook.id) ?? null)?.id ?? null,
       selection: { nodes: [], edges: [] },
       editing: null,
       past: [],
@@ -338,6 +352,28 @@ export const useEditor = create<EditorState>()((set, get) => ({
       const sheet = file.sheets.find((s) => s.id === activeSheetId) ?? file.sheets[0];
       if (sheet) recipe(sheet, file);
     }, options);
+  },
+
+  restore(file) {
+    const { doc, past, activeSheetId } = get();
+    if (!doc) return;
+    historyMoves++;
+    const sheet = activeSheetOf(file, activeSheetId);
+    const updatedAt = new Date().toISOString();
+    set({
+      doc: { ...doc, file: { ...file, workbook: { ...file.workbook, updatedAt } } },
+      past: [...past, doc.file].slice(-HISTORY_LIMIT),
+      future: [],
+      lastMerge: null,
+      editing: null,
+      activeSheetId: sheet?.id ?? null,
+      ...(sheet?.id === activeSheetId ? {} : { sizes: {}, sheetBack: null }),
+      selection: { nodes: [], edges: [] },
+      branches: {},
+      layoutPending: sheet?.layoutMode === 'tidy',
+      layoutViewOnly: false,
+      layoutAnchor: null,
+    });
   },
 
   undo() {

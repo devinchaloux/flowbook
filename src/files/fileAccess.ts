@@ -295,6 +295,15 @@ export async function openLaunched(handle: FileSystemFileHandle): Promise<Opened
   return opened;
 }
 
+/**
+ * A file dropped on the window. Chrome and Edge hand over the file itself, so Save can write
+ * back to it. The permission is asked now, while the drop still counts as the person's action.
+ */
+export async function openDropped(handle: FileSystemFileHandle): Promise<OpenedFile> {
+  await handle.requestPermission({ mode: 'readwrite' }).catch(() => undefined);
+  return openLaunched(handle);
+}
+
 /** Reopen a recent file. Null if permission was refused. Must be called from a click. */
 export async function openRecent(item: RecentFile): Promise<OpenedFile | null> {
   const handle = await getHandle(handleKey(item.id));

@@ -12,6 +12,7 @@ import {
   copySelectionText,
   deleteSelection,
   duplicateSelection,
+  goToNextSheet,
   groupSelection,
   ungroupSelection,
   navigate,
@@ -132,6 +133,9 @@ export function useEditorKeyboard(
         if (key === 'Enter') {
           e.preventDefault();
           openDetails();
+        } else if ((key === 'ArrowDown' || key === 'ArrowUp') && !e.shiftKey) {
+          e.preventDefault();
+          goToNextSheet(key === 'ArrowDown' ? 1 : -1);
         }
         return;
       }

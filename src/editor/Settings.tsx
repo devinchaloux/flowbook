@@ -253,7 +253,7 @@ function BrandSection({ theme, edit }: { theme: BrandThemeData | undefined; edit
           />
         </label>
         <label>
-          Header
+          Header color
           <select
             value={current.header}
             onChange={(e) => set('header', (t) => (t.header = HeaderStyle.parse(e.target.value)))}

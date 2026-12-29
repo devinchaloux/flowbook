@@ -247,7 +247,7 @@ test.describe('PDF and pictures', () => {
     for (const label of ['Lead comes in', 'German team', 'Notify the owner', 'EMEA'])
       expect(open).toContain(`>${label}</text>`);
 
-    await dialog.getByRole('combobox', { name: 'Steps' }).selectOption('clients');
+    await dialog.getByRole('combobox', { name: 'Branches' }).selectOption('clients');
     await dialog.getByRole('button', { name: 'Save SVG…' }).click();
     await expect(dialog.getByRole('status')).toContainText('Saved');
     const first = await files.read('Northwind routing - Lead routing.svg');

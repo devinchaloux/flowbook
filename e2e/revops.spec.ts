@@ -228,7 +228,7 @@ test.describe('RevOps kit and faster building', () => {
     await still(page);
     await node(page, 'Check language').click();
     await details(page)
-      .getByRole('combobox', { name: 'Container', exact: true })
+      .getByRole('combobox', { name: 'In group or swimlane', exact: true })
       .selectOption({ label: 'EMEA teams' });
     await selectGroup(group);
     await expect(details(page)).toContainText('3 steps inside');
@@ -266,7 +266,7 @@ test.describe('RevOps kit and faster building', () => {
     }
 
     await selectGroup(group);
-    await (await ensureDetails(page)).getByLabel('Start closed for clients').check();
+    await (await ensureDetails(page)).getByLabel('Show this closed until clients open it').check();
     const client = await (await browser.newContext()).newPage();
     await client.goto(await shareLink(page));
     await client.getByRole('button', { name: 'Expand all' }).click();
@@ -322,7 +322,7 @@ test.describe('RevOps kit and faster building', () => {
     await node(page, 'Outside').click();
     await ensureDetails(page);
     await expect(
-      details(page).getByRole('combobox', { name: 'Container', exact: true }),
+      details(page).getByRole('combobox', { name: 'In group or swimlane', exact: true }),
     ).toHaveValue(/.+/);
     await selectGroup(group);
     await expect(details(page)).toContainText('2 steps inside');
@@ -333,7 +333,7 @@ test.describe('RevOps kit and faster building', () => {
     await node(page, 'Outside').click();
     await ensureDetails(page);
     await expect(
-      details(page).getByRole('combobox', { name: 'Container', exact: true }),
+      details(page).getByRole('combobox', { name: 'In group or swimlane', exact: true }),
     ).toHaveValue('');
   });
 

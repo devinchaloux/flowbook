@@ -64,6 +64,7 @@ const groups: { name: string; shortcuts: [string, string][] }[] = [
       [`${mod}+= / ${mod}+−`, 'Zoom in / out'],
       [`${mod}+0`, 'Zoom to 100%'],
       ['Shift+1 / Shift+2', 'Fit the whole sheet / the selection'],
+      [`${isMac ? '⌥' : 'Alt'}+↓ / ${isMac ? '⌥' : 'Alt'}+↑`, 'Next / previous sheet'],
       [`${mod}+.`, 'Collapse or expand the branch after the selected step'],
       [`${mod}+F`, 'Find steps on every sheet'],
       [replaceKeys, 'Find and replace in the selected steps, or on every sheet'],
@@ -73,7 +74,7 @@ const groups: { name: string; shortcuts: [string, string][] }[] = [
     name: 'Workbook and menus',
     shortcuts: [
       [`${mod}+S / ${mod}+Shift+S`, 'Save / save as'],
-      [`${mod}+O`, 'Open a workbook'],
+      [`${mod}+O`, 'Open a workbook (or drop its file on the window)'],
       ['Right-click', 'Actions for a step, connector or the canvas'],
       ['F10', 'Go to the menu bar (File, Edit, View…)'],
       ['Esc (in a menu)', 'Back to the canvas'],

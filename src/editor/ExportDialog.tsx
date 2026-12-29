@@ -222,9 +222,9 @@ export function ExportDialog() {
             </label>
           )}
           <label>
-            Steps
+            Branches
             <select value={state} onChange={(e) => setState(e.target.value as PdfOptions['state'])}>
-              <option value="open">Everything open</option>
+              <option value="open">All open</option>
               <option value="clients">As clients first see it</option>
             </select>
           </label>

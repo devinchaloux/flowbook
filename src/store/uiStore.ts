@@ -104,6 +104,8 @@ interface UiState extends ViewPrefs {
   shareOpen: boolean;
   exportOpen: boolean;
   summaryOpen: boolean;
+  /** Going back to an earlier version of the workbook. */
+  versionsOpen: boolean;
   outlineOpen: boolean;
   /** Choosing a template: for a new workbook, or for a new sheet in this one. */
   templatesOpen: false | 'workbook' | 'sheet';
@@ -148,6 +150,7 @@ export const useUi = create<UiState>()((set, get) => ({
   shareOpen: false,
   exportOpen: false,
   summaryOpen: false,
+  versionsOpen: false,
   outlineOpen: false,
   templatesOpen: false,
   busy: false,

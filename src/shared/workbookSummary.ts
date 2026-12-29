@@ -117,6 +117,52 @@ function namedBy(node: FlowNodeData): Named[] {
   }
 }
 
+/** The kind of thing each action's `value` names, for the actions where it names one. */
+const valueKinds: Partial<Record<ActionType, AssetKind>> = {
+  'Copy property value': 'property',
+  'Send email': 'email',
+  'Send internal notification': 'people',
+  'Rotate owner': 'people',
+  'Add to list': 'list',
+  'Remove from list': 'list',
+  'Enroll in another workflow': 'workflow',
+};
+
+/**
+ * What the workbook's other steps have in a field like this one, most used first, so a
+ * property or a list is called the same everywhere. For "Set property", the values that
+ * property is set to elsewhere.
+ */
+export function usedElsewhere(file: FlowbookFile, step: FlowNodeData, key: string): string[] {
+  const others = file.sheets.flatMap((s) => s.nodes).filter((n) => n.id !== step.id);
+  const action = actionTypes.find((a) => a === step.hubspot?.actionType);
+  const kind =
+    key === 'property'
+      ? 'property'
+      : key === 'assignee'
+        ? 'people'
+        : key === 'value' && action
+          ? valueKinds[action]
+          : undefined;
+  let names: string[] = [];
+  if (kind) names = others.flatMap(namedBy).flatMap((n) => (n.kind === kind ? [n.name] : []));
+  else if (key === 'value' && action === 'Set property' && step.hubspot?.property) {
+    const property = keyOf(step.hubspot.property);
+    names = others
+      .flatMap(namedBy)
+      .filter((n) => n.kind === 'property' && keyOf(n.name) === property)
+      .flatMap((n) => (n.how.startsWith('Set to ') ? [n.how.slice('Set to '.length)] : []));
+  }
+  const found = new Map<string, { name: string; times: number }>();
+  for (const name of names.map((n) => n.trim()).filter(Boolean)) {
+    const same = found.get(keyOf(name)) ?? { name, times: 0 };
+    found.set(keyOf(name), { ...same, times: same.times + 1 });
+  }
+  return [...found.values()]
+    .sort((a, b) => b.times - a.times || a.name.localeCompare(b.name))
+    .map((f) => f.name);
+}
+
 const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Finds a name in free text as a whole, however its words are joined: "lead_status" too. */
