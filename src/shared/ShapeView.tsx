@@ -1,14 +1,17 @@
 import { LockKeyhole } from 'lucide-react';
 import type { ReactNode } from 'react';
-import type { FlowNodeData } from '../format';
+import { stepKind, symbolOf, type FlowNodeData } from '../format';
 import { hubspotSubline } from './hubspot';
 import { iconFor } from './iconPaths';
 import { Icon } from './icons';
+import { SymbolOutline } from './SymbolOutline';
 import { webLinkName } from './webLink';
 import { defaultColor, nodeTypeInfo, shapeOf } from './theme';
 
 /** Characters in a question that still fits in a diamond. */
 const LONG_QUESTION = 36;
+/** And in the circle of an on-page reference, before it needs the room an oval takes. */
+const LONG_REFERENCE = 16;
 
 /**
  * How a step looks, shared by the editor and the client viewer so both always match.
@@ -38,21 +41,25 @@ export function ShapeView({
 }) {
   const shape = shapeOf(node.type);
   const color = node.style?.color ?? defaultColor(node.type);
-  const tag = nodeTypeInfo[node.type].tag;
+  const tag = nodeTypeInfo[stepKind(node)].tag;
+  const symbol = symbolOf(node);
   const icon = iconFor(node);
   const subline = hubspotSubline(node);
   // A diamond has no room for a long question: it gets flat ends, so the words stay inside.
-  const long = shape === 'diamond' && node.label.length > LONG_QUESTION;
+  const long =
+    (shape === 'diamond' && node.label.length > LONG_QUESTION) ||
+    (symbol === 'onPage' && node.label.length > LONG_REFERENCE);
   const large = node.style?.textSize === 'large' ? ' text-large' : '';
   return (
     <div
-      className={`shape shape-${shape}${long ? ' long' : ''} color-${color}${large} ${className}`.trim()}
+      className={`shape ${symbol ? `shape-symbol symbol-${symbol}` : `shape-${shape}`}${long ? ' long' : ''} color-${color}${large} ${className}`.trim()}
       data-testid="node"
       data-node-id={node.id}
       data-node-type={node.type}
     >
+      {symbol && <SymbolOutline key={symbol} symbol={symbol} />}
       {shape === 'diamond' && (
-        <svg className="diamond-bg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+        <svg className="outline-bg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
           <polygon points={long ? '12,1 88,1 99,50 88,99 12,99 1,50' : '50,1 99,50 50,99 1,50'} />
         </svg>
       )}

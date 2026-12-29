@@ -1,4 +1,4 @@
-import type { FlowNodeData, NodeType } from '../format';
+import type { FlowNodeData, StepKind } from '../format';
 
 /** Small line icons for HubSpot steps and the basic shapes, drawn on a 24×24 grid in the current text color. */
 export const iconPaths = {
@@ -23,6 +23,17 @@ export const iconPaths = {
   decision: 'M12 3l9 9-9 9-9-9z',
   terminal: 'M8 7h8a5 5 0 0 1 0 10H8A5 5 0 0 1 8 7z',
   note: 'M5 4h14v10l-6 6H5zM13 20v-6h6',
+  'symbol.subprocess': 'M3 6h18v12H3zM7 6v12M17 6v12',
+  'symbol.data': 'M7 6h15l-5 12H2z',
+  'symbol.document': 'M4 5h16v13c-4-3-5-2-8 0s-5 2-8 0z',
+  'symbol.documents': 'M3 9h14v10c-3-2-4-2-7 0s-5 1-7 0zM6 9V6h14v10h-3M9 6V3h13v10h-2',
+  'symbol.database': 'M4 6c0-4 16-4 16 0v12c0 4-16 4-16 0zM4 6c0 4 16 4 16 0',
+  'symbol.manual': 'M2 6h20l-4 12H6z',
+  'symbol.manualInput': 'M3 10l18-5v14H3z',
+  'symbol.preparation': 'M2 12l4-6h12l4 6-4 6H6z',
+  'symbol.wait': 'M4 6h10a6 6 0 0 1 0 12H4z',
+  'symbol.onPage': 'M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0z',
+  'symbol.offPage': 'M5 4h14v11l-7 6-7-6z',
 } as const;
 
 export type IconName = keyof typeof iconPaths;
@@ -50,7 +61,7 @@ export function iconFor(node: FlowNodeData): IconName | null {
 }
 
 /** The icon for a type in menus and pickers: the same one its steps show. */
-export function typeIcon(type: NodeType): IconName | null {
+export function typeIcon(type: StepKind): IconName | null {
   switch (type) {
     case 'hubspot.trigger':
       return 'trigger';
@@ -69,7 +80,9 @@ export function typeIcon(type: NodeType): IconName | null {
     case 'terminal':
     case 'note':
       return type;
-    default:
+    case 'container':
       return null;
+    default:
+      return type;
   }
 }

@@ -1,4 +1,4 @@
-import type { FlowNodeData } from '../format';
+import { stepKind, type FlowNodeData } from '../format';
 import { hubspotSubline } from './hubspot';
 import { nodeTypeInfo } from './theme';
 import { webLinkName } from './webLink';
@@ -8,7 +8,7 @@ const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 /** A step's type in words, with groups and swimlanes named as such. */
 export function stepTypeName(node: FlowNodeData): string {
   if (node.type === 'container') return node.containerStyle === 'lane' ? 'Swimlane' : 'Group';
-  return nodeTypeInfo[node.type].label;
+  return nodeTypeInfo[stepKind(node)].label;
 }
 
 /**

@@ -1,6 +1,6 @@
 import { X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import type { FlowbookFile, SheetData } from '../format';
+import { stepKind, type FlowbookFile, type SheetData } from '../format';
 import { downloadBlob, exportFileName, sheetImage } from '../export/imageExport';
 import { defaultCollapsed, searchSheet } from '../model/visibility';
 import { brandStyle } from '../shared/brand';
@@ -259,7 +259,7 @@ function Details({ id }: { id: string }) {
   return (
     <aside className="viewer-details" aria-label="Step details">
       <div className="details-head">
-        <span className="type">{nodeTypeInfo[node.type].label}</span>
+        <span className="type">{nodeTypeInfo[stepKind(node)].label}</span>
         <button className="close" onClick={() => select(null)} aria-label="Close details">
           <X size={16} aria-hidden />
         </button>

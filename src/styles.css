@@ -599,6 +599,38 @@ label.check {
   }
 }
 
+/* Step types: the flowchart symbols are a long list, so they go beside the others. */
+.step-types {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: start;
+  column-gap: 4px;
+}
+.step-types > * {
+  grid-column: 1;
+}
+.step-types > [data-group='Flowchart symbols'] {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  border-left: 1px solid var(--line);
+  padding-left: 4px;
+}
+.context-menu.step-types [role='menuitem'] {
+  width: 100%;
+}
+.tool-menu.step-types {
+  max-width: none;
+  max-height: 420px;
+}
+.app-menu > [data-group='Flowchart symbols'] {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template: repeat(7, auto) / auto auto;
+}
+.app-menu > [data-group='Flowchart symbols'] > .menu-heading {
+  grid-column: 1 / -1;
+}
+
 /* Type menu */
 .type-menu {
   background: var(--panel);

@@ -10,6 +10,7 @@ import {
 
 export * from './schema';
 export * from './limits';
+export * from './symbols';
 export { FlowbookFormatError } from './migrate';
 
 export const FILE_EXTENSION = '.flowbook';

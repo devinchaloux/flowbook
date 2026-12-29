@@ -5,6 +5,7 @@ import {
   DelayKind,
   HUBSPOT_LIMITS,
   LIMITS,
+  stepKind,
   type FlowNodeData,
   type SheetData,
 } from '../format';
@@ -79,7 +80,7 @@ export function DetailsPanel() {
               ? node.containerStyle === 'lane'
                 ? 'Swimlane'
                 : 'Group'
-              : nodeTypeInfo[node.type].label}
+              : nodeTypeInfo[stepKind(node)].label}
           </h2>
           <p className="details-label">{node.label || 'Untitled'}</p>
         </div>

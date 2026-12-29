@@ -108,6 +108,8 @@ export const HubspotFields = z.object({
 export const FlowNode = z.object({
   id: Id,
   type: NodeType,
+  /** Process steps only: drawn as a flowchart symbol (see symbols.ts). Any text, so that new ones can be added. */
+  symbol: z.string().max(40).optional(),
   label: z.string().max(LIMITS.label),
   details: z.string().max(LIMITS.details).default(''),
   /** For the team only: taken out of everything a client gets. */

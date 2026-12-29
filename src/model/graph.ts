@@ -1,10 +1,12 @@
 import {
+  kindFields,
   newId,
   type FlowEdgeData,
   type FlowNodeData,
   type LayoutDirection,
   type NodeType,
   type SheetData,
+  type StepKind,
 } from '../format';
 
 /**
@@ -65,11 +67,11 @@ export function childrenOf(sheet: SheetData, id: string): string[] {
 }
 
 export function makeNode(
-  type: NodeType,
+  kind: StepKind,
   label: string,
   position: { x: number; y: number },
 ): FlowNodeData {
-  return { id: newId(), type, label, details: '', position: { ...position } };
+  return { id: newId(), ...kindFields(kind), label, details: '', position: { ...position } };
 }
 
 /**
@@ -132,7 +134,7 @@ function childType(parent: FlowNodeData | undefined, sheetKind: SheetData['kind'
 }
 
 export interface AddOptions {
-  type?: NodeType;
+  type?: StepKind;
   label?: string;
   edgeLabel?: string;
   direction?: LayoutDirection;

@@ -13,6 +13,7 @@ export function ToolMenu({
   name,
   children,
   className,
+  menuClass = '',
 }: {
   /** What the button shows. */
   label: ReactNode;
@@ -23,6 +24,7 @@ export function ToolMenu({
   /** The menu's items; call close() after acting. */
   children: (close: () => void) => ReactNode;
   className?: string;
+  menuClass?: string;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -100,7 +102,7 @@ export function ToolMenu({
       </button>
       {open && (
         <div
-          className="tool-menu"
+          className={`tool-menu ${menuClass}`.trim()}
           role="menu"
           aria-label={name}
           onKeyDown={(e) => {

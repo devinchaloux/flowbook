@@ -2,7 +2,13 @@ import { useViewportStore } from '@xyflow/react';
 import { ALargeSmall, Group, Link2, NotebookPen, Plus, Tag, Trash2, Ungroup } from 'lucide-react';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { FlowEdgeData, FlowNodeData, PaletteColor, SheetData } from '../format';
+import {
+  stepKind,
+  type FlowEdgeData,
+  type FlowNodeData,
+  type PaletteColor,
+  type SheetData,
+} from '../format';
 import { containerRects, isContainer } from '../model/containers';
 import { findNode } from '../model/graph';
 import { typeIcon } from '../shared/iconPaths';
@@ -213,7 +219,7 @@ export function StepToolbar() {
   const steps = nodes.filter((n) => !isContainer(n));
   const one = nodes.length === 1 ? nodes[0]! : undefined;
   const hasContainer = steps.length < nodes.length;
-  const type = steps.length ? shared(steps, (n) => n.type) : undefined;
+  const type = steps.length ? shared(steps, stepKind) : undefined;
   const color = shared(nodes, (n) => n.style?.color ?? defaultColor(n.type));
   const large = steps.length > 0 && steps.every((n) => n.style?.textSize === 'large');
   const groups = stepTypeGroups(sheet.kind);
@@ -226,10 +232,11 @@ export function StepToolbar() {
             name="Type"
             title={`Type: ${type ? nodeTypeInfo[type].label : 'Mixed'}`}
             label={type ? nodeTypeInfo[type].label : 'Mixed'}
+            menuClass="step-types"
           >
             {(close) =>
               groups.map((group) => (
-                <div key={group.name} role="group" aria-label={group.name}>
+                <div key={group.name} role="group" data-group={group.name} aria-label={group.name}>
                   <div className="menu-heading" aria-hidden>
                     {group.name}
                   </div>

@@ -73,7 +73,7 @@ _Last updated: 2026-12-15 (v2: changed to a file-based app with no accounts)_
 ### 3.2 Canvas editor (the core of a Lucidchart-style tool)
 
 - Infinite canvas with pan and zoom, a minimap, fit to screen, and an optional grid with snapping.
-- **Node shapes:** process (rectangle), decision (diamond), start/end (pill), note, and container (group or swimlane).
+- **Node shapes:** process (rectangle), decision (diamond), start/end (pill), note, and container (group or swimlane). Added later: the standard flowchart symbols (subprocess, input / output, document, database and so on).
 - **Connectors:** straight, orthogonal or curved. They carry labels (for example "Yes", "No" or "Lifecycle = MQL"), take arrowheads, and reconnect when you drag their ends.
 - Multi-select, align and distribute, bring forward or send back, lock nodes.
 - Undo and redo, plus copy, paste and duplicate, within a sheet and across sheets and files.

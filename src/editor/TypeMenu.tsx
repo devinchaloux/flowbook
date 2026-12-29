@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { NodeType } from '../format';
+import { stepKind, type StepKind } from '../format';
 import { typeIcon } from '../shared/iconPaths';
 import { Icon } from '../shared/icons';
 import { stepTypeGroups } from '../shared/stepTypes';
@@ -16,7 +16,8 @@ export function TypeMenu() {
   // Starts on the type the step has, so Enter alone changes nothing.
   const [index, setIndex] = useState(() => {
     const id = useEditor.getState().selection.nodes[0];
-    const type = sheet?.nodes.find((n) => n.id === id)?.type;
+    const step = sheet?.nodes.find((n) => n.id === id);
+    const type = step && stepKind(step);
     return Math.max(
       0,
       type
@@ -34,13 +35,13 @@ export function TypeMenu() {
     const types = stepTypeGroups(kind).flatMap((group) => group.types);
     return types.filter((t) => {
       const info = nodeTypeInfo[t];
-      return !q || info.label.toLowerCase().includes(q) || info.group.toLowerCase().includes(q);
+      return !q || [info.label, info.group, info.also].some((s) => s?.toLowerCase().includes(q));
     });
   }, [query, kind]);
 
   useEffect(() => input.current?.focus(), []);
 
-  function choose(type: NodeType | undefined) {
+  function choose(type: StepKind | undefined) {
     if (type) setTypeOfSelection(type);
     close();
   }

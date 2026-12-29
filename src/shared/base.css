@@ -273,7 +273,7 @@ kbd {
 .shape-diamond .shape-label {
   text-wrap: balance;
 }
-.diamond-bg {
+.outline-bg {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -281,18 +281,68 @@ kbd {
   z-index: -1;
   overflow: visible;
 }
-.diamond-bg polygon {
+.outline-bg > * {
   fill: var(--fill-color);
   stroke: var(--line-color);
   stroke-width: 1.5px;
   vector-effect: non-scaling-stroke;
 }
-.shape-diamond.selected {
+.shape-diamond.selected,
+.shape-symbol.selected {
   box-shadow: none;
 }
-.shape-diamond.selected .diamond-bg polygon {
+.shape.selected .outline-bg > * {
   stroke: var(--accent);
   stroke-width: 3px;
+}
+/* The flowchart symbols: an outline drawn to size, and room for the text inside it. */
+.shape-symbol {
+  border: none;
+  background: transparent;
+  padding: 12px 16px;
+}
+.symbol-subprocess {
+  padding-inline: 22px;
+}
+.symbol-data,
+.symbol-manual,
+.symbol-preparation {
+  padding-inline: 24px;
+}
+.symbol-document {
+  padding-bottom: 16px;
+}
+.symbol-documents {
+  padding: 18px 22px 16px 14px;
+}
+.symbol-database {
+  padding: 22px 14px 14px;
+}
+.symbol-manualInput {
+  padding-top: 18px;
+}
+.symbol-wait {
+  padding-right: 28px;
+}
+/* References hold a letter or a number: small, and round while the text is short. */
+.symbol-onPage,
+.symbol-offPage {
+  min-width: 56px;
+  min-height: 56px;
+}
+/* As wide as what is typed, so it doesn't change shape when the typing ends. */
+.symbol-onPage .label-editor,
+.symbol-offPage .label-editor {
+  field-sizing: content;
+  min-width: 12px;
+  max-width: 100%;
+}
+/* A sentence instead: the oval's corners take room from it. */
+.symbol-onPage.long {
+  padding: 30px 40px;
+}
+.symbol-offPage {
+  padding-bottom: 22px;
 }
 .shape-tag {
   display: flex;
