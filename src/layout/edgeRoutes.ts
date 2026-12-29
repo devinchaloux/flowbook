@@ -23,6 +23,8 @@ export interface Box {
 export interface GroupBox {
   box: Box;
   steps: ReadonlySet<string>;
+  /** About where its title is drawn, which labels keep off. */
+  title?: Box;
 }
 
 /** Out of the step to `out`, across to `lane`, along it to `into`, then across to the target. */
@@ -438,6 +440,9 @@ function wayRound(edge: FlowEdgeData, near: Surroundings): Drawn | null {
 
 const LABEL_HEIGHT = 20;
 const labelWidth = (text: string) => Math.min(220, text.length * 7 + 16);
+/** A group's title, at its top left (see .container-header). */
+const TITLE_HEIGHT = 26;
+const titleWidth = (text: string) => text.length * 7 + 28;
 
 /** The other connectors that leave a line's step, and those that lead to the same one. */
 interface Kin {
@@ -495,13 +500,15 @@ function usualPlace(
 
 /**
  * Somewhere else on the connector's own line for its label, if the usual place is on a line that
- * another connector shares: there, "No" would seem to belong to the wrong one.
+ * another connector shares (there, "No" would seem to belong to the wrong one) or on the title of a
+ * group, which it would hide.
  */
 function labelPlace(
   line: Drawn,
   usual: { a: number; b: number },
   drawn: Drawn[],
   boxes: Rect[],
+  titles: Rect[],
   taken: Rect[],
   down: boolean,
 ): { a: number; b: number } {
@@ -522,7 +529,8 @@ function labelPlace(
       d.edge.target === line.edge.target &&
       d.parts.some((p) => covers(p, around(usual, 4, tall), 0)),
   );
-  if (ownsUsual && !joins && !onOther(around(usual, 4, 4))) {
+  const onTitle = (area: Rect) => titles.some((t) => covers(area, t, 2));
+  if (ownsUsual && !joins && !onOther(around(usual, 4, 4)) && !onTitle(around(usual, wide, tall))) {
     taken.push(around(usual, wide, tall));
     return usual;
   }
@@ -535,7 +543,7 @@ function labelPlace(
         b: part.b1 + (part.b2 - part.b1) * at,
       };
       const area = around(point, wide, tall);
-      if (onOther(area) || boxes.some((b) => covers(area, b, 2))) continue;
+      if (onOther(area) || onTitle(area) || boxes.some((b) => covers(area, b, 2))) continue;
       if (taken.some((t) => covers(area, t, 2))) continue;
       taken.push(area);
       return point;
@@ -564,7 +572,14 @@ export function groupBoxes(
   return nodes.flatMap((node) => {
     if (node.type !== 'container' || node.containerStyle === 'lane') return [];
     const box = rects.get(node.id);
-    return box ? [{ box, steps: steps.get(node.id) ?? new Set<string>() }] : [];
+    if (!box) return [];
+    const title = {
+      x: box.x,
+      y: box.y,
+      width: Math.min(box.width, titleWidth(node.label)),
+      height: TITLE_HEIGHT,
+    };
+    return [{ box, title, steps: steps.get(node.id) ?? new Set<string>() }];
   });
 }
 
@@ -645,6 +660,7 @@ export function routeEdges(
 
   const leaving = byStep(drawn, 'source');
   const arriving = byStep(drawn, 'target');
+  const titles = groups.flatMap(({ title }) => (title ? [toRect(title, down)] : []));
   const taken: Rect[] = [];
   for (const line of drawn) {
     const { source, target, label: text } = line.edge;
@@ -655,7 +671,7 @@ export function routeEdges(
       arriving: arriving.get(target)!.filter((d) => d !== line),
     };
     const usual = usualPlace(line, from, to, kin, down);
-    const place = text ? labelPlace(line, usual, drawn, all, taken, down) : usual;
+    const place = text ? labelPlace(line, usual, drawn, all, titles, taken, down) : usual;
     const plain = middleOf(from, to, line.bends);
     // Without a label, a facing connector's toolbar goes by its middle, which edgeGeometry knows.
     const label =

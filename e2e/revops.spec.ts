@@ -253,6 +253,17 @@ test.describe('RevOps kit and faster building', () => {
       return true;
     };
     await expect.poll(inside).toBe(true);
+    // The branch labels above the group leave its title readable.
+    const title = (await group.locator('.container-header').boundingBox())!;
+    for (const label of await page.getByTestId('edge-label').all()) {
+      const box = (await label.boundingBox())!;
+      const clear =
+        box.x >= title.x + title.width ||
+        box.x + box.width <= title.x ||
+        box.y >= title.y + title.height ||
+        box.y + box.height <= title.y;
+      expect(clear, (await label.textContent())!).toBe(true);
+    }
 
     await selectGroup(group);
     await (await ensureDetails(page)).getByLabel('Start closed for clients').check();
