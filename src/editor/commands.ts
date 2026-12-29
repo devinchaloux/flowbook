@@ -112,7 +112,10 @@ export function takeTypeAhead(): string {
   return text;
 }
 
-export function startEditingNode(id: string, options: { seed?: string; isNew?: boolean } = {}) {
+export function startEditingNode(
+  id: string,
+  options: { seed?: string; isNew?: boolean; branchOf?: string } = {},
+) {
   const sheet = getActiveSheet();
   const node = sheet && findNode(sheet, id);
   if (!node) return;
@@ -128,6 +131,7 @@ export function startEditingNode(id: string, options: { seed?: string; isNew?: b
     isNew: !!options.isNew,
     session,
     seed: options.seed,
+    branchOf: options.branchOf,
     anchor: from && from !== id && findNode(sheet, from) ? from : id,
     guessAction: node.type === 'hubspot.action' && !node.hubspot?.actionType,
     was: node,
@@ -401,7 +405,7 @@ const unnamed = (sheet: SheetData, ids: string[]) =>
  * No. When a step after it is still unnamed (a fresh Yes, say), that one is named first, and
  * when one step already follows, the new one goes in between.
  */
-export function addChildOfSelection(type?: NodeType, side?: Side) {
+export function addChildOfSelection(type?: NodeType, side?: Side, branchOf?: string) {
   const id = singleSelectedNode();
   const sheet = getActiveSheet();
   if (!id || !sheet) return;
@@ -449,7 +453,7 @@ export function addChildOfSelection(type?: NodeType, side?: Side) {
     },
     { layout: true, anchor: id },
   );
-  startEditingNode(created, { isNew: true });
+  startEditingNode(created, { isNew: true, branchOf });
 }
 
 /** On a Freeform sheet, where a step added at this side goes. Tidy sheets place it themselves. */
@@ -543,17 +547,32 @@ export function addBranchOfSelection() {
   if (id) branchFrom(id, 'after', right ? 'b' : 'r');
 }
 
+/** The step that gets one more branch from Tab while a branch just added to it is still blank. */
+export function branchingFrom(): string | null {
+  const { editing } = store();
+  if (editing?.kind !== 'node' || !editing.branchOf) return null;
+  return currentLabel('node', editing.id)?.trim() ? null : editing.branchOf;
+}
+
+/** Tab, Tab, Tab: leave this branch blank for now and add the next one beside it. */
+export function addAnotherBranch(parentId: string) {
+  commitEditing();
+  store().select({ nodes: [parentId], edges: [] });
+  addBranchOfSelection();
+}
+
 /**
- * A new branch from a step, on one side of the branches it has. As with Enter, a question
- * without answers gets Yes and No, and a branch still without a name is named first.
+ * A new branch from a step, on one side of the branches it has. Blank ones count, so a step
+ * can get all its branches first and their names later. As with Enter, a question without
+ * answers gets Yes and No.
  */
 function branchFrom(nodeId: string, side: 'before' | 'after', edge: Side) {
   const sheet = getActiveSheet();
   const node = sheet && findNode(sheet, nodeId);
   if (!node || isContainer(node)) return;
   const after = childrenOf(sheet, nodeId);
-  if (!after.length || unnamed(sheet, after)) {
-    addChildOfSelection(undefined, edge);
+  if (!after.length) {
+    addChildOfSelection(undefined, edge, nodeId);
     return;
   }
   openBranch(nodeId);
@@ -564,7 +583,7 @@ function branchFrom(nodeId: string, side: 'before' | 'after', edge: Side) {
     layout: true,
     anchor: nodeId,
   });
-  startEditingNode(created, { isNew: true });
+  startEditingNode(created, { isNew: true, branchOf: nodeId });
 }
 
 // ---------------------------------------------------------------------------

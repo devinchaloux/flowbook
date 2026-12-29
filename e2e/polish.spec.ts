@@ -208,7 +208,7 @@ test.describe('Editor polish', () => {
     const hint = page.getByText('adds the next step');
     const branch = page.getByText('adds a branch from it');
     await expect(hint).toBeVisible();
-    await expect(branch).toHaveCount(0);
+    await expect(branch).toBeVisible();
     await page.keyboard.press('Enter');
     await expect(page.getByText('finishes and adds the next step')).toBeVisible();
     await typeLabel(page, 'Set lead status');

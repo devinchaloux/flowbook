@@ -789,18 +789,23 @@ kbd {
   transform: translateX(-50%);
   min-width: 22px;
   height: 22px;
-  padding: 0 6px;
+  padding: 0 3px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   justify-content: center;
   border-radius: 11px;
   font-size: 12px;
   font-weight: 700;
   line-height: 1;
+  white-space: nowrap;
   background: var(--panel);
   color: var(--muted);
   border: 1px solid var(--line);
   z-index: 1;
 }
 .branch-toggle.closed {
+  padding: 0 6px 0 9px;
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-ink);

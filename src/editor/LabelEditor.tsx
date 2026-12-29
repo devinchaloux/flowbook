@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  addAnotherBranch,
   addChildOfSelection,
+  branchingFrom,
   cancelEditing,
   commitEditing,
   currentLabel,
@@ -24,7 +26,8 @@ function nextBlank(el: HTMLTextAreaElement): boolean {
 
 /**
  * Inline label editor for nodes and connectors.
- * Enter: done. Shift+Enter: new line. Tab: the next ___ blank, if any, else done + add child.
+ * Enter: done. Shift+Enter: new line. Tab: the next ___ blank, if any, else done + add child
+ * (from a branch left blank, one more branch beside it).
  * Escape: cancel.
  */
 export function LabelEditor({
@@ -116,6 +119,11 @@ export function LabelEditor({
           e.preventDefault();
         } else if (e.key === 'Tab' && kind === 'node') {
           e.preventDefault();
+          const parent = branchingFrom();
+          if (parent && !e.shiftKey) {
+            addAnotherBranch(parent);
+            return;
+          }
           // A question that just became a decision goes on to its Yes branch.
           const yes = commitEditing();
           if (e.shiftKey) selectParentOf(id);
