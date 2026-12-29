@@ -2,11 +2,11 @@ import { Plus } from 'lucide-react';
 import { Panel } from '@xyflow/react';
 import type { SheetData } from '../format';
 import { isContainer } from '../model/containers';
-import { childrenOf, findNode } from '../model/graph';
+import { findNode } from '../model/graph';
 import { modKey } from '../shared/useCanvasZoom';
 import { useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
-import { separateFlowLabel, startSeparateFlow } from './commands';
+import { branchingFrom, separateFlowLabel, startSeparateFlow } from './commands';
 import { focusCanvas } from './canvasHandle';
 
 /** A key and what it does right now, most useful first: narrow canvases drop the last ones. */
@@ -15,12 +15,14 @@ type Hint = [key: string, does: string];
 function useHints(sheet: SheetData): Hint[] {
   const { nodes, edges } = useEditor((s) => s.selection);
   const editing = useEditor((s) => s.editing?.kind);
+  // Read again as the label is typed: that changes what Tab does.
+  const branching = editing === 'node' && branchingFrom() !== null;
   const dragSelects = useUi((s) => s.dragSelects);
   const free = sheet.layoutMode === 'freeform';
   if (editing === 'node')
     return [
       ['Enter', 'finishes'],
-      ['Tab', 'finishes and adds the next step'],
+      ['Tab', branching ? 'adds another branch' : 'finishes and adds the next step'],
       ['Esc', 'cancels'],
     ];
   if (editing)
@@ -59,8 +61,7 @@ function useHints(sheet: SheetData): Hint[] {
     ];
   return [
     ['Enter', 'adds the next step'],
-    // With nothing after the step yet, its first branch is the next step.
-    ...(childrenOf(sheet, step.id).length ? ([['Tab', 'adds a branch from it']] as Hint[]) : []),
+    ['Tab', 'adds a branch from it'],
     ['F2', 'edits the label'],
     free ? ['Arrows', 'move it'] : ['/', 'changes the type'],
   ];

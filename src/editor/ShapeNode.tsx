@@ -106,7 +106,7 @@ export const ShapeNode = memo(function ShapeNode({ id, data, selected }: NodePro
           hidden={hidden}
           collapsed={hidden > 0}
           className={direction === 'right' ? 'to-right' : ''}
-          title={`${hidden ? 'Expand' : 'Collapse'} this branch (${modKey}+.)`}
+          tip={`${hidden ? 'Show' : 'Hide'} what comes after (${modKey}+.)`}
           onToggle={() => toggleBranches([id])}
         />
       )}
