@@ -3,6 +3,7 @@ import type { PaletteColor } from '../format';
 import { collapsibleSteps } from '../model/branches';
 import { isContainer } from '../model/containers';
 import { findNode } from '../model/graph';
+import { arrowsOf } from '../shared/edgeGeometry';
 import { typeIcon, type IconName } from '../shared/iconPaths';
 import { Icon } from '../shared/icons';
 import { stepTypeGroups } from '../shared/stepTypes';
@@ -18,6 +19,7 @@ import {
   separateFlowLabel,
   startSeparateFlow,
   branchAction,
+  canFlip,
   canSelectWorkflow,
   collapseAll,
   copySelectionToClipboard,
@@ -25,6 +27,7 @@ import {
   duplicateSelection,
   expandAll,
   boxFlow,
+  flipConnector,
   flowToBox,
   groupSelection,
   insertOnConnector,
@@ -34,6 +37,7 @@ import {
   pasteFromClipboard,
   selectAll,
   selectWorkflow,
+  setArrowsOfSelection,
   setColorOfSelection,
   setLineOfSelection,
   startEditingEdge,
@@ -42,6 +46,9 @@ import {
   toggleBranches,
   ungroupSelection,
 } from './commands';
+import { LinePreview } from './LinePreview';
+import { arrowNames, keysOf, lineNames } from './lineNames';
+import { Choice } from './ToolMenu';
 import { copyPicture } from './copyPicture';
 
 const close = () => useUi.getState().set({ contextMenu: null });
@@ -190,6 +197,8 @@ export function CanvasContextMenu({ menu, zoom }: { menu: ContextMenuState; zoom
     const edgeId = selection.edges[0];
     const edge = sheet.edges.find((e) => e.id === edgeId);
     const line = edge?.style?.line ?? 'solid';
+    const arrows = arrowsOf(edge);
+    const edgeCount = selection.edges.length;
     content = (
       <>
         {edgeId && selection.edges.length === 1 && (
@@ -198,22 +207,31 @@ export function CanvasContextMenu({ menu, zoom }: { menu: ContextMenuState; zoom
             <Item label="Edit label" keys="F2" onSelect={() => startEditingEdge(edgeId)} />
           </>
         )}
+        {edge && edgeCount === 1 && canFlip(sheet, edge) && (
+          <Item label="Flip direction" onSelect={() => flipConnector(edge.id)} />
+        )}
+        <Separator />
         <div role="group" aria-label="Line style">
-          {(['solid', 'dashed', 'dotted'] as const).map((style) => (
-            <button
-              key={style}
-              role="menuitemradio"
-              aria-checked={line === style}
-              tabIndex={-1}
-              onClick={run(() => setLineOfSelection(style))}
-            >
-              <span>
-                <span className="menu-check" aria-hidden>
-                  {line === style ? '✓' : ''}
-                </span>
-                {style[0]!.toUpperCase() + style.slice(1)} line
-              </span>
-            </button>
+          {keysOf(lineNames).map((l) => (
+            <Choice
+              key={l}
+              checked={line === l}
+              label={`${lineNames[l]} line`}
+              picture={<LinePreview line={l} />}
+              onSelect={run(() => setLineOfSelection(l))}
+            />
+          ))}
+        </div>
+        <Separator />
+        <div role="group" aria-label="Arrow">
+          {keysOf(arrowNames).map((a) => (
+            <Choice
+              key={a}
+              checked={arrows === a}
+              label={arrowNames[a]}
+              picture={<LinePreview arrows={a} />}
+              onSelect={run(() => setArrowsOfSelection(a))}
+            />
           ))}
         </div>
         <Separator />

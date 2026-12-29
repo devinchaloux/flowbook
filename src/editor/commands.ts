@@ -1,4 +1,5 @@
 import {
+  type FlowEdgeData,
   createSheet,
   HUBSPOT_LIMITS,
   type ContainerStyle,
@@ -75,6 +76,7 @@ import {
   inferActionType,
   type ActionType,
 } from '../shared/hubspot';
+import { arrowsOf, type Arrows } from '../shared/edgeGeometry';
 import { webLink } from '../shared/webLink';
 
 type LineStyle = 'solid' | 'dashed' | 'dotted';
@@ -850,6 +852,41 @@ export function setLineOfSelection(line: LineStyle) {
   store().editSheet((s) => {
     for (const e of s.edges) if (ids.has(e.id)) e.style = { ...e.style, line };
   });
+}
+
+/** Arrowheads on the selected connectors: where they lead, at both ends, or none. */
+export function setArrowsOfSelection(arrows: Arrows) {
+  const ids = new Set(store().selection.edges);
+  if (ids.size === 0) return;
+  store().editSheet((s) => {
+    for (const e of s.edges) {
+      if (!ids.has(e.id)) continue;
+      const style = { ...e.style };
+      if (arrows === 'end') delete style.arrows;
+      else style.arrows = arrows;
+      e.style = style;
+    }
+  });
+}
+
+/**
+ * Whether turning a connector around would show: not without exactly one arrowhead, and not
+ * when another connector already leads back.
+ */
+export function canFlip(sheet: SheetData, edge: FlowEdgeData): boolean {
+  return (
+    arrowsOf(edge) === 'end' &&
+    !sheet.edges.some((e) => e.source === edge.target && e.target === edge.source)
+  );
+}
+
+/**
+ * Turn a connector around, so that the step it led to now leads to the other. The order of the
+ * flow really changes, so what readers follow, the list and the layout all agree with the arrow.
+ */
+export function flipConnector(edgeId: string) {
+  const edge = getActiveSheet()?.edges.find((e) => e.id === edgeId);
+  if (edge) reconnect(edgeId, edge.target, edge.source);
 }
 
 // ---------------------------------------------------------------------------
