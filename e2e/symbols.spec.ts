@@ -41,6 +41,38 @@ test.describe('flowchart symbols', () => {
     await expect(step).toHaveClass(/symbol-subprocess/);
   });
 
+  test('the collapse arrow keeps clear of every "+" on each symbol', async ({ page }) => {
+    await newWorkbook(page);
+    await page.keyboard.press('Enter');
+    await typeLabel(page, 'Go');
+    await page.keyboard.press('Enter');
+    await typeLabel(page, 'Next');
+    await still(page);
+    const symbols = [
+      ...['Subprocess', 'Input / output', 'Document', 'Multiple documents', 'Database'],
+      ...['Manual step', 'Manual input', 'Preparation', 'Wait'],
+      ...['On-page reference', 'Off-page reference'],
+    ];
+    await node(page, 'Go').click();
+    for (const symbol of symbols) {
+      await useTool(page, /^Type:/, symbol);
+      await still(page);
+      await node(page, 'Go').hover();
+      const toggle = page.getByRole('button', { name: 'Hide the steps under Go' });
+      await expect(toggle).toHaveCSS('opacity', '1');
+      const t = (await toggle.boundingBox())!;
+      for (const p of await node(page, 'Go').locator('.quick-add span').all()) {
+        const b = (await p.boundingBox())!;
+        const apart =
+          t.x >= b.x + b.width ||
+          b.x >= t.x + t.width ||
+          t.y >= b.y + b.height ||
+          b.y >= t.y + t.height;
+        expect(apart, symbol).toBe(true);
+      }
+    }
+  });
+
   test('an outline follows its text, and clients see the same one', async ({ page }) => {
     await newWorkbook(page);
     await page.keyboard.press('Enter');

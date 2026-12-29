@@ -128,7 +128,11 @@ test.describe('sharing with clients', () => {
         'EMEA queue',
         'APAC queue',
       ]);
-    await expect(client.locator('.branch-toggle.closed')).toHaveText(['+4', '+4', '+1']);
+    await expect(client.locator('.branch-toggle.closed')).toHaveText([
+      '4 more',
+      '4 more',
+      '1 more',
+    ]);
     await expect(client.locator('.viewer-header')).toContainText('Studio North');
     await expect(client.locator('.viewer-header')).toContainText('Northwind Traders');
 

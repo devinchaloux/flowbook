@@ -55,6 +55,8 @@ export interface Editing {
    * added from, so the step you clicked doesn't slide around as you type.
    */
   anchor?: string;
+  /** The step this one was added to as a branch: Tab, while it is blank, adds one more there. */
+  branchOf?: string;
   /** An action nobody had picked yet: what it does is read from the label as it is typed. */
   guessAction?: boolean;
   /** The step as it was, to tell whether its HubSpot fields came from its old label. */

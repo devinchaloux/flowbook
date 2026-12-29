@@ -17,6 +17,7 @@ import {
   type NodeProps,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { FlowEdgeData, FlowNodeData, LayoutDirection, SheetData } from '../format';
 import { groupBoxes, routeEdges, type EdgeRoute } from '../layout/edgeRoutes';
@@ -174,7 +175,14 @@ const ViewContainer = memo(function ViewContainer({
         toggle(node.id);
       }}
     >
-      {closed !== null ? `+${closed}` : '−'}
+      {closed !== null ? (
+        <>
+          Open
+          <ChevronDown size={13} strokeWidth={2.5} aria-hidden />
+        </>
+      ) : (
+        <ChevronUp size={14} strokeWidth={2.5} aria-hidden />
+      )}
     </button>
   );
   return (

@@ -588,7 +588,7 @@ label.check {
     display: none;
   }
 }
-@container canvas (max-width: 1080px) {
+@container canvas (max-width: 1200px) {
   .quick-keys .keys span:nth-of-type(n + 3) {
     display: none;
   }
@@ -1660,28 +1660,47 @@ dialog.settings[aria-label='Settings'] .tab-panel {
 }
 
 /*
- * Collapse and expand on a step. "−" shows on the step being pointed at or selected, tucked
- * beside the "+" that adds the next step; collapsed, "+7" takes that "+"'s place and stays.
+ * Collapse and expand on a step. The chevron shows on the step being pointed at or selected, at
+ * its lower right corner, away from every "+" and quieter than they are; collapsed, "7 more"
+ * takes the place of the "+" that adds the next step, and stays.
  */
 .canvas .branch-toggle {
   z-index: 2;
 }
 .canvas .branch-toggle:not(.closed) {
-  left: calc(50% + 28px);
-  border: 1.5px solid var(--accent);
-  color: var(--accent-text);
+  left: auto;
+  right: 8px;
+  transform: none;
+  border-radius: 6px;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.12s;
 }
-.canvas .branch-toggle.to-right {
+/* A diamond has no corner there: on the middle of its lower right edge. */
+.canvas .shape-diamond .branch-toggle:not(.closed) {
+  right: 25%;
+  bottom: 25%;
+  transform: translate(50%, 50%);
+}
+.canvas .shape-diamond.long .branch-toggle:not(.closed) {
+  right: 12%;
+  bottom: 0;
+}
+/* References are small and have no corner either: out past it, clear of both "+". */
+.canvas :is(.symbol-onPage, .symbol-offPage) .branch-toggle:not(.closed) {
+  right: -8px;
+  bottom: -8px;
+}
+.canvas .symbol-onPage.long .branch-toggle:not(.closed) {
+  right: 15%;
+  bottom: 15%;
+  transform: translate(50%, 50%);
+}
+.canvas .branch-toggle.closed.to-right {
   left: auto;
   right: 0;
   bottom: 50%;
   transform: translate(50%, 50%);
-}
-.canvas .branch-toggle.to-right:not(.closed) {
-  bottom: calc(50% - 26px);
 }
 .canvas .react-flow__node:hover .branch-toggle,
 .canvas .react-flow__node.selected .branch-toggle,
@@ -1689,7 +1708,7 @@ dialog.settings[aria-label='Settings'] .tab-panel {
   opacity: 1;
   pointer-events: auto;
 }
-/* Like "+": pointing at another step, only that one shows its "−". */
+/* Like "+": pointing at another step, only that one shows its chevron. */
 .canvas
   .react-flow:has(.react-flow__node:not(.selected):hover)
   .shape.selected
@@ -1699,7 +1718,29 @@ dialog.settings[aria-label='Settings'] .tab-panel {
 .canvas .branch-toggle.closed,
 .canvas .branch-toggle:not(.closed):hover {
   background: var(--accent);
+  border-color: var(--accent);
   color: #fff;
+}
+/* What it does, as soon as it is pointed at, like the "+" tips. */
+.canvas .branch-toggle:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  translate: -50%;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: #1d2433;
+  color: #fff;
+  font:
+    500 12px/1.4 system-ui,
+    sans-serif;
+  pointer-events: none;
+  scale: calc(1 / var(--zoom, 1));
+  transform-origin: top;
+}
+.react-flow__node:has(.branch-toggle:hover) {
+  z-index: 1001 !important;
 }
 
 /* Alignment guides while dragging on a Freeform sheet */
