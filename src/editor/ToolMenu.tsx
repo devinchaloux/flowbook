@@ -138,11 +138,14 @@ export function Choice({
   checked,
   label,
   icon,
+  picture,
   onSelect,
 }: {
   checked: boolean;
   label: string;
   icon?: IconName | null;
+  /** A small drawing of the choice, in place of an icon. */
+  picture?: ReactNode;
   onSelect: () => void;
 }) {
   return (
@@ -151,6 +154,7 @@ export function Choice({
         {checked ? '✓' : ''}
       </span>
       {icon && <Icon name={icon} />}
+      {picture}
       {label}
     </button>
   );

@@ -1561,6 +1561,19 @@ dialog.settings[aria-label='Settings'] .tab-panel {
   justify-content: flex-start;
   text-align: left;
 }
+/* Connector choices show the line itself, so the words beside it can't be misread. */
+.line-preview,
+.tool-menu .flip {
+  flex: none;
+  color: var(--muted);
+}
+.tool-menu .line-preview,
+.context-menu .line-preview {
+  margin-right: 6px;
+}
+.tool-menu .flip {
+  margin: 0 12px 0 6px;
+}
 .tool-menu .menu-swatches {
   display: grid;
   grid-template-columns: repeat(5, 28px);

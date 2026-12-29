@@ -2,7 +2,6 @@ import {
   BaseEdge,
   EdgeLabelRenderer,
   Handle,
-  MarkerType,
   MiniMap,
   Panel,
   Position,
@@ -40,7 +39,7 @@ import {
 } from '../model/visibility';
 import { BranchToggle } from '../shared/BranchToggle';
 import { ContainerView } from '../shared/ContainerView';
-import { dashFor, edgeGeometry, sidesOf } from '../shared/edgeGeometry';
+import { dashFor, edgeGeometry, sidesOf, markersOf } from '../shared/edgeGeometry';
 import { Legend } from '../shared/Legend';
 import { ShapeView } from '../shared/ShapeView';
 import { stepAriaLabel } from '../shared/stepLabel';
@@ -116,7 +115,7 @@ const ViewNode = memo(function ViewNode({ data, selected }: NodeProps<ViewFlowNo
 });
 
 const ViewEdge = memo(function ViewEdge(props: EdgeProps<ViewFlowEdge>) {
-  const { id, data, markerEnd } = props;
+  const { id, data, markerStart, markerEnd } = props;
   const edge = data?.edge;
   const { path, labelX, labelY } = edgeGeometry(props, edge, data?.way);
   const state = data?.route ? ' route' : data?.dim ? ' dim' : '';
@@ -125,6 +124,7 @@ const ViewEdge = memo(function ViewEdge(props: EdgeProps<ViewFlowEdge>) {
       <BaseEdge
         id={id}
         path={path}
+        markerStart={markerStart}
         markerEnd={markerEnd}
         className={`edge-path${state}`}
         style={{ strokeDasharray: dashFor[edge?.style?.line ?? 'solid'] }}
@@ -397,7 +397,7 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
             route: !!route?.edges.has(edge.id),
             dim: !!route && !route.edges.has(edge.id),
           },
-          markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18 },
+          ...markersOf(edge),
           focusable: false,
         };
       }),

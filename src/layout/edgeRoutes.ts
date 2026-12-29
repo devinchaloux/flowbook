@@ -23,6 +23,8 @@ export interface Box {
 export interface GroupBox {
   box: Box;
   steps: ReadonlySet<string>;
+  /** About where its title is drawn, which labels keep off. */
+  title?: Box;
 }
 
 /** Out of the step to `out`, across to `lane`, along it to `into`, then across to the target. */
@@ -47,13 +49,14 @@ export interface EdgeRoute {
   facing?: Facing;
   /** Missing when the plain route is fine and only the label moves. */
   bends?: Bends;
-  /** Where the label goes, when the usual place would sit on another connector. */
+  /** Where the label goes, when that isn't the middle of the whole connector. */
   label?: { x: number; y: number };
 }
 
-/** The label's usual place: this far before the step it leads to. */
-export const LABEL_BEFORE_DOWN = 26;
-export const LABEL_BEFORE_RIGHT = 44;
+/** A label's middle stays this far from the step it leads to, clear of the arrowhead. */
+const LABEL_BEFORE_DOWN = 26;
+const LABEL_BEFORE_RIGHT = 44;
+const ARROW = 16;
 
 /** Room to keep between a rerouted connector and other steps; less if there is no other way. */
 const CLEARANCES = [8, 3];
@@ -437,23 +440,78 @@ function wayRound(edge: FlowEdgeData, near: Surroundings): Drawn | null {
 
 const LABEL_HEIGHT = 20;
 const labelWidth = (text: string) => Math.min(220, text.length * 7 + 16);
+/** A group's title, at its top left (see .container-header). */
+const TITLE_HEIGHT = 26;
+const titleWidth = (text: string) => text.length * 7 + 28;
+
+/** The other connectors that leave a line's step, and those that lead to the same one. */
+interface Kin {
+  leaving: Drawn[];
+  arriving: Drawn[];
+}
+
+function byStep(drawn: Drawn[], end: 'source' | 'target'): Map<string, Drawn[]> {
+  const lines = new Map<string, Drawn[]>();
+  for (const line of drawn) {
+    const found = lines.get(line.edge[end]);
+    if (found) found.push(line);
+    else lines.set(line.edge[end], [line]);
+  }
+  return lines;
+}
+
+/** Where a connector with no others beside it has its middle. The same as in edgeGeometry. */
+const middleOf = (from: Rect, to: Rect, bends: Bends | undefined) =>
+  bends
+    ? { a: bends.lane, b: (bends.out + bends.into) / 2 }
+    : { a: (middle(from) + middle(to)) / 2, b: (from.b2 + to.b1) / 2 };
 
 /**
- * Somewhere on the connector's own line for its label, if the usual place is on a line that
- * another connector shares: there, "No" would seem to belong to the wrong one.
+ * The middle of the part of a connector that is its own. Branches share the way out of their
+ * step, so theirs is the middle of the stretch from where they part to the step they lead to.
+ */
+function usualPlace(
+  line: Drawn,
+  from: Rect,
+  to: Rect,
+  kin: Kin,
+  down: boolean,
+): { a: number; b: number } {
+  const end = middle(to);
+  const straight = !line.bends && Math.abs(middle(from) - end) <= ALIGNED;
+  const wide = labelWidth(line.edge.label ?? '');
+  const [along, across] = down ? [LABEL_HEIGHT, wide] : [wide, LABEL_HEIGHT];
+  // A label as wide as a sidestep would hide it, and the line would seem broken.
+  const hides = !line.bends && !straight && Math.abs(middle(from) - end) <= across;
+  if (!kin.leaving.length && !hides && !(straight && kin.arriving.length))
+    return middleOf(from, to, line.bends);
+  const alongside = (others: Drawn[]) =>
+    others.flatMap((d) => d.parts).filter((p) => p.a1 === p.a2 && Math.abs(p.a1 - end) < APART);
+  let start = line.bends?.into ?? (from.b2 + to.b1) / 2;
+  if (straight) {
+    start = from.b2;
+    for (const p of alongside(kin.leaving)) if (p.b1 === from.b2) start = Math.max(start, p.b2);
+  }
+  let stop = to.b1;
+  for (const p of alongside(kin.arriving)) if (p.b2 === to.b1) stop = Math.min(stop, p.b1);
+  const least = Math.min(along / 2 + ARROW, down ? LABEL_BEFORE_DOWN : LABEL_BEFORE_RIGHT);
+  return { a: end, b: Math.min((start + stop) / 2, to.b1 - least) };
+}
+
+/**
+ * Somewhere else on the connector's own line for its label, if the usual place is on a line that
+ * another connector shares (there, "No" would seem to belong to the wrong one) or on the title of a
+ * group, which it would hide.
  */
 function labelPlace(
   line: Drawn,
-  to: Rect,
+  usual: { a: number; b: number },
   drawn: Drawn[],
   boxes: Rect[],
+  titles: Rect[],
   taken: Rect[],
   down: boolean,
-): { a: number; b: number } | null {
-  const usual = {
-    a: middle(to),
-    b: to.b1 - (down ? LABEL_BEFORE_DOWN : LABEL_BEFORE_RIGHT),
-  };
+): { a: number; b: number } {
   const others = drawn.filter((d) => d !== line);
   const around = ({ a, b }: { a: number; b: number }, wide: number, tall: number): Rect => ({
     a1: a - wide / 2,
@@ -471,9 +529,10 @@ function labelPlace(
       d.edge.target === line.edge.target &&
       d.parts.some((p) => covers(p, around(usual, 4, tall), 0)),
   );
-  if (ownsUsual && !joins && !onOther(around(usual, 4, 4))) {
+  const onTitle = (area: Rect) => titles.some((t) => covers(area, t, 2));
+  if (ownsUsual && !joins && !onOther(around(usual, 4, 4)) && !onTitle(around(usual, wide, tall))) {
     taken.push(around(usual, wide, tall));
-    return null;
+    return usual;
   }
   // Longest stretches first, each tried in the middle and then nearer its ends.
   const size = (p: Rect) => p.a2 - p.a1 + p.b2 - p.b1;
@@ -484,7 +543,7 @@ function labelPlace(
         b: part.b1 + (part.b2 - part.b1) * at,
       };
       const area = around(point, wide, tall);
-      if (onOther(area) || boxes.some((b) => covers(area, b, 2))) continue;
+      if (onOther(area) || onTitle(area) || boxes.some((b) => covers(area, b, 2))) continue;
       if (taken.some((t) => covers(area, t, 2))) continue;
       taken.push(area);
       return point;
@@ -495,7 +554,7 @@ function labelPlace(
     const [part] = [...line.parts].sort((p, q) => size(q) - size(p));
     if (part) return { a: (part.a1 + part.a2) / 2, b: (part.b1 + part.b2) / 2 };
   }
-  return null;
+  return usual;
 }
 
 /**
@@ -513,7 +572,14 @@ export function groupBoxes(
   return nodes.flatMap((node) => {
     if (node.type !== 'container' || node.containerStyle === 'lane') return [];
     const box = rects.get(node.id);
-    return box ? [{ box, steps: steps.get(node.id) ?? new Set<string>() }] : [];
+    if (!box) return [];
+    const title = {
+      x: box.x,
+      y: box.y,
+      width: Math.min(box.width, titleWidth(node.label)),
+      height: TITLE_HEIGHT,
+    };
+    return [{ box, title, steps: steps.get(node.id) ?? new Set<string>() }];
   });
 }
 
@@ -592,11 +658,26 @@ export function routeEdges(
     }
   }
 
+  const leaving = byStep(drawn, 'source');
+  const arriving = byStep(drawn, 'target');
+  const titles = groups.flatMap(({ title }) => (title ? [toRect(title, down)] : []));
   const taken: Rect[] = [];
   for (const line of drawn) {
-    const label = line.edge.label
-      ? labelPlace(line, rects.get(line.edge.target)!, drawn, all, taken, down)
-      : null;
+    const { source, target, label: text } = line.edge;
+    const from = rects.get(source)!;
+    const to = rects.get(target)!;
+    const kin = {
+      leaving: leaving.get(source)!.filter((d) => d !== line),
+      arriving: arriving.get(target)!.filter((d) => d !== line),
+    };
+    const usual = usualPlace(line, from, to, kin, down);
+    const place = text ? labelPlace(line, usual, drawn, all, titles, taken, down) : usual;
+    const plain = middleOf(from, to, line.bends);
+    // Without a label, a facing connector's toolbar goes by its middle, which edgeGeometry knows.
+    const label =
+      (line.facing && !text) || (!line.facing && place.a === plain.a && place.b === plain.b)
+        ? null
+        : place;
     if (!line.bends && !line.facing && !label) continue;
     routes.set(line.edge.id, {
       ...(line.bends ? { bends: line.bends } : {}),

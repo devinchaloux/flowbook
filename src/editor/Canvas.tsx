@@ -1,7 +1,6 @@
 import {
   Background,
   ConnectionMode,
-  MarkerType,
   MiniMap,
   Panel,
   ReactFlow,
@@ -51,7 +50,7 @@ import {
   startSheetAs,
 } from './commands';
 import { fontStackOf } from '../shared/brand';
-import { sidesOf } from '../shared/edgeGeometry';
+import { sidesOf, markersOf } from '../shared/edgeGeometry';
 import { Legend } from '../shared/Legend';
 import { useTypefaceReady } from '../shared/typefaceFiles';
 import { typefaceOf } from '../shared/typefaces';
@@ -287,7 +286,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
       targetHandle: to,
       data: { edge, way: ways.get(edge.id) },
       selected: selected.has(edge.id),
-      markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18 },
+      ...markersOf(edge),
     });
     return shown.sheet.edges.map((edge) => {
       // As with steps, a connector that looks the same isn't redrawn.
