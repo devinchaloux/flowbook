@@ -7,6 +7,7 @@ import {
   nodes,
   openSample,
   routingWorkbook,
+  shareLink,
   sheetTab,
   sheetTabs,
   test,
@@ -246,7 +247,7 @@ test.describe('PDF and pictures', () => {
     for (const label of ['Lead comes in', 'German team', 'Notify the owner', 'EMEA'])
       expect(open).toContain(`>${label}</text>`);
 
-    await dialog.getByRole('combobox', { name: 'Steps' }).selectOption('clients');
+    await dialog.getByRole('combobox', { name: 'Branches' }).selectOption('clients');
     await dialog.getByRole('button', { name: 'Save SVG…' }).click();
     await expect(dialog.getByRole('status')).toContainText('Saved');
     const first = await files.read('Northwind routing - Lead routing.svg');
@@ -263,6 +264,38 @@ test.describe('PDF and pictures', () => {
     const size = pngSize(await files.bytes('Northwind routing - Lead routing.png'));
     expect(size.width).toBeGreaterThan(400);
     expect(size.height).toBeGreaterThan(300);
+  });
+
+  test('arrowheads and line styles look the same in a picture and to clients', async ({
+    page,
+    files,
+  }) => {
+    const file = JSON.parse(routingWorkbook());
+    const sheet = file.sheets[0];
+    sheet.nodes = sheet.nodes.slice(0, 5);
+    // Four connectors: one plain, then both ways, none, and one from a newer Flowbook.
+    sheet.edges = sheet.edges.slice(0, 4);
+    sheet.edges[1].style = { arrows: 'both', line: 'dashed' };
+    sheet.edges[2].style = { arrows: 'none', line: 'dotted' };
+    sheet.edges[3].style = { arrows: 'from-the-future' };
+    await openSample(page, files, 'Arrows.flowbook', JSON.stringify(file), 'Lead routing');
+    await page.getByRole('button', { name: 'Export…' }).click();
+    const dialog = exporting(page);
+    await dialog.getByRole('radio', { name: 'SVG' }).check();
+    await dialog.getByRole('button', { name: 'Save SVG…' }).click();
+    await expect(dialog.getByRole('status')).toContainText('Saved');
+    const svg = await files.read('Northwind routing - Lead routing.svg');
+    // Arrowheads are the only triangles.
+    expect(svg.match(/<polygon points="\S+ \S+ \S+"/g)).toHaveLength(4);
+    expect(svg.match(/stroke-dasharray/g)).toHaveLength(2);
+    await page.keyboard.press('Escape');
+
+    const link = await shareLink(page);
+    await page.goto('about:blank');
+    await page.goto(link);
+    await expect(page.locator('.edge-path')).toHaveCount(4);
+    await expect(page.locator('.edge-path[marker-end^="url"]')).toHaveCount(3);
+    await expect(page.locator('.edge-path[marker-start^="url"]')).toHaveCount(1);
   });
 
   test('Export previews the PDF page by page, and the picture, before saving', async ({

@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, type ComponentProps } from 'react';
 import {
   BranchKind,
   DelayKind,
@@ -32,6 +32,7 @@ import {
   type HubspotKey,
 } from '../shared/hubspot';
 import { nodeTypeInfo } from '../shared/theme';
+import { usedElsewhere } from '../shared/workbookSummary';
 
 const NEW_SHEET = '__new__';
 
@@ -177,8 +178,12 @@ function NodeDetails({ node, sheet }: { node: FlowNodeData; sheet: SheetData }) 
   return (
     <div className="details-body">
       <label>
-        Notes
+        <span className="label-row">
+          Notes <span>Clients see this</span>
+        </span>
         <textarea
+          aria-label="Notes"
+          aria-description="Clients see this"
           rows={6}
           value={node.details}
           maxLength={LIMITS.details}
@@ -251,7 +256,7 @@ function NodeDetails({ node, sheet }: { node: FlowNodeData; sheet: SheetData }) 
       </div>
       {containers.length > 0 && (
         <label>
-          Container
+          In group or swimlane
           <select
             value={containerIdOf(sheet, node) ?? ''}
             onChange={(e) => moveToContainer(node.id, e.target.value || null)}
@@ -276,7 +281,7 @@ function NodeDetails({ node, sheet }: { node: FlowNodeData; sheet: SheetData }) 
             })
           }
         />
-        Start collapsed for clients
+        Hide the steps after this one until clients open them
       </label>
     </div>
   );
@@ -341,15 +346,40 @@ function ContainerDetails({
             })
           }
         />
-        Start closed for clients
+        Show this closed until clients open it
       </label>
-      <p className="hint">Clients can close a group into a single step, and open it again.</p>
+      <p className="hint">
+        Closed, a {lane ? 'swimlane' : 'group'} looks like a single step. Clients can open and close
+        it.
+      </p>
       <div className="actions">
         <button onClick={ungroupSelection} title="Remove the box, keep the steps (Ctrl/⌘+Shift+G)">
           Ungroup
         </button>
       </div>
     </div>
+  );
+}
+
+/** A text field that suggests the names the workbook already uses in fields like it. */
+function SuggestingInput({
+  node,
+  field,
+  ...input
+}: { node: FlowNodeData; field: HubspotKey } & ComponentProps<'input'>) {
+  const file = useEditor((s) => s.doc?.file);
+  const names = useMemo(() => (file ? usedElsewhere(file, node, field) : []), [file, node, field]);
+  return (
+    <>
+      <input {...input} list={names.length ? `used-${field}` : undefined} />
+      {names.length > 0 && (
+        <datalist id={`used-${field}`}>
+          {names.map((name) => (
+            <option key={name} value={name} />
+          ))}
+        </datalist>
+      )}
+    </>
   );
 }
 
@@ -385,7 +415,7 @@ function HubspotFields({ node, edit }: { node: FlowNodeData; edit: NodeEdit }) {
                   checked={!!h.reenrollment}
                   onChange={(e) => set(key, e.target.checked)}
                 />
-                Re-enrollment on
+                Records can enroll more than once
               </label>
             );
           case 'branchKind':
@@ -457,7 +487,9 @@ function HubspotFields({ node, edit }: { node: FlowNodeData; edit: NodeEdit }) {
             return (
               <label key={key}>
                 {key === 'delay' ? 'How long' : hubspotFieldLabel(node, key)}
-                <input
+                <SuggestingInput
+                  node={node}
+                  field={key}
                   value={text(key)}
                   maxLength={HUBSPOT_LIMITS[key]}
                   placeholder={hubspotPlaceholder(node, key)}

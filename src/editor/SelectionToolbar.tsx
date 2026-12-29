@@ -1,5 +1,15 @@
 import { useViewportStore } from '@xyflow/react';
-import { ALargeSmall, Group, Link2, NotebookPen, Plus, Tag, Trash2, Ungroup } from 'lucide-react';
+import {
+  ALargeSmall,
+  ArrowLeftRight,
+  Group,
+  Link2,
+  NotebookPen,
+  Plus,
+  Tag,
+  Trash2,
+  Ungroup,
+} from 'lucide-react';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -14,16 +24,21 @@ import { findNode } from '../model/graph';
 import { typeIcon } from '../shared/iconPaths';
 import { stepTypeGroups } from '../shared/stepTypes';
 import { defaultColor, nodeTypeInfo, paletteColors, paletteNames } from '../shared/theme';
+import { arrowsOf } from '../shared/edgeGeometry';
 import { modKey } from '../shared/useCanvasZoom';
 import { useActiveSheet, useEditor, useShownSheet } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
 import { placeToolbar, type Box } from './toolbarPlacement';
 import { ActionPicker } from './ActionPicker';
 import { byPointer, focusCanvas } from './canvasHandle';
+import { LinePreview } from './LinePreview';
+import { arrowNames, keysOf, lineNames, shapeNames } from './lineNames';
 import { Choice, ToolMenu } from './ToolMenu';
 import {
+  canFlip,
   commitEditing,
   deleteSelection,
+  flipConnector,
   groupSelection,
   insertOnConnector,
   linkTitleFor,
@@ -31,6 +46,7 @@ import {
   openDetails,
   openLinkedSheet,
   resumeNaming,
+  setArrowsOfSelection,
   setColorOfSelection,
   setLineOfSelection,
   setLinkOf,
@@ -405,7 +421,7 @@ export function StepToolbar() {
   );
 }
 
-/** Floats beside the selected connector: its label, line and shape. */
+/** Floats beside the selected connector: its label, line, arrowheads and shape. */
 export function ConnectorToolbar({ edge, x, y }: { edge: FlowEdgeData; x: number; y: number }) {
   const only = useEditor(
     (s) =>
@@ -418,12 +434,7 @@ export function ConnectorToolbar({ edge, x, y }: { edge: FlowEdgeData; x: number
   const menuOpen = useUi((s) => s.contextMenu !== null);
   const line = edge.style?.line ?? 'solid';
   const shape = edge.style?.shape ?? 'orthogonal';
-  const lines = { solid: 'Solid', dashed: 'Dashed', dotted: 'Dotted' } as const;
-  const shapeNames = {
-    orthogonal: 'Right angles',
-    straight: 'Straight',
-    curved: 'Curved',
-  } as const;
+  const arrows = arrowsOf(edge);
   // Edges are drawn inside the panned and zoomed layer; the toolbar floats over the canvas.
   const canvas = only && !menuOpen ? document.querySelector('.canvas > .react-flow') : null;
   if (!canvas || !sheet) return null;
@@ -442,13 +453,23 @@ export function ConnectorToolbar({ edge, x, y }: { edge: FlowEdgeData; x: number
           <Tag size={ICON} aria-hidden />
           {edge.label ? 'Edit label' : 'Add label'}
         </button>
-        <ToolMenu name="Line" title={`Line: ${lines[line]}`} label={lines[line]}>
+        <ToolMenu
+          name="Line"
+          title={`Line: ${lineNames[line]}`}
+          label={
+            <>
+              Line
+              <LinePreview line={line} />
+            </>
+          }
+        >
           {(close) =>
-            (Object.keys(lines) as (keyof typeof lines)[]).map((l) => (
+            keysOf(lineNames).map((l) => (
               <Choice
                 key={l}
                 checked={l === line}
-                label={lines[l]}
+                label={lineNames[l]}
+                picture={<LinePreview line={l} />}
                 onSelect={() => {
                   setLineOfSelection(l);
                   close();
@@ -457,13 +478,67 @@ export function ConnectorToolbar({ edge, x, y }: { edge: FlowEdgeData; x: number
             ))
           }
         </ToolMenu>
-        <ToolMenu name="Shape" title={`Shape: ${shapeNames[shape]}`} label={shapeNames[shape]}>
+        <ToolMenu
+          name="Arrow"
+          title={`Arrow: ${arrowNames[arrows]}`}
+          label={
+            <>
+              Arrow
+              <LinePreview arrows={arrows} />
+            </>
+          }
+        >
+          {(close) => (
+            <>
+              {keysOf(arrowNames).map((a) => (
+                <Choice
+                  key={a}
+                  checked={a === arrows}
+                  label={arrowNames[a]}
+                  picture={<LinePreview arrows={a} />}
+                  onSelect={() => {
+                    setArrowsOfSelection(a);
+                    close();
+                  }}
+                />
+              ))}
+              {canFlip(sheet, edge) && (
+                <>
+                  <div role="separator" className="menu-separator" />
+                  <button
+                    role="menuitem"
+                    tabIndex={-1}
+                    onClick={() => {
+                      close();
+                      flipConnector(edge.id);
+                    }}
+                  >
+                    <span className="menu-check" aria-hidden />
+                    <ArrowLeftRight size={ICON} className="flip" aria-hidden />
+                    Flip direction
+                  </button>
+                </>
+              )}
+            </>
+          )}
+        </ToolMenu>
+        <ToolMenu
+          name="Shape"
+          title={`Shape: ${shapeNames[shape]}`}
+          label={
+            <>
+              Shape
+              <LinePreview shape={shape} />
+            </>
+          }
+        >
           {(close) =>
-            (Object.keys(shapeNames) as (keyof typeof shapeNames)[]).map((k) => (
+            keysOf(shapeNames).map((k) => (
               <Choice
                 key={k}
                 checked={k === shape}
                 label={shapeNames[k]}
+                picture={<LinePreview shape={k} />}
                 onSelect={() => {
                   setShapeOfSelection(k);
                   close();

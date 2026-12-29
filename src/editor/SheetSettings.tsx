@@ -32,7 +32,7 @@ export function SheetSettings({ sheet }: { sheet: SheetData }) {
         />
       </label>
       <label>
-        Kind
+        Kind of diagram
         <select
           value={sheet.kind}
           onChange={(e) => edit('kind', (s) => (s.kind = e.target.value as SheetKind))}
@@ -61,9 +61,9 @@ export function SheetSettings({ sheet }: { sheet: SheetData }) {
           <option value="right">{directionNames.right}</option>
         </select>
       </label>
-      <h3>Client view</h3>
+      <h3>What clients see first</h3>
       <label>
-        Start with branches
+        When clients open this sheet
         <select
           value={sheet.collapseBelowLevel ?? ''}
           onChange={(e) =>
@@ -74,17 +74,17 @@ export function SheetSettings({ sheet }: { sheet: SheetData }) {
             })
           }
         >
-          <option value="">All open</option>
+          <option value="">Show every step</option>
           {[1, 2, 3, 4, 5].map((level) => (
             <option key={level} value={level}>
-              Closed after level {level}
+              {level === 1 ? 'Show only the first step' : `Show the first ${level} levels`}
             </option>
           ))}
         </select>
       </label>
       <p className="hint">
-        Clients start with an overview and open branches themselves. To close a single step’s
-        branch, select it and tick “Start collapsed for clients”.
+        Clients open the rest themselves. To hide only what comes after one step, open that step’s
+        details and tick “Hide the steps after this one until clients open them”.
       </p>
       <LegendSettings sheet={sheet} edit={edit} />
       <h3>Header shown to readers</h3>

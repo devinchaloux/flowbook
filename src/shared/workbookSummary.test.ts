@@ -8,7 +8,14 @@ import {
 } from '../format';
 import { makeNode } from '../model/graph';
 import { makeDeliverable } from '../share/deliverable';
-import { assetsOf, gapsOf, openQuestionsOf, toTable, triggersOf } from './workbookSummary';
+import {
+  assetsOf,
+  gapsOf,
+  openQuestionsOf,
+  toTable,
+  triggersOf,
+  usedElsewhere,
+} from './workbookSummary';
 
 const step = (
   type: FlowNodeData['type'],
@@ -180,4 +187,33 @@ it('tables paste as one row per line, and never as formulas', () => {
       ['=1+1', ''],
     ]),
   ).toBe("a b\tc d\n'=1+1\t");
+});
+
+describe('names used elsewhere', () => {
+  const set = (label: string) =>
+    step('hubspot.action', label, { hubspot: { actionType: 'Set property' } });
+
+  it('suggests properties, most used first, and the values one was set to', () => {
+    const here = step('hubspot.action', 'Set property', {
+      hubspot: { actionType: 'Set property', property: 'lead_status' },
+    });
+    const file = workbook(
+      ['A', [here, set('Set property: Lead status = New'), set('Set property: Region = EMEA')]],
+      ['B', [set('Set property: Lead Status = Open')]],
+    );
+    expect(usedElsewhere(file, here, 'property')).toEqual(['Lead status', 'Region']);
+    expect(usedElsewhere(file, here, 'value')).toEqual(['New', 'Open']);
+    expect(usedElsewhere(file, here, 'due')).toEqual([]);
+  });
+
+  it('suggests lists to a step about a list, not properties', () => {
+    const here = step('hubspot.action', 'Remove from list', {
+      hubspot: { actionType: 'Remove from list' },
+    });
+    const file = workbook([
+      'A',
+      [here, set('Set property: Region = EMEA'), step('hubspot.action', 'Add to list: Newsletter')],
+    ]);
+    expect(usedElsewhere(file, here, 'value')).toEqual(['Newsletter']);
+  });
 });

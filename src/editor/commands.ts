@@ -1,4 +1,5 @@
 import {
+  type FlowEdgeData,
   createSheet,
   HUBSPOT_LIMITS,
   type ContainerStyle,
@@ -75,6 +76,7 @@ import {
   inferActionType,
   type ActionType,
 } from '../shared/hubspot';
+import { arrowsOf, type Arrows } from '../shared/edgeGeometry';
 import { webLink } from '../shared/webLink';
 
 type LineStyle = 'solid' | 'dashed' | 'dotted';
@@ -852,6 +854,41 @@ export function setLineOfSelection(line: LineStyle) {
   });
 }
 
+/** Arrowheads on the selected connectors: where they lead, at both ends, or none. */
+export function setArrowsOfSelection(arrows: Arrows) {
+  const ids = new Set(store().selection.edges);
+  if (ids.size === 0) return;
+  store().editSheet((s) => {
+    for (const e of s.edges) {
+      if (!ids.has(e.id)) continue;
+      const style = { ...e.style };
+      if (arrows === 'end') delete style.arrows;
+      else style.arrows = arrows;
+      e.style = style;
+    }
+  });
+}
+
+/**
+ * Whether turning a connector around would show: not without exactly one arrowhead, and not
+ * when another connector already leads back.
+ */
+export function canFlip(sheet: SheetData, edge: FlowEdgeData): boolean {
+  return (
+    arrowsOf(edge) === 'end' &&
+    !sheet.edges.some((e) => e.source === edge.target && e.target === edge.source)
+  );
+}
+
+/**
+ * Turn a connector around, so that the step it led to now leads to the other. The order of the
+ * flow really changes, so what readers follow, the list and the layout all agree with the arrow.
+ */
+export function flipConnector(edgeId: string) {
+  const edge = getActiveSheet()?.edges.find((e) => e.id === edgeId);
+  if (edge) reconnect(edgeId, edge.target, edge.source);
+}
+
 // ---------------------------------------------------------------------------
 // Selection and navigation
 
@@ -991,6 +1028,13 @@ export function movingBranches(sheet: SheetData, ids: string[], move: () => void
 export function goTo(sheetId: string, nodeId?: string) {
   if (store().activeSheetId !== sheetId) store().setActiveSheet(sheetId);
   if (nodeId) store().select({ nodes: [nodeId], edges: [] });
+}
+
+/** The sheet after this one, or before it. Stops at either end. */
+export function goToNextSheet(by: 1 | -1) {
+  const sheets = store().doc?.file.sheets ?? [];
+  const next = sheets[sheets.findIndex((s) => s.id === getActiveSheet()?.id) + by];
+  if (next) store().setActiveSheet(next.id);
 }
 
 /** Open the sheet a step links to, remembering where to come back to. */

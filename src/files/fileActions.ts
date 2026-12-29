@@ -27,6 +27,7 @@ import {
   FileChangedError,
   forgetRecent,
   hasPermission,
+  openDropped,
   openFromInput,
   openLaunched,
   openRecent,
@@ -42,6 +43,7 @@ import {
   type SavedFile,
 } from './fileAccess';
 import { deleteDraft, draftHandle, getDraft, saveDraft, type RecoveryDraft } from './recovery';
+import { forgetOldVersions, forgetVersions, keepVersion, versionText } from './versions';
 
 /** New, open, save and recover, as used by the top bar, shortcuts and start screen. */
 
@@ -156,7 +158,14 @@ export async function replaceDoc(doc: OpenDoc): Promise<void> {
   const old = editor().doc;
   const gone = old && isDirty(old) ? old.file.workbook.id : null;
   editor().openDoc(doc);
-  if (gone) await deleteDraft(gone);
+  if (!old || !gone) return;
+  // Changes to a file can still be had back from its earlier versions. A workbook that was
+  // never saved goes altogether: that is what was chosen, and nothing would lead back to it.
+  // Without a file to save back to, one that was opened or downloaded still counts as saved.
+  const saved = hasHome(old) || old.diskText !== null || !!old.savedAt;
+  if (saved) await rememberVersion(old.file, old.fileName, { fixed: true });
+  else if (gone !== doc.file.workbook.id) await forgetVersions(gone).catch(() => undefined);
+  await deleteDraft(gone);
 }
 
 /** Changes to this file that were never saved, if the person wants them back. */
@@ -205,6 +214,8 @@ async function load(opened: OpenedFile, startedAt: number) {
     savedFile: unsaved ? null : file,
   });
   ui().set({ conflict: null });
+  void rememberVersion(file, opened.name, { fixed: true, text: opened.text });
+  void forgetOldVersions().catch(() => undefined);
   editor().note(
     `Opened "${opened.name}" (${formatBytes(opened.size)}, ${file.sheets.length} sheets, ` +
       `modified ${new Date(opened.lastModified).toISOString()}) in ${ms(startedAt)}` +
@@ -256,6 +267,23 @@ export async function openLaunchedFile(handle: FileSystemFileHandle) {
   await run(async () => {
     const startedAt = performance.now();
     await load(await openLaunched(handle), startedAt);
+  });
+}
+
+/** Open a workbook dropped on the window. */
+export async function openDroppedFile(dropped: File, handle: Promise<FileSystemHandle | null>) {
+  if (!/\.(flowbook|json)$/i.test(dropped.name)) {
+    ui().set({ error: `“${dropped.name}” isn’t a Flowbook workbook. Drop a .flowbook file.` });
+    return;
+  }
+  await run(async () => {
+    const startedAt = performance.now();
+    const file = await handle.catch(() => null);
+    const opened =
+      supportsSaveInPlace && file?.kind === 'file'
+        ? await openDropped(file as FileSystemFileHandle)
+        : await openFromInput(dropped);
+    await load(opened, startedAt);
   });
 }
 
@@ -357,6 +385,7 @@ function markSaved(saved: SavedFile, text: string, file: FlowbookFile, startedAt
   editor().setSaveState('idle');
   ui().set({ conflict: null });
   void deleteDraft(file.workbook.id);
+  void rememberVersion(file, saved.name, { text });
   editor().note(
     saved.downloaded
       ? `Downloaded "${saved.name}" (this browser can't save back to the same file)`
@@ -385,6 +414,15 @@ export async function save(options: SaveOptions = {}) {
   if (doc.drive && !options.auto && !(await connectDrive())) {
     if (!isConnected() && isDirty(editor().doc)) editor().setSaveState('signin');
     return;
+  }
+  // What is about to be replaced can still be had back.
+  const theirs = options.force && ui().conflict?.diskText;
+  if (theirs) {
+    try {
+      await rememberVersion(parseFlowbook(theirs), home.name, { fixed: true, text: theirs });
+    } catch {
+      // Not a workbook any more, so there is no version to keep.
+    }
   }
   // One at a time: a save that overlapped another would take its work for someone else's.
   lastSave = lastSave.then(() => saveTo(home, options));
@@ -600,6 +638,7 @@ export function reloadTheirs() {
   if (!doc || !conflict) return;
   try {
     const file = parseFlowbook(conflict.diskText);
+    void rememberVersion(doc.file, doc.fileName, { fixed: true });
     editor().openDoc({ ...doc, file, diskText: conflict.diskText, savedFile: file });
     ui().set({ conflict: null });
     void deleteDraft(file.workbook.id);
@@ -614,12 +653,13 @@ export function reloadTheirs() {
 
 export async function keepDraft(doc: OpenDoc) {
   try {
+    const text = toFileText(doc.file);
     await saveDraft(
       {
         workbookId: doc.file.workbook.id,
         title: doc.file.workbook.title || UNTITLED,
         fileName: doc.fileName,
-        text: toFileText(doc.file),
+        text,
         diskText: doc.diskText,
         hasHandle: !!doc.handle,
         drive: doc.drive,
@@ -627,6 +667,7 @@ export async function keepDraft(doc: OpenDoc) {
       },
       doc.handle,
     );
+    await rememberVersion(doc.file, doc.fileName, { text });
   } catch (e) {
     editor().note(`Could not keep a recovery copy: ${describeError(e)}`, 'warn');
   }
@@ -663,4 +704,57 @@ export async function recoverDraft(draft: RecoveryDraft) {
 
 export async function discardDraft(draft: RecoveryDraft) {
   await deleteDraft(draft.workbookId);
+  if (!draft.hasHandle && !draft.drive && draft.diskText === null)
+    await forgetVersions(draft.workbookId).catch(() => undefined);
+}
+
+// ---------------------------------------------------------------------------
+// Earlier versions
+
+/** How much is in a workbook, to tell its versions apart. */
+export const sizeOfWorkbook = (file: FlowbookFile) => ({
+  sheets: file.sheets.length,
+  steps: file.sheets.reduce(
+    (sum, s) => sum + s.nodes.filter((n) => n.type !== 'container').length,
+    0,
+  ),
+});
+
+/** Keep how the workbook is now. Never in the way of the work: a failure is only noted. */
+async function rememberVersion(
+  file: FlowbookFile,
+  fileName: string,
+  { fixed = false, text }: { fixed?: boolean; text?: string } = {},
+) {
+  try {
+    await keepVersion(file.workbook.id, text ?? toFileText(file), {
+      ...sizeOfWorkbook(file),
+      fileName,
+      fixed,
+    });
+  } catch (e) {
+    editor().note(`Could not keep an earlier version: ${describeError(e)}`, 'warn');
+  }
+}
+
+/** Go back to an earlier version. Undo, and the list of versions, still have the one it replaces. */
+export async function restoreVersion(at: number, when: string): Promise<boolean> {
+  const { doc } = editor();
+  if (!doc) return false;
+  const id = doc.file.workbook.id;
+  let restored = false;
+  await attempt(async () => {
+    const text = await versionText(id, at);
+    if (!text) throw new Error('That version is no longer kept.');
+    const file = parseFlowbook(text);
+    // Read again: an edit or a save may have landed meanwhile.
+    const now = editor().doc;
+    if (now?.file.workbook.id !== id) return;
+    await rememberVersion(now.file, now.fileName, { fixed: true });
+    editor().restore(file);
+    restored = true;
+    ui().notify(`This is the workbook from ${when}. Undo goes back to where you were.`);
+    editor().note(`Went back to the version from ${new Date(at).toISOString()}`);
+  });
+  return restored;
 }

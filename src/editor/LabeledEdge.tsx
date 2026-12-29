@@ -12,7 +12,7 @@ export type LabeledEdgeData = { edge: FlowEdgeData; way?: EdgeRoute };
 export type LabeledFlowEdge = Edge<LabeledEdgeData, 'labeled'>;
 
 export const LabeledEdge = memo(function LabeledEdge(props: EdgeProps<LabeledFlowEdge>) {
-  const { id, data, selected, markerEnd } = props;
+  const { id, data, selected, markerStart, markerEnd } = props;
   const editing = useEditor((s) => s.editing?.kind === 'edge' && s.editing.id === id);
   const edge = data?.edge;
   const { path, labelX, labelY } = edgeGeometry(props, edge, data?.way);
@@ -22,6 +22,7 @@ export const LabeledEdge = memo(function LabeledEdge(props: EdgeProps<LabeledFlo
       <BaseEdge
         id={id}
         path={path}
+        markerStart={markerStart}
         markerEnd={markerEnd}
         className={selected ? 'edge-path selected' : 'edge-path'}
         style={{ strokeDasharray: dashFor[edge?.style?.line ?? 'solid'] }}

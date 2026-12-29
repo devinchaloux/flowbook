@@ -5,6 +5,8 @@ import { LeaveDialog } from './app/LeaveDialog';
 import { StartScreen } from './app/StartScreen';
 import { Tips } from './app/Tips';
 import { TopBar } from './app/TopBar';
+import { useFileDrop } from './app/useFileDrop';
+import { VersionsDialog } from './app/VersionsDialog';
 import { Canvas } from './editor/Canvas';
 import { goTo } from './editor/commands';
 import { DetailsPanel } from './editor/DetailsPanel';
@@ -48,16 +50,19 @@ export function App() {
     shareOpen,
     exportOpen,
     summaryOpen,
+    versionsOpen,
     templatesOpen,
     updateReady,
     diagnosticsOpen,
     leaving,
     driveSave,
+    autosave,
   } = useUi();
   const fileInput = useRef<HTMLInputElement>(null);
 
   useFileShortcuts(() => fileInput.current?.click());
   useAutosaveAndRecovery();
+  const dropping = useFileDrop();
 
   // Warn before closing the tab with unsaved changes.
   const dirty = isDirty(doc);
@@ -68,8 +73,20 @@ export function App() {
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [dirty]);
 
+  // The browser's tab says which workbook this is, with a dot while Save is up to the person.
+  const title = doc && (doc.file.workbook.title.trim() || 'Untitled workbook');
+  const mark = dirty && !(autosave && hasHome(doc)) ? '• ' : '';
+  useEffect(() => {
+    document.title = title ? `${mark}${title} - Flowbook` : 'Flowbook';
+  }, [title, mark]);
+
   return (
     <div className="app">
+      {dropping && (
+        <div className="drop-file" aria-hidden>
+          <p>Drop the workbook to open it</p>
+        </div>
+      )}
       <TopBar onNeedFileInput={() => fileInput.current?.click()} />
       {!supportsSaveInPlace && (
         <div className="banner warn">
@@ -142,6 +159,7 @@ export function App() {
           onClose={() => useUi.getState().set({ summaryOpen: false })}
         />
       )}
+      {versionsOpen && doc && <VersionsDialog doc={doc} />}
       {templatesOpen && <TemplatesDialog />}
       {/* After the others, so they open on top. */}
       {leaving && <LeaveDialog answer={leaving.answer} />}

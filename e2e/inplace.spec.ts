@@ -198,7 +198,9 @@ test.describe('Edit in place', () => {
     await expect(page.getByRole('search', { name: 'Find' })).toHaveCount(0);
   });
 
-  test('a selected connector gets its own toolbar: label, line and shape', async ({ page }) => {
+  test('a selected connector gets its own toolbar: label, line, arrow and shape', async ({
+    page,
+  }) => {
     await newWorkbook(page);
     await page.keyboard.press('Enter');
     await typeLabel(page, 'Start', 'Tab');
@@ -215,6 +217,24 @@ test.describe('Edit in place', () => {
     await toolbar.getByRole('button', { name: 'Line: Solid' }).click();
     await page.getByRole('menuitemradio', { name: 'Dashed' }).click();
     await expect(path).toHaveCSS('stroke-dasharray', /\d/);
+    // Arrowheads at both ends, none, then one again; and the other way round.
+    await toolbar.getByRole('button', { name: 'Arrow: One way' }).click();
+    await page.getByRole('menuitemradio', { name: 'Both ways' }).click();
+    await expect(path).toHaveAttribute('marker-start', /url/);
+    await expect(path).toHaveAttribute('marker-end', /url/);
+    await toolbar.getByRole('button', { name: 'Arrow: Both ways' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Flip direction' })).toHaveCount(0);
+    await page.getByRole('menuitemradio', { name: 'No arrow' }).click();
+    await expect(path).not.toHaveAttribute('marker-end', /url/);
+    await toolbar.getByRole('button', { name: 'Arrow: No arrow' }).click();
+    await page.getByRole('menuitemradio', { name: 'One way' }).click();
+    const top = async (name: string) => (await node(page, name).boundingBox())!.y;
+    expect(await top('Start')).toBeLessThan(await top('Next'));
+    await toolbar.getByRole('button', { name: 'Arrow: One way' }).click();
+    await page.getByRole('menuitem', { name: 'Flip direction' }).click();
+    await expect.poll(async () => (await top('Next')) < (await top('Start'))).toBe(true);
+    await expect(toolbar).toBeVisible();
+
     await toolbar.getByRole('button', { name: 'Shape: Right angles' }).click();
     await page.getByRole('menuitemradio', { name: 'Curved' }).click();
     await expect(path).toHaveAttribute('d', /C/);

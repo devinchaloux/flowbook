@@ -7,7 +7,7 @@ import { DEFAULT_SIZE, type Positions, type Sizes } from '../model/graph';
 import type { Side } from '../model/place';
 import { defaultCollapsed, hasChildren, readerView } from '../model/visibility';
 import { ContainerView } from '../shared/ContainerView';
-import { dashFor, edgeGeometry, sidePosition, sidesOf } from '../shared/edgeGeometry';
+import { arrowsOf, dashFor, edgeGeometry, sidePosition, sidesOf } from '../shared/edgeGeometry';
 import { Legend } from '../shared/Legend';
 import { showsLegend } from '../shared/legendEntries';
 import { ShapeView } from '../shared/ShapeView';
@@ -234,7 +234,9 @@ export async function drawSheet(
       d: path,
       stroke: { color: EDGE_COLOR, width: 1.5, ...(dash ? { dash } : {}) },
     });
-    items.push({ ...arrowhead(ends.targetX, ends.targetY, to), area });
+    const arrows = arrowsOf(edge);
+    if (arrows !== 'none') items.push({ ...arrowhead(ends.targetX, ends.targetY, to), area });
+    if (arrows === 'both') items.push({ ...arrowhead(ends.sourceX, ends.sourceY, from), area });
     bounds.add(area);
     if (edge.label) {
       const shape = captured.get(`label:${edge.id}`);
@@ -294,7 +296,7 @@ const sidePoint = (r: Rect, side: Side) => ({
   y: side === 't' ? r.y : side === 'b' ? r.y + r.height : r.y + r.height / 2,
 });
 
-/** The closed arrow at the end of a connector, pointing into the step. */
+/** The closed arrow at one end of a connector, pointing into the step. */
 function arrowhead(x: number, y: number, into: Side): Item {
   const length = into === 't' || into === 'l' ? -7 : 7;
   const half = 4.5;
