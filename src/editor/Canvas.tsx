@@ -67,6 +67,7 @@ import { AlignmentGuides } from './AlignmentGuides';
 import { snapDrag } from './snapDrag';
 import { STEP_DRAG, dropNewStep, type NewStepSpot } from './insertStep';
 import { QuickKeys } from './QuickKeys';
+import { ShowMenus } from './ShowMenus';
 import { StepToolbar } from './SelectionToolbar';
 import { TypeMenu } from './TypeMenu';
 import { useAutoLayout } from './useAutoLayout';
@@ -148,6 +149,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
   const outlineOpen = useUi((s) => s.outlineOpen);
   const findOpen = useUi((s) => s.findOpen);
   const minimap = useUi((s) => s.minimap);
+  const barsHidden = useUi((s) => s.barsHidden);
   const showLegend = useUi((s) => s.editorLegend);
   const contextMenu = useUi((s) => s.contextMenu);
   // Dragging on empty canvas moves the view, or draws a selection box: while "Select" is
@@ -179,9 +181,13 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
   useEditorKeyboard(zoom, center);
   // The app bar's menus zoom and add steps through this.
   useEffect(() => {
-    setCanvasHandle({ zoom, center });
+    const moveBy = (dx: number, dy: number) => {
+      const { x, y, zoom } = flow.getViewport();
+      void flow.setViewport({ x: x + dx, y: y + dy, zoom });
+    };
+    setCanvasHandle({ zoom, center, moveBy });
     return () => setCanvasHandle(null);
-  }, [zoom, center]);
+  }, [zoom, center, flow]);
   useEffect(preloadLayout, []);
   useAutoLayout(sheet);
   const onMoveStart = useOpenView(sheet, zoom, wrapper);
@@ -660,7 +666,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         {minimapShown && <MiniMap pannable zoomable ariaLabel="Overview" position="bottom-right" />}
         <ZoomLevel canvas={wrapper} />
         <ZoomControl zoom={zoom} onClick={(e) => byPointer(e) && focusCanvas()} />
-        <DragChoice />
+        {barsHidden ? <ShowMenus /> : <DragChoice />}
         <DeletionNotice />
         {freeform && multi && (
           <Panel position="top-center" className="canvas-toolbar align-toolbar" aria-label="Align">
@@ -710,7 +716,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
             </p>
           </Panel>
         )}
-        <QuickKeys sheet={sheet} />
+        {!barsHidden && <QuickKeys sheet={sheet} />}
         <StepToolbar />
         {findOpen && (
           <Panel position="top-center" className="find-panel">
