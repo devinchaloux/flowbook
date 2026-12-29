@@ -162,6 +162,7 @@ export function appMenus(openFallback: () => void): MenuDef[] {
                 }),
               ]
             : []),
+          cmd('Earlier versions…', () => ui().set({ versionsOpen: true }), { disabled: !doc }),
           sep,
           cmd('Share with a client…', () => ui().set({ shareOpen: true }), { disabled: !doc }),
           cmd('Export…', () => ui().set({ exportOpen: true }), { disabled: !doc }),

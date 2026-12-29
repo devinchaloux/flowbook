@@ -28,6 +28,14 @@ export function SheetTabs() {
     return () => document.removeEventListener('pointerdown', outside, true);
   }, [menuFor]);
 
+  // With more sheets than fit, the one on screen keeps its tab in sight.
+  const bar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    bar.current
+      ?.querySelector('.tab.active')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [activeId]);
+
   function onMenuKey(e: React.KeyboardEvent) {
     const items = [
       ...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? []),
@@ -91,7 +99,7 @@ export function SheetTabs() {
   }
 
   return (
-    <nav className="sheet-tabs" aria-label="Sheets">
+    <nav ref={bar} className="sheet-tabs" aria-label="Sheets">
       {sheets.map((sheet, index) => {
         const active = sheet.id === activeId;
         return (

@@ -993,6 +993,13 @@ export function goTo(sheetId: string, nodeId?: string) {
   if (nodeId) store().select({ nodes: [nodeId], edges: [] });
 }
 
+/** The sheet after this one, or before it. Stops at either end. */
+export function goToNextSheet(by: 1 | -1) {
+  const sheets = store().doc?.file.sheets ?? [];
+  const next = sheets[sheets.findIndex((s) => s.id === getActiveSheet()?.id) + by];
+  if (next) store().setActiveSheet(next.id);
+}
+
 /** Open the sheet a step links to, remembering where to come back to. */
 export function openLinkedSheet(nodeId: string) {
   const sheet = getActiveSheet();

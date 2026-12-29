@@ -8,6 +8,7 @@ import {
   ReactFlowProvider,
   useKeyPress,
   useReactFlow,
+  useReactFlowStoreApi,
   useViewportStore,
   type EdgeChangeset,
   type NodeChangeset,
@@ -30,6 +31,7 @@ import {
   useEditor,
   useShownSheet,
 } from '../store/editorStore';
+import { lastView, rememberSheet, rememberView } from '../store/places';
 import { showsMinimap, useUi } from '../store/uiStore';
 import { byPointer, focusCanvas, setCanvasHandle } from './canvasHandle';
 import {
@@ -180,7 +182,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
   }, [zoom, center]);
   useEffect(preloadLayout, []);
   useAutoLayout(sheet);
-  const onMoveStart = useOpenView(sheet, zoom);
+  const onMoveStart = useOpenView(sheet, zoom, wrapper);
   useFitWhenAsked(zoom);
   useShowWhenAsked(wrapper, zoom);
   // The keyboard goes with the selection: the ring around a step that was let go, or copied,
@@ -847,14 +849,27 @@ function centerOf(
 /** After opening, how long a late layout (e.g. once web fonts load) may still reset the view. */
 const OPEN_SETTLE_MS = 3000;
 
+/** How long the view rests before it is remembered. */
+const REMEMBER_AFTER_MS = 300;
+
 /**
- * Show the sheet readably once its steps are measured and laid out, when it first opens.
+ * Show the sheet as it was left, once its steps are measured and laid out; or readably, when
+ * it first opens or what was on screen then is gone.
  * Steps can still change size just after (when web fonts arrive) and be laid out again:
  * until the person moves the view, picks a step, collapses a branch
  * or edits, that shows the sheet readably again too.
  * Returns the handler for React Flow's onMoveStart.
  */
-function useOpenView(sheet: SheetData, zoom: CanvasZoom) {
+function useOpenView(
+  sheet: SheetData,
+  zoom: CanvasZoom,
+  wrapper: React.RefObject<HTMLDivElement | null>,
+) {
+  const flow = useReactFlow();
+  const workbookId = useEditor((s) => s.doc?.file.workbook.id ?? '');
+  /** Set once the sheet is on show: from then on, a change of view is the person's. */
+  const showing = useRef(false);
+
   const opened = useRef<{
     at: number;
     history: number;
@@ -884,12 +899,88 @@ function useOpenView(sheet: SheetData, zoom: CanvasZoom) {
       moved.current = true;
     }
     if (moved.current) return;
+    const { arriving, fitPending } = useEditor.getState();
+    const left = arriving || fitPending ? undefined : lastView(workbookId, sheet.id);
     // A frame later, so React Flow has the measured sizes too.
-    requestAnimationFrame(() => zoom.readable());
-  }, [settled, measured, sheet, sizes, zoom]);
+    requestAnimationFrame(() => {
+      showing.current = false;
+      if (left && wrapper.current && returnTo(left, wrapper.current, flow)) moved.current = true;
+      else zoom.readable();
+      showing.current = true;
+    });
+  }, [settled, measured, sheet, sizes, zoom, workbookId, wrapper, flow]);
+  useRememberPlace(workbookId, sheet, showing);
   return (event: MouseEvent | TouchEvent | null) => {
     if (event) moved.current = true;
   };
+}
+
+/**
+ * Show what the canvas showed when the sheet was left. A step picked on the way here (by Find,
+ * or a link) goes to the middle if it would be out of sight. False if no step would be in sight.
+ */
+function returnTo(
+  left: { x: number; y: number; zoom: number },
+  canvas: HTMLElement,
+  flow: ReturnType<typeof useReactFlow>,
+): boolean {
+  const { width, height } = canvas.getBoundingClientRect();
+  const { nodes: picked } = useEditor.getState().selection;
+  const rects = flow
+    .getNodes()
+    .filter((n) => n.type === 'shape' && !n.hidden)
+    .map((n) => ({ id: n.id, ...flow.getNodesBounds([n.id]) }));
+  const inSight = (r: { x: number; y: number; width: number; height: number }) =>
+    Math.abs(r.x + r.width / 2 - left.x) < width / 2 / left.zoom &&
+    Math.abs(r.y + r.height / 2 - left.y) < height / 2 / left.zoom;
+  const step = picked.length === 1 ? rects.find((r) => r.id === picked[0]) : undefined;
+  const at =
+    step && !inSight(step)
+      ? { x: step.x + step.width / 2, y: step.y + step.height / 2 }
+      : rects.some(inSight)
+        ? left
+        : null;
+  if (!at) return false;
+  void flow.setViewport({
+    x: width / 2 - at.x * left.zoom,
+    y: height / 2 - at.y * left.zoom,
+    zoom: left.zoom,
+  });
+  return true;
+}
+
+/** Remember which sheet is open and what it shows, for the next time. */
+function useRememberPlace(workbookId: string, sheet: SheetData, showing: React.RefObject<boolean>) {
+  const api = useReactFlowStoreApi();
+  const { id } = sheet;
+  useEffect(() => rememberSheet(workbookId, id), [workbookId, id]);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const keep = () => {
+      if (timer === undefined) return;
+      clearTimeout(timer);
+      timer = undefined;
+      const { transform, width, height } = api.viewportStore.getState();
+      const [x, y, zoom] = transform;
+      if (width && height)
+        rememberView(workbookId, id, {
+          x: Math.round((width / 2 - x) / zoom),
+          y: Math.round((height / 2 - y) / zoom),
+          zoom,
+        });
+    };
+    const stop = api.viewportStore.subscribe((state, before) => {
+      if (state.transform === before.transform || !showing.current) return;
+      clearTimeout(timer);
+      timer = setTimeout(keep, REMEMBER_AFTER_MS);
+    });
+    window.addEventListener('pagehide', keep);
+    return () => {
+      stop();
+      window.removeEventListener('pagehide', keep);
+      keep();
+    };
+  }, [api, workbookId, id, showing]);
 }
 
 /** Show the sheet readably again once a requested layout (Tidy up, a template) has landed. */
