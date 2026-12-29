@@ -6,11 +6,11 @@ import { driveAvailable } from '../files/driveConfig';
 import {
   discardDraft,
   newWorkbook,
-  openFile,
   openFromDrive,
   openRecentFile,
   recoverDraft,
 } from '../files/fileActions';
+import { openAny } from '../import/importActions';
 import { listDrafts, type RecoveryDraft } from '../files/recovery';
 import { useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
@@ -50,7 +50,10 @@ export function StartScreen({ onNeedFileInput }: { onNeedFileInput: () => void }
         <button className="primary" onClick={newWorkbook}>
           New workbook
         </button>
-        <button onClick={() => void openFile().then((ok) => ok || onNeedFileInput())}>
+        <button
+          onClick={() => void openAny(onNeedFileInput)}
+          title="A Flowbook workbook or an Xmind file"
+        >
           Open a file…
         </button>
         {driveAvailable && (

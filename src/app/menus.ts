@@ -4,13 +4,13 @@ import { driveAccount, prepareDrive } from '../files/driveAuth';
 import { driveAvailable } from '../files/driveConfig';
 import {
   newWorkbook,
-  openFile,
   openFromDrive,
   save,
   saveAs,
   saveToDrive,
   switchDriveAccount,
 } from '../files/fileActions';
+import { openAny } from '../import/importActions';
 import { canvasHandle } from '../editor/canvasHandle';
 import {
   addBranchOfSelection,
@@ -123,10 +123,11 @@ export function appMenus(openFallback: () => void): MenuDef[] {
           cmd('New from a template…', () => ui().set({ templatesOpen: 'workbook' }), {
             disabled: busy,
           }),
-          cmd('Open…', () => openFile().then((ok) => ok || openFallback()), {
+          cmd('Open…', () => openAny(openFallback), {
             keys: `${modKey}+O`,
             disabled: busy,
           }),
+          cmd('Import from Xmind…', () => openAny(openFallback), { disabled: busy }),
           ...(driveAvailable
             ? [
                 cmd('Open from Google Drive…', openFromDrive, {

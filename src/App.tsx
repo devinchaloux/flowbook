@@ -19,14 +19,8 @@ import { ShortcutsHelp } from './editor/ShortcutsHelp';
 import { Settings } from './editor/Settings';
 import { driveAvailable } from './files/driveConfig';
 import { supportsSaveInPlace } from './files/fileAccess';
-import {
-  keepDraft,
-  openFile,
-  openInputFile,
-  reloadTheirs,
-  save,
-  saveAs,
-} from './files/fileActions';
+import { keepDraft, reloadTheirs, save, saveAs } from './files/fileActions';
+import { openAny, openAnyInput } from './import/importActions';
 import { hasHome, isDirty, useEditor } from './store/editorStore';
 import { useUi } from './store/uiStore';
 import { SummaryDialog } from './shared/SummaryDialog';
@@ -84,7 +78,7 @@ export function App() {
     <div className="app">
       {dropping && (
         <div className="drop-file" aria-hidden>
-          <p>Drop the workbook to open it</p>
+          <p>Drop a workbook or Xmind file to open it</p>
         </div>
       )}
       <TopBar onNeedFileInput={() => fileInput.current?.click()} />
@@ -167,12 +161,12 @@ export function App() {
       <input
         ref={fileInput}
         type="file"
-        accept=".flowbook,application/json"
+        accept=".flowbook,.xmind,application/json"
         hidden
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = '';
-          if (file) void openInputFile(file);
+          if (file) void openAnyInput(file);
         }}
       />
     </div>
@@ -191,7 +185,7 @@ function useFileShortcuts(openFallback: () => void) {
         else void save();
       } else if (key === 'o') {
         event.preventDefault();
-        void openFile().then((ok) => ok || openFallback());
+        void openAny(openFallback);
       }
     };
     window.addEventListener('keydown', onKeyDown);

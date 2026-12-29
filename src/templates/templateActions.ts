@@ -23,8 +23,8 @@ import { exampleWorkbook } from './example';
 
 const editor = () => useEditor.getState();
 
-function openNew(file: FlowbookFile, note: string, { saved = false } = {}) {
-  replaceDoc({
+export async function openNew(file: FlowbookFile, note: string, { saved = false } = {}) {
+  await replaceDoc({
     file,
     fileName: suggestedFileName(file.workbook.title),
     diskText: null,
@@ -42,7 +42,7 @@ export async function openExample() {
   // Sheets are laid out as they're opened, but this one may be shared before that.
   for (const sheet of file.sheets)
     applyPositions(sheet, await computeLayout(sheet, await measureSteps(sheet)));
-  openNew(file, 'Opened the example workbook', { saved: true });
+  await openNew(file, 'Opened the example workbook', { saved: true });
 }
 
 export async function newWorkbookFromTemplate(template: Template) {
@@ -53,7 +53,7 @@ export async function newWorkbookFromTemplate(template: Template) {
   file.sheets = [sheetFromTemplate(template)];
   const brand = readDefaultBrand();
   if (brand) file.workbook.theme = brand;
-  openNew(file, `Created a new workbook from the "${template.title}" template`);
+  await openNew(file, `Created a new workbook from the "${template.title}" template`);
 }
 
 export function addSheetFromTemplate(template: Template) {
@@ -115,7 +115,7 @@ export async function newWorkbookFromTeamTemplate(opened: OpenedFile) {
   if (!template) return;
   useUi.getState().set({ templatesOpen: false });
   if (!(await leaveCurrent())) return;
-  openNew(workbookFromTeamTemplate(template), `Created a new workbook from "${opened.name}"`);
+  await openNew(workbookFromTeamTemplate(template), `Created a new workbook from "${opened.name}"`);
 }
 
 export function addSheetsFromTeamTemplate(opened: OpenedFile) {
