@@ -1030,6 +1030,14 @@ export function goTo(sheetId: string, nodeId?: string) {
   if (nodeId) store().select({ nodes: [nodeId], edges: [] });
 }
 
+/** Show or hide the numbers on this sheet's steps, for readers too. */
+export function toggleStepNumbers() {
+  store().editSheet((s) => {
+    if (s.numbered) delete s.numbered;
+    else s.numbered = true;
+  });
+}
+
 /** The sheet after this one, or before it. Stops at either end. */
 export function goToNextSheet(by: 1 | -1) {
   const sheets = store().doc?.file.sheets ?? [];

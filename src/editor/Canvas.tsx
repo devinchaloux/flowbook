@@ -22,6 +22,7 @@ import { collapsibleSteps, positionsOf } from '../model/branches';
 import { containerRects, isContainer, lanesOf, updateMembership } from '../model/containers';
 import { DEFAULT_SIZE, childrenOf, descendantsOf, findNode, sizeOf } from '../model/graph';
 import type { DropSpot } from '../model/moveStep';
+import { stepNumbers } from '../model/stepNumbers';
 import type { Guide } from '../model/guides';
 import {
   getActiveSheet,
@@ -202,6 +203,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
     const rects = containerRects(shown.sheet, sizes);
     const branches = collapsibleSteps(sheet);
     const follows = new Set(sheet.edges.map((e) => e.target));
+    const numbers = stepNumbers(sheet);
     const drawn = shown.sheet.nodes.map((node): EditorFlowNode => {
       const rect = rects.get(node.id);
       if (rect) {
@@ -224,6 +226,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
       const isSelected = selected.has(node.id);
       const first = !follows.has(node.id);
       const measured = sizes[node.id];
+      const number = numbers.get(node.id);
       const hidden = shown.hiddenBy.get(node.id) ?? (branches.has(node.id) ? 0 : undefined);
       // Reuse last render's step when nothing about it changed, so only edited steps
       // redraw: on a sheet of hundreds of steps, typing stays quick.
@@ -231,6 +234,7 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
       if (
         last &&
         last.data.linkTitle === linkTitle &&
+        last.data.number === number &&
         last.data.hidden === hidden &&
         last.data.first === first &&
         last.selected === isSelected &&
@@ -241,8 +245,8 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
         id: node.id,
         type: 'shape',
         position: node.position,
-        data: { node, linkTitle, hidden, first },
-        ariaLabel: stepAriaLabel(node, { linkTitle, hidden }),
+        data: { node, number, linkTitle, hidden, first },
+        ariaLabel: stepAriaLabel(node, { number, linkTitle, hidden }),
         selected: isSelected,
         // Steps drag in both layouts: in Tidy, a drop moves or reorders them (dropInTidy).
         draggable: true,

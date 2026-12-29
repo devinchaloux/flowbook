@@ -5,6 +5,7 @@ import { computeLayout } from '../layout/elkLayout';
 import { containerRects, isContainer, type Rect } from '../model/containers';
 import { DEFAULT_SIZE, type Positions, type Sizes } from '../model/graph';
 import type { Side } from '../model/place';
+import { stepNumbers } from '../model/stepNumbers';
 import { defaultCollapsed, hasChildren, readerView } from '../model/visibility';
 import { ContainerView } from '../shared/ContainerView';
 import { arrowsOf, dashFor, edgeGeometry, sidePosition, sidesOf } from '../shared/edgeGeometry';
@@ -75,6 +76,7 @@ export async function drawSheet(
 
   // 1. Steps (and closed groups) at their natural size, plus connector labels.
   const requests: CaptureRequest[] = [];
+  const numbers = stepNumbers(sheet);
   for (const node of shown) {
     if (openContainer(node)) continue;
     const count = closed.get(node.id);
@@ -88,6 +90,7 @@ export async function drawSheet(
         ) : (
           <ShapeView
             node={node}
+            number={numbers.get(node.id)}
             linkTitle={node.linkToSheetId ? options.sheetTitles.get(node.linkToSheetId) : undefined}
           >
             {badge ? (

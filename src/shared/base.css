@@ -382,6 +382,24 @@ kbd {
   color: var(--muted);
   margin-top: 4px;
 }
+/* On the top left corner, across from the marks. Within 4px of the box, like them. */
+.step-number {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  background: #344054;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
 /* Marks on a step's top right corner. Within 4px of its box: a PDF page's margin. */
 .shape-flags {
   position: absolute;

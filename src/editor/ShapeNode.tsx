@@ -20,6 +20,7 @@ import { LabelEditor } from './LabelEditor';
 export type ShapeNodeData = {
   node: FlowNodeData;
   linkTitle?: string;
+  number?: number;
   /** Steps hidden in this one's branch: 0 while it's open, undefined if it has none. */
   hidden?: number;
   /** Nothing leads to it: a flow starts here. */
@@ -41,10 +42,11 @@ export const ShapeNode = memo(function ShapeNode({ id, data, selected }: NodePro
       (s.doc?.file.sheets.find((x) => x.id === s.activeSheetId) ?? s.doc?.file.sheets[0])
         ?.layoutDirection ?? 'down',
   );
-  const { node, linkTitle, hidden, first = false } = data;
+  const { node, number, linkTitle, hidden, first = false } = data;
   return (
     <ShapeView
       node={node}
+      number={number}
       linkTitle={linkTitle}
       internal={!!node.internalNotes}
       onOpenLink={() => openLinkedSheet(id)}
