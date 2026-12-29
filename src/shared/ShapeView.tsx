@@ -21,6 +21,7 @@ const LONG_REFERENCE = 16;
  */
 export function ShapeView({
   node,
+  number,
   linkTitle,
   internal = false,
   onOpenLink,
@@ -30,6 +31,8 @@ export function ShapeView({
   children,
 }: {
   node: FlowNodeData;
+  /** Its step number, on sheets that show them. */
+  number?: number;
   linkTitle?: string;
   /** The editor marks steps with internal notes; nothing a client sees does. */
   internal?: boolean;
@@ -128,6 +131,7 @@ export function ShapeView({
             ))}
         </div>
       )}
+      {number !== undefined && <div className="step-number">{number}</div>}
       {(node.openQuestion || internal) && (
         <div className="shape-flags">
           {internal && (

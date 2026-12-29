@@ -46,12 +46,14 @@ import { stepAriaLabel } from '../shared/stepLabel';
 import { ZoomControl } from '../shared/ZoomControl';
 import { runZoomKey, useCanvasZoom, zoomKeyOf, type CanvasZoom } from '../shared/useCanvasZoom';
 import { boundsOf, panInto, type Insets, type Rect } from '../shared/viewport';
+import { stepNumbers } from '../model/stepNumbers';
 import { nearestInDirection, type Direction } from './keyboardNav';
 import { useCollapsed, useLegendOpen, useViewer } from './viewerStore';
 
 type ViewNodeData = {
   node: FlowNodeData;
   linkTitle?: string;
+  number?: number;
   /** Steps hidden under this one, or null if it has nothing under it. */
   hidden: number | null;
   collapsed: boolean;
@@ -97,6 +99,7 @@ const ViewNode = memo(function ViewNode({ data, selected }: NodeProps<ViewFlowNo
   return (
     <ShapeView
       node={node}
+      number={data.number}
       linkTitle={data.linkTitle}
       onOpenLink={() => useViewer.getState().followLink(node.id)}
       className={classes}
@@ -284,6 +287,8 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
         return placed;
       });
     const rects = containerRects({ ...view.sheet, nodes: shown }, sizes);
+    // Counted on the whole sheet: closing a branch doesn't change what comes after it.
+    const numbers = stepNumbers(sheet);
     return shown.map((node): ViewFlowNode | ViewContainerNode => {
       const dim = !!route && !route.nodes.has(node.id);
       const count = closed.get(node.id);
@@ -323,11 +328,13 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
         type: 'view',
         position: node.position,
         ariaLabel: stepAriaLabel(node, {
+          number: numbers.get(node.id),
           linkTitle,
           hidden: isCollapsed ? (hidden ?? 0) : 0,
         }),
         data: {
           node,
+          number: numbers.get(node.id),
           linkTitle,
           hidden,
           collapsed: isCollapsed,
@@ -341,6 +348,7 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
       };
     });
   }, [
+    sheet,
     view,
     visible,
     positions,
@@ -352,7 +360,6 @@ function SheetView({ sheet, sheetTitles }: { sheet: SheetData; sheetTitles: Map<
     route,
     matches,
     selected,
-    sheet.layoutDirection,
   ]);
 
   const shownEdges = useMemo(

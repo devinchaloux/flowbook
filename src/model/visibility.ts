@@ -1,5 +1,6 @@
 import type { FlowEdgeData, FlowNodeData, SheetData } from '../format';
 import { isContainer, membersByContainer } from './containers';
+import { stepNumbered } from './stepNumbers';
 
 /**
  * Expand and collapse for the viewer.
@@ -197,17 +198,23 @@ function mentions(n: FlowNodeData, query: string): boolean {
     .includes(query.trim().toLowerCase());
 }
 
-/** The steps that match a query, top to bottom. */
+/**
+ * The steps that match a query, top to bottom. On a numbered sheet, "12" or "step 12" finds that
+ * step first.
+ */
 export function searchSheet(
   sheet: SheetData,
   query: string,
-  matches: (node: FlowNodeData, query: string) => boolean = mentions,
+  matches?: (node: FlowNodeData, query: string) => boolean,
 ): string[] {
   if (!query.trim()) return [];
-  return sheet.nodes
-    .filter((n) => matches(n, query))
+  const found = sheet.nodes
+    .filter((n) => (matches ?? mentions)(n, query))
     .sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
     .map((n) => n.id);
+  // Other searches, such as for what can be replaced, look at the text only.
+  const numbered = matches ? undefined : stepNumbered(sheet, query);
+  return numbered ? [numbered, ...found.filter((id) => id !== numbered)] : found;
 }
 
 // ---------------------------------------------------------------------------

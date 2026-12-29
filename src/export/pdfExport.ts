@@ -8,6 +8,7 @@ import { legendEntries, showsLegend } from '../shared/legendEntries';
 import { base64, loadTypeface, type FontFiles } from '../shared/typefaceFiles';
 import { typefaceOf, typefaces, type TypefaceId } from '../shared/typefaces';
 import { webLinkName } from '../shared/webLink';
+import { stepNumbers } from '../model/stepNumbers';
 import { describeStep, stepsWithDetails } from './appendix';
 import { itemsIn, toSvg, type Drawing } from './drawing';
 import { fontRuns, type FontRun } from './fontRuns';
@@ -888,6 +889,7 @@ class Pdf {
       gap: 14,
     });
     for (const { sheet, steps } of sections) {
+      const numbers = stepNumbers(sheet);
       if (this.y + 60 > this.height - MARGIN - FOOTER) {
         this.newPage();
         top();
@@ -903,7 +905,8 @@ class Pdf {
           this.newPage();
           top();
         }
-        this.paragraph(node.label || 'Untitled', {
+        const number = numbers.get(node.id);
+        this.paragraph(`${number ? `${number}. ` : ''}${node.label || 'Untitled'}`, {
           size: 10.5,
           bold: true,
           gap: 1,

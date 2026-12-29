@@ -168,6 +168,8 @@ export const Sheet = z.object({
   viewport: z.object({ x: z.number(), y: z.number(), zoom: z.number().positive() }).optional(),
   /** In the viewer, steps at this level (1 = the first steps) start with their branches closed. */
   collapseBelowLevel: z.number().int().min(1).max(20).optional(),
+  /** Show a number on each step, for readers too. */
+  numbered: z.boolean().optional(),
   /** The color key shown to readers: hide it, or rename what each color means. */
   legend: z
     .object({

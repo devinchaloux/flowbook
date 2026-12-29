@@ -2,6 +2,7 @@ import { X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { stepKind, type FlowbookFile, type SheetData } from '../format';
 import { downloadBlob, exportFileName, sheetImage } from '../export/imageExport';
+import { stepNumbers } from '../model/stepNumbers';
 import { defaultCollapsed, searchSheet } from '../model/visibility';
 import { brandStyle } from '../shared/brand';
 import { SheetMeta } from '../shared/SheetMeta';
@@ -255,11 +256,15 @@ function Details({ id }: { id: string }) {
   if (!node) return null;
   const linked = file.sheets.find((s) => s.id === node.linkToSheetId);
   const fields = hubspotEntries(node);
+  const number = stepNumbers(sheet).get(id);
   const nothing = !node.openQuestion && !node.details && !fields.length && !node.url && !linked;
   return (
     <aside className="viewer-details" aria-label="Step details">
       <div className="details-head">
-        <span className="type">{nodeTypeInfo[stepKind(node)].label}</span>
+        <span className="type">
+          {number !== undefined && `Step ${number} · `}
+          {nodeTypeInfo[stepKind(node)].label}
+        </span>
         <button className="close" onClick={() => select(null)} aria-label="Close details">
           <X size={16} aria-hidden />
         </button>

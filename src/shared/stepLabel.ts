@@ -18,6 +18,7 @@ export function stepTypeName(node: FlowNodeData): string {
 export function stepAriaLabel(
   node: FlowNodeData,
   around: {
+    number?: number;
     linkTitle?: string;
     /** Steps hidden under a closed branch. */
     hidden?: number;
@@ -25,7 +26,8 @@ export function stepAriaLabel(
     inside?: number;
   } = {},
 ): string {
-  const parts = [`${stepTypeName(node)}: ${node.label.trim() || 'Untitled'}`];
+  const step = around.number === undefined ? '' : `Step ${around.number}, `;
+  const parts = [`${step}${stepTypeName(node)}: ${node.label.trim() || 'Untitled'}`];
   const subline = hubspotSubline(node);
   if (subline) parts.push(subline);
   if (around.inside !== undefined) parts.push(`closed, ${count(around.inside, 'step')} inside`);

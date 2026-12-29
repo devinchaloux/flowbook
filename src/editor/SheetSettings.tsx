@@ -86,6 +86,19 @@ export function SheetSettings({ sheet }: { sheet: SheetData }) {
         Clients open the rest themselves. To hide only what comes after one step, open that step’s
         details and tick “Hide the steps after this one until clients open them”.
       </p>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={!!sheet.numbered}
+          onChange={(e) =>
+            edit('numbered', (s) => {
+              if (e.target.checked) s.numbered = true;
+              else delete s.numbered;
+            })
+          }
+        />
+        Number the steps, so people can say “step 12”
+      </label>
       <LegendSettings sheet={sheet} edit={edit} />
       <h3>Header shown to readers</h3>
       <label>

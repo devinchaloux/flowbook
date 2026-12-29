@@ -40,6 +40,7 @@ import {
   tidyUp,
   turnSheet,
   toggleBranches,
+  toggleStepNumbers,
   ungroupSelection,
 } from '../editor/commands';
 import { insertStep } from '../editor/insertStep';
@@ -256,6 +257,10 @@ export function appMenus(openFallback: () => void): MenuDef[] {
           cmd('Show overview map', () => ui().setView({ minimap: mapShown ? 'off' : 'on' }), {
             checked: mapShown,
             disabled: !zoom,
+          }),
+          cmd('Show step numbers (clients see them too)', toggleStepNumbers, {
+            checked: !!sheet?.numbered,
+            disabled: !steps,
           }),
           cmd('Preview color legend', () => ui().setView({ editorLegend: !editorLegend }), {
             checked: editorLegend,
