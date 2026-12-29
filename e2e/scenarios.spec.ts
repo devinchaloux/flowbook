@@ -64,7 +64,13 @@ test('Arrange turns the sheet from left to right, and back', async ({ page }) =>
   const [plan, run] = [await middle(page, 'Plan'), await middle(page, 'Run')];
   expect(run.x).toBeGreaterThan(plan.x + 200);
   expect(Math.abs(run.y - plan.y)).toBeLessThan(4);
-  await menu(page, 'Arrange', 'Left to right');
+  // The same choice, above the canvas.
+  const direction = page.getByRole('group', { name: 'Direction' });
+  await expect(direction.getByRole('button', { name: 'Left to right' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await direction.getByRole('button', { name: 'Top to bottom' }).click();
   await still(page);
   expect((await middle(page, 'Run')).y).toBeGreaterThan((await middle(page, 'Plan')).y + 100);
 });

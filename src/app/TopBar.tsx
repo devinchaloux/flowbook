@@ -12,8 +12,8 @@ import { driveAvailable } from '../files/driveConfig';
 import { save, saveAs, saveToDrive } from '../files/fileActions';
 
 /**
- * The app bar: the app's name, its menus, the workbook's name and settings, then undo and
- * redo, whether it's saved, Export and Share.
+ * The app bar: the app's name, its menus, the workbook's name, settings and whether it's saved,
+ * then undo and redo, Export and Share.
  */
 export function TopBar({ onNeedFileInput }: { onNeedFileInput: () => void }) {
   const doc = useEditor((s) => s.doc);
@@ -25,6 +25,7 @@ export function TopBar({ onNeedFileInput }: { onNeedFileInput: () => void }) {
       <div className="app-name">Flowbook</div>
       <MenuBar onNeedFileInput={onNeedFileInput} />
       {doc && <WorkbookName />}
+      {doc && <SaveStatus />}
       <div className="spacer" />
       {doc && (
         <>
@@ -54,7 +55,6 @@ export function TopBar({ onNeedFileInput }: { onNeedFileInput: () => void }) {
               <Redo2 size={18} aria-hidden />
             </button>
           </div>
-          <SaveStatus />
           <button
             onClick={() => useUi.getState().set({ exportOpen: true })}
             title="Save a PDF or a picture"
@@ -187,7 +187,7 @@ function WorkbookName() {
       <button
         className="icon-button"
         onClick={() => useUi.getState().set({ settingsOpen: 'workbook' })}
-        title="Settings"
+        title="Settings for the workbook, this sheet and branding"
         aria-label="Settings"
       >
         <SlidersHorizontal size={16} aria-hidden />

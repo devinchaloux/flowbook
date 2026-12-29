@@ -218,7 +218,7 @@ export function SheetTabs() {
         className="tab from-template"
         onClick={() => useUi.getState().set({ templatesOpen: 'sheet' })}
       >
-        From template…
+        New from template…
       </button>
     </nav>
   );

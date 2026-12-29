@@ -26,8 +26,8 @@ async function canvasShare(page: Page) {
 test.describe('Edit in place', () => {
   test('type, color and text size change on the canvas; the panel stays shut', async ({ page }) => {
     await newWorkbook(page);
-    // Nothing selected: the canvas has the whole width.
-    expect(await canvasShare(page)).toBeGreaterThan(0.99);
+    // Nothing selected: the canvas has the whole width, but for the bar of steps.
+    expect(await canvasShare(page)).toBeGreaterThan(0.94);
 
     await page.keyboard.press('Enter');
     await typeLabel(page, 'Assign owner');
@@ -45,7 +45,7 @@ test.describe('Edit in place', () => {
     );
     // None of that opened the side panel, and the canvas kept its width.
     await expect(details(page)).toHaveCount(0);
-    expect(await canvasShare(page)).toBeGreaterThan(0.99);
+    expect(await canvasShare(page)).toBeGreaterThan(0.94);
 
     // Alt+Enter opens the details for notes; Esc closes them and returns to the step.
     await page.keyboard.press('Alt+Enter');
@@ -57,7 +57,7 @@ test.describe('Edit in place', () => {
     // Esc again lets go of the step, and the toolbar goes with it.
     await page.keyboard.press('Escape');
     await expect(stepToolbar(page)).toHaveCount(0);
-    expect(await canvasShare(page)).toBeGreaterThan(0.99);
+    expect(await canvasShare(page)).toBeGreaterThan(0.94);
 
     // Undo takes back one change at a time.
     await page.keyboard.press('Control+z');

@@ -179,8 +179,8 @@ export function CanvasContextMenu({ menu, zoom }: { menu: ContextMenuState; zoom
         )}
         <Separator />
         <Item label="Select all" keys={`${modKey}+A`} onSelect={selectAll} />
-        <Item label="Tidy up" onSelect={tidyUp} />
-        <Item label="Fit to screen" keys="Shift+1" onSelect={() => zoom.fitAll()} />
+        <Item label="Tidy up the whole sheet" onSelect={tidyUp} />
+        <Item label="Fit the whole sheet" keys="Shift+1" onSelect={() => zoom.fitAll()} />
         {(canCollapse || collapsed.size > 0) && <Separator />}
         {canCollapse && <Item label="Collapse all branches" onSelect={collapseAll} />}
         {collapsed.size > 0 && <Item label="Expand all branches" onSelect={expandAll} />}
@@ -233,7 +233,7 @@ export function CanvasContextMenu({ menu, zoom }: { menu: ContextMenuState; zoom
             onSelect={() => startEditingNode(one.id)}
           />
         )}
-        {one && <Item label="Details…" keys="Alt+Enter" onSelect={openDetails} />}
+        {one && <Item label="Notes and details" keys="Alt+Enter" onSelect={openDetails} />}
         {one && !isContainer(one) && (
           <>
             <Item label="Add next step" keys="Enter" onSelect={() => addChildOfSelection()} />
@@ -253,7 +253,7 @@ export function CanvasContextMenu({ menu, zoom }: { menu: ContextMenuState; zoom
         )}
         <Separator />
         <Item
-          label="Change type…"
+          label="Change step type…"
           keys="/"
           onSelect={() => useUi.getState().set({ typeMenuOpen: true })}
         />

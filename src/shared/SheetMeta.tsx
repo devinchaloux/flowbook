@@ -1,3 +1,4 @@
+import { SlidersHorizontal } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { SheetData } from '../format';
 import { statusLabels } from './theme';
@@ -29,7 +30,8 @@ export function SheetMeta({
         <h1>
           {onEdit ? (
             <button className="sheet-title-button" onClick={onEdit} title="Sheet settings">
-              {sheet.title || 'Untitled sheet'}
+              <span>{sheet.title || 'Untitled sheet'}</span>
+              <SlidersHorizontal size={14} aria-hidden />
             </button>
           ) : (
             sheet.title || 'Untitled sheet'
@@ -43,9 +45,13 @@ export function SheetMeta({
             Source
           </a>
         )}
-        {children}
       </div>
-      {summary && <p className="summary">{summary}</p>}
+      {summary && (
+        <p className="summary" title={onEdit && summary}>
+          {summary}
+        </p>
+      )}
+      {children}
     </header>
   );
 }

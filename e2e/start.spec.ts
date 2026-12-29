@@ -13,7 +13,7 @@ import {
 
 /** Getting started: the first steps, and small things that used to break the rhythm. */
 
-const toolbar = (page: Page) => page.getByRole('toolbar', { name: 'Step' });
+const toolbar = (page: Page) => page.getByRole('toolbar', { name: 'Step', exact: true });
 const edges = (page: Page) => page.locator('.react-flow__edge');
 const step = (page: Page, label: string) => node(page, label).locator('xpath=..');
 const start = (page: Page, kind: string) =>

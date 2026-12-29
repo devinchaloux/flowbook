@@ -84,7 +84,7 @@ test('with Auto-arrange on, dragging one swimlane past another changes their ord
     ['Check', 'Ops'],
   ] as const) {
     await node(page, step).click();
-    await menu(page, 'Arrange', 'Swimlane');
+    await menu(page, 'Arrange', 'Put in a swimlane');
     await typeLabel(page, lane);
     await page.keyboard.press('Escape');
     await still(page);

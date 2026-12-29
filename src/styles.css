@@ -40,9 +40,6 @@
 }
 /* The button beside it says the same: a workbook that was never saved. */
 @media (max-width: 1100px) {
-  .save-status {
-    min-width: 0;
-  }
   .save-status:has(.first-save) > span {
     position: absolute;
     clip-path: inset(50%);
@@ -77,8 +74,7 @@
 }
 .save-status {
   color: var(--muted);
-  min-width: 110px;
-  text-align: right;
+  font-size: 13px;
 }
 .save-status.save-conflict,
 .save-status.save-error,
@@ -147,7 +143,6 @@ label.check {
 .save-status {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: 8px;
 }
 /* Two buttons already say it isn't saved; on a small screen the workbook's name needs the room. */
@@ -265,6 +260,7 @@ label.check {
   letter-spacing: 0.04em;
   color: var(--muted);
   padding: 4px 10px 2px;
+  white-space: nowrap;
 }
 .menu-separator {
   height: 1px;
@@ -416,12 +412,55 @@ label.check {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-/* At the end of the sheet's title row: what dragging does, and Auto-arrange. */
-.canvas-modes {
+/* The sheet's title row: one line, so the canvas stays put from sheet to sheet. */
+.canvas-column .sheet-header {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: -4px 0 -4px auto;
+  padding: 5px 8px 5px 16px;
+  white-space: nowrap;
+  container: sheet-header / inline-size;
+}
+.canvas-column .sheet-title-row {
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.canvas-column .sheet-title-row > * {
+  flex: none;
+}
+.canvas-column .sheet-title-row > h1 {
+  flex: 0 1 auto;
+  display: flex;
+  min-width: 60px;
+  margin: 0 -6px;
+}
+.canvas-column .sheet-header .summary {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
+/* Less room: the switches keep their words, and what readers see gives way. */
+@container sheet-header (max-width: 1000px) {
+  .canvas-column .sheet-header .summary {
+    display: none;
+  }
+}
+@container sheet-header (max-width: 960px) {
+  .canvas-column .sheet-header .meta {
+    display: none;
+  }
+}
+.canvas-modes {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
 }
 .canvas-modes button {
   font-size: 13px;
@@ -436,10 +475,17 @@ label.check {
 }
 .mode-pair button {
   border-color: transparent;
+  padding-block: 1px;
 }
 .mode-pair button[aria-pressed='true'] {
   background: var(--accent-soft);
   color: var(--accent-text);
+}
+@container sheet-header (max-width: 640px) {
+  .mode-pair button > span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
 }
 .canvas-modes .switch {
   gap: 8px;
@@ -471,6 +517,86 @@ label.check {
 .switch-state {
   min-width: 22px;
   text-align: left;
+}
+/* Down the left of the canvas: what dragging does, and the steps to add. */
+.step-bar {
+  flex: none;
+  width: 76px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  overflow: hidden auto;
+  scrollbar-width: none;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+  -webkit-user-select: none;
+  user-select: none;
+}
+.step-bar [role='group'] {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.step-bar > [role='group'] + [role='group'] {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid var(--line);
+}
+.step-bar > [role='group'] > button {
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  min-height: 44px;
+  padding: 4px 2px;
+  border-color: transparent;
+  background: none;
+  font-size: 11px;
+  line-height: 1.15;
+}
+.step-bar > [role='group'] > button:hover:not(:disabled),
+.step-bar > [role='group'] > button[aria-expanded='true'],
+.step-bar > [role='group'] > button[aria-pressed='true'] {
+  background: var(--accent-soft);
+}
+.step-bar > [role='group'] > button[aria-pressed='true'] {
+  color: var(--accent-text);
+}
+.step-bar > [role='group'] > button:focus-visible {
+  outline-offset: -2px;
+}
+.step-bar > [role='group'] > button > .icon {
+  width: 18px;
+  height: 18px;
+  color: var(--text-color);
+}
+.step-bar [draggable='true'] {
+  cursor: grab;
+}
+/* A short window: the pictures alone, named when pointed at. */
+@media (max-height: 640px) {
+  .step-bar {
+    width: 48px;
+  }
+  .step-bar > [role='group'] > button {
+    min-height: 34px;
+  }
+  .step-bar > [role='group'] > button > span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+.tip {
+  position: fixed;
+  z-index: 60;
+  max-width: 260px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.35;
+  pointer-events: none;
 }
 .canvas-toolbar {
   display: flex;
@@ -547,8 +673,7 @@ label.check {
 .empty-hint .actions {
   justify-content: center;
 }
-/* With one step on the sheet: how to keep going. */
-/* The keys for what is selected, and the button for another flow. */
+/* The keys for what is selected. */
 .quick-keys {
   display: flex;
   align-items: center;
@@ -562,6 +687,10 @@ label.check {
   color: var(--muted);
   white-space: nowrap;
 }
+/* The overview map sits on top of the zoom bar. */
+.canvas .react-flow__minimap {
+  bottom: 40px;
+}
 .quick-keys button {
   border-color: transparent;
   padding: 3px 9px;
@@ -572,28 +701,25 @@ label.check {
   gap: 14px;
   padding-left: 10px;
 }
-.quick-keys > button + .keys {
-  border-left: 1px solid var(--line);
-}
 .quick-keys .all-keys {
   color: inherit;
   font-size: inherit;
 }
-/* Room for the zoom bar on the right and the overview map on the left. */
+/* Room for the zoom bar on the right. */
 .canvas > .react-flow {
   container: canvas / inline-size;
 }
-@container canvas (max-width: 1320px) {
+@container canvas (max-width: 1180px) {
   .quick-keys .keys span:nth-of-type(n + 4) {
     display: none;
   }
 }
-@container canvas (max-width: 1200px) {
+@container canvas (max-width: 1040px) {
   .quick-keys .keys span:nth-of-type(n + 3) {
     display: none;
   }
 }
-@container canvas (max-width: 900px) {
+@container canvas (max-width: 860px) {
   .quick-keys .keys {
     display: none;
   }
@@ -621,14 +747,6 @@ label.check {
 .tool-menu.step-types {
   max-width: none;
   max-height: 420px;
-}
-.app-menu > [data-group='Flowchart symbols'] {
-  display: grid;
-  grid-auto-flow: column;
-  grid-template: repeat(7, auto) / auto auto;
-}
-.app-menu > [data-group='Flowchart symbols'] > .menu-heading {
-  grid-column: 1 / -1;
 }
 
 /* Type menu */
@@ -1351,9 +1469,18 @@ dialog .problem {
   background: none;
   border: none;
   padding: 2px 6px;
-  margin: -2px -6px;
+  min-width: 0;
+  gap: 6px;
   border-radius: 6px;
   cursor: pointer;
+}
+.sheet-title-button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sheet-title-button > svg {
+  flex: none;
+  color: var(--muted);
 }
 .sheet-title-button:hover {
   background: var(--accent-soft);

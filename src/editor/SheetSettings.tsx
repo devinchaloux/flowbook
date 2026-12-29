@@ -2,7 +2,7 @@ import { LIMITS, SheetKind, SheetStatus, type SheetData } from '../format';
 import { legendEntries } from '../shared/legendEntries';
 import { paletteNames } from '../shared/theme';
 import { useEditor } from '../store/editorStore';
-import { tidyUp } from './commands';
+import { directionNames, tidyUp } from './commands';
 import { UrlField } from './UrlField';
 
 /** The Sheet tab of Settings: how the sheet is laid out and what readers see about it. */
@@ -57,8 +57,8 @@ export function SheetSettings({ sheet }: { sheet: SheetData }) {
             tidyUp({ fit: true });
           }}
         >
-          <option value="down">Top to bottom</option>
-          <option value="right">Left to right</option>
+          <option value="down">{directionNames.down}</option>
+          <option value="right">{directionNames.right}</option>
         </select>
       </label>
       <h3>Client view</h3>

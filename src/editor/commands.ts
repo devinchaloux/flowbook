@@ -1209,12 +1209,18 @@ export function tidyUp(options: { fit?: boolean } = {}) {
   store().requestLayout(store().selection.nodes[0] ?? null, { ...options, all: true });
 }
 
-/** Turn the sheet between top to bottom and left to right, and show it whole from its start. */
-export function turnSheet() {
-  store().editSheet(
-    (s) => void (s.layoutDirection = s.layoutDirection === 'right' ? 'down' : 'right'),
-  );
+/** The two ways a sheet can run, as every control names them. */
+export const directionNames = { down: 'Top to bottom', right: 'Left to right' } as const;
+
+/** Turn the sheet to run this way, and show it whole from its start. */
+export function turnSheet(direction: SheetData['layoutDirection']) {
+  const sheet = getActiveSheet();
+  if (!sheet || sheet.layoutDirection === direction) return;
+  store().editSheet((s) => void (s.layoutDirection = direction));
+  if (!sheet.nodes.length) return;
   store().requestLayout(null, { fit: true, all: true });
+  if (sheet.layoutMode === 'freeform')
+    useUi.getState().notify('Steps arranged. Undo puts them back where you had them.');
 }
 
 export const NEW_NODE_OFFSET = { x: DEFAULT_SIZE.width / 2, y: DEFAULT_SIZE.height / 2 };

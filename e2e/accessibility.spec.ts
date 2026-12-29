@@ -82,8 +82,8 @@ test.describe('Accessibility', () => {
     await node(page, 'Which region?').click({ button: 'right' });
     await expectAccessible(page, 'step menu');
     await page.keyboard.press('Escape');
-    await menu(page, 'View', 'Overview map');
-    await menu(page, 'View', 'Legend');
+    await menu(page, 'View', 'Show overview map');
+    await menu(page, 'View', 'Preview color legend');
     await expectAccessible(page, 'editor with minimap and legend');
     await page.getByRole('button', { name: 'Share…' }).click();
     await expectAccessible(page, 'share dialog');

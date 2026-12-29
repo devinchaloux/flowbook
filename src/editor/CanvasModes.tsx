@@ -1,17 +1,11 @@
-import { Hand, SquareDashedMousePointer } from 'lucide-react';
+import { MoveDown, MoveRight } from 'lucide-react';
 import type { MouseEvent } from 'react';
 import type { SheetData } from '../format';
-import { useUi } from '../store/uiStore';
 import { byPointer, focusCanvas } from './canvasHandle';
-import { setAutoArrange } from './commands';
+import { directionNames, setAutoArrange, turnSheet } from './commands';
 
-/**
- * Above the canvas, always in sight: what dragging on empty canvas does, and whether steps
- * arrange themselves.
- */
+/** Above the canvas, always in sight: which way the sheet runs, and whether steps arrange themselves. */
 export function CanvasModes({ sheet }: { sheet: SheetData }) {
-  const selects = useUi((s) => s.dragSelects);
-  const { setView } = useUi.getState();
   const auto = sheet.layoutMode === 'tidy';
   // After a click with the mouse, the building keys go on working.
   const done = (e: MouseEvent) => {
@@ -19,23 +13,21 @@ export function CanvasModes({ sheet }: { sheet: SheetData }) {
   };
   return (
     <div className="canvas-modes" onClick={done}>
-      <div className="mode-pair" role="group" aria-label="Dragging on empty canvas">
-        <button
-          aria-pressed={!selects}
-          onClick={() => setView({ dragSelects: false })}
-          title="Drag on empty canvas to move around (Shift+drag selects an area)"
-        >
-          <Hand size={15} aria-hidden />
-          Move around
-        </button>
-        <button
-          aria-pressed={selects}
-          onClick={() => setView({ dragSelects: true })}
-          title="Drag on empty canvas to select an area (Space+drag moves around)"
-        >
-          <SquareDashedMousePointer size={15} aria-hidden />
-          Select
-        </button>
+      <div className="mode-pair" role="group" aria-label="Direction">
+        {(['down', 'right'] as const).map((way) => {
+          const Icon = way === 'down' ? MoveDown : MoveRight;
+          return (
+            <button
+              key={way}
+              aria-pressed={sheet.layoutDirection === way}
+              onClick={() => turnSheet(way)}
+              title={`Run the whole sheet ${directionNames[way].toLowerCase()}`}
+            >
+              <Icon size={15} aria-hidden />
+              <span>{directionNames[way]}</span>
+            </button>
+          );
+        })}
       </div>
       <button
         className="switch"
