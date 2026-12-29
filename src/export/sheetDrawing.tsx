@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import type { FlowNodeData, SheetData } from '../format';
+import { symbolOf, type FlowNodeData, type SheetData } from '../format';
 import { groupBoxes, routeEdges } from '../layout/edgeRoutes';
 import { computeLayout } from '../layout/elkLayout';
 import { containerRects, isContainer, type Rect } from '../model/containers';
@@ -11,6 +11,7 @@ import { dashFor, edgeGeometry, sidePosition, sidesOf } from '../shared/edgeGeom
 import { Legend } from '../shared/Legend';
 import { showsLegend } from '../shared/legendEntries';
 import { ShapeView } from '../shared/ShapeView';
+import { SYMBOL_OVERHANG } from '../shared/symbolShapes';
 import { captureAll, type Captured, type CaptureRequest } from './capture';
 import { pathArea, translate, type Drawing, type Item } from './drawing';
 
@@ -55,7 +56,7 @@ export interface SheetDrawing extends Drawing {
   order: string[];
   /** Where each step is drawn. */
   steps: ReadonlyMap<string, Rect>;
-  /** Where each step and connector label is drawn, in the drawing's coordinates. */
+  /** Where each step and connector label is drawn, slanted sides included, in the drawing's coordinates. */
   boxes: Rect[];
 }
 
@@ -179,11 +180,16 @@ export async function drawSheet(
   const items: Item[] = [];
   const bounds = new Bounds();
   const boxes: Rect[] = [];
-  const place = (shape: Captured | undefined, x: number, y: number, box = true) => {
+  const place = (shape: Captured | undefined, x: number, y: number, box = true, past = 0) => {
     if (!shape) return;
     const owner = box ? boxes.length : undefined;
     const moved = translate({ width: 0, height: 0, items: shape.items }, x, y).items;
-    const rect = { x, y, width: shape.width, height: shape.height };
+    const rect = {
+      x: x - past,
+      y: y - past,
+      width: shape.width + 2 * past,
+      height: shape.height + 2 * past,
+    };
     const belongs = owner === undefined ? { area: rect } : { owner };
     items.push(...moved.map((item) => ({ ...item, ...belongs })));
     bounds.add(rect);
@@ -240,7 +246,7 @@ export async function drawSheet(
   for (const node of placed) {
     if (openContainer(node)) continue;
     const rect = rects.get(node.id)!;
-    place(captured.get(node.id), rect.x, rect.y);
+    place(captured.get(node.id), rect.x, rect.y, true, symbolOf(node) ? SYMBOL_OVERHANG : 0);
   }
 
   if (bounds.empty)

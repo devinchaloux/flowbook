@@ -1,11 +1,13 @@
-import type { NodeType, SheetKind } from '../format';
+import { symbolNames, type SheetKind, type StepKind } from '../format';
+import type { StepGroupName } from './theme';
 
 /**
  * The step types people choose from, in the one order every menu and picker uses. HubSpot's
  * follow a workflow from start to end.
  */
-const shapes: NodeType[] = ['process', 'decision', 'terminal', 'note'];
-const hubspot: NodeType[] = [
+const shapes: StepKind[] = ['process', 'decision', 'terminal', 'note'];
+const symbols = symbolNames.map((name): StepKind => `symbol.${name}`);
+const hubspot: StepKind[] = [
   'hubspot.trigger',
   'hubspot.action',
   'hubspot.delay',
@@ -15,13 +17,14 @@ const hubspot: NodeType[] = [
 ];
 
 export interface StepTypeGroup {
-  name: 'Shapes' | 'HubSpot';
-  types: NodeType[];
+  name: StepGroupName;
+  types: StepKind[];
 }
 
-/** Both groups, the one that fits the sheet first. */
+/** Every group, the one that fits the sheet first. */
 export function stepTypeGroups(kind: SheetKind | undefined): StepTypeGroup[] {
   const general: StepTypeGroup = { name: 'Shapes', types: shapes };
+  const flowchart: StepTypeGroup = { name: 'Flowchart symbols', types: symbols };
   const kit: StepTypeGroup = { name: 'HubSpot', types: hubspot };
-  return kind === 'hubspotWorkflow' ? [kit, general] : [general, kit];
+  return kind === 'hubspotWorkflow' ? [kit, general, flowchart] : [general, flowchart, kit];
 }

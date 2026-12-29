@@ -14,6 +14,7 @@ describe('a label ending in "?"', () => {
   it('leaves other steps and other labels alone', () => {
     expect(questionType({ type: 'process', label: 'Assign owner' })).toBeNull();
     expect(questionType({ type: 'note', label: 'Why this way?' })).toBeNull();
+    expect(questionType({ type: 'process', symbol: 'document', label: 'Signed?' })).toBeNull();
     expect(questionType({ type: 'terminal', label: 'Done?' })).toBeNull();
     expect(questionType({ type: 'decision', label: 'Already a decision?' })).toBeNull();
   });

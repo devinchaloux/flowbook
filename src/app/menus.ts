@@ -1,4 +1,4 @@
-import type { NodeType } from '../format';
+import type { StepKind } from '../format';
 import { supportsSaveInPlace } from '../files/fileAccess';
 import { driveAccount, prepareDrive } from '../files/driveAuth';
 import { driveAvailable } from '../files/driveConfig';
@@ -95,7 +95,7 @@ const editor = () => useEditor.getState();
 const ui = () => useUi.getState();
 
 /** Add a step of this type: after the selected step, on the selected connector, or in view. */
-function insert(type: NodeType) {
+function insert(type: StepKind) {
   const { nodes, edges } = editor().selection;
   if (nodes.length === 1) addChildOfSelection(type);
   else if (nodes.length === 0 && edges.length === 1) insertOnConnector(edges[0]!, type);
@@ -283,7 +283,7 @@ export function appMenus(openFallback: () => void): MenuDef[] {
         const { nodes, edges } = editor().selection;
         const one = nodes.length === 1;
         const onConnector = nodes.length === 0 && edges.length === 1;
-        const type = (t: NodeType) =>
+        const type = (t: StepKind) =>
           cmd(nodeTypeInfo[t].label, () => insert(t), { disabled: noDoc, icon: typeIcon(t) });
         return [
           ...(one

@@ -3,7 +3,10 @@ import {
   HUBSPOT_LIMITS,
   type ContainerStyle,
   type FlowNodeData,
+  kindFields,
+  symbolOf,
   type NodeType,
+  type StepKind,
   type PaletteColor,
   type SheetData,
 } from '../format';
@@ -189,18 +192,21 @@ export function setEditingText(text: string) {
   useEditor.setState({ lastMerge: merge });
 }
 
+/** One drawn as a flowchart symbol was chosen on purpose, so its label doesn't change it. */
+type PlainStep = Pick<FlowNodeData, 'type' | 'symbol' | 'label'>;
+
 /** A plain step whose label asks a question ("…?") is a decision. Null when it isn't. */
-export function questionType(node: { type: NodeType; label: string }): NodeType | null {
+export function questionType(node: PlainStep): NodeType | null {
   if (!/\?\s*$/.test(node.label)) return null;
-  if (node.type === 'process') return 'decision';
+  if (node.type === 'process' && !symbolOf(node)) return 'decision';
   if (node.type === 'hubspot.action') return 'hubspot.branch';
   return null;
 }
 
 /** A plain step called just "End" is where the flow ends. Null when it isn't. */
-export function endType(node: { type: NodeType; label: string }): NodeType | null {
+export function endType(node: PlainStep): NodeType | null {
   if (!isEndLabel(node.label)) return null;
-  if (node.type === 'process') return 'terminal';
+  if (node.type === 'process' && !symbolOf(node)) return 'terminal';
   if (node.type === 'hubspot.action') return 'hubspot.end';
   return null;
 }
@@ -314,7 +320,7 @@ const plainType = (kind: SheetData['kind']): NodeType =>
   kind === 'hubspotWorkflow' ? 'hubspot.action' : 'process';
 
 /** Add a node where nothing is connected yet (empty sheet, double-click, toolbar). */
-export function addFreeNode(position: { x: number; y: number }, type?: NodeType) {
+export function addFreeNode(position: { x: number; y: number }, type?: StepKind) {
   const sheet = getActiveSheet();
   if (!sheet) return;
   if (sheet.nodes.length === 0 && !type) {
@@ -359,7 +365,7 @@ export const separateFlowLabel = (kind: SheetData['kind'] | undefined) =>
  * Start another flow on the sheet, connected to nothing: at `position`, or past what is there
  * (below it, on a sheet that flows to the right).
  */
-export function startSeparateFlow(position?: { x: number; y: number }, type?: NodeType) {
+export function startSeparateFlow(position?: { x: number; y: number }, type?: StepKind) {
   const { editing } = store();
   if (editing) {
     const blank = editing.isNew && !currentLabel(editing.kind, editing.id)?.trim();
@@ -405,7 +411,7 @@ const unnamed = (sheet: SheetData, ids: string[]) =>
  * No. When a step after it is still unnamed (a fresh Yes, say), that one is named first, and
  * when one step already follows, the new one goes in between.
  */
-export function addChildOfSelection(type?: NodeType, side?: Side, branchOf?: string) {
+export function addChildOfSelection(type?: StepKind, side?: Side, branchOf?: string) {
   const id = singleSelectedNode();
   const sheet = getActiveSheet();
   if (!id || !sheet) return;
@@ -464,7 +470,7 @@ function freeSpot(sheet: SheetData, id: string, side?: Side) {
 }
 
 /** A new, unconnected step inside a container (Enter on a selected container). */
-function addInsideContainer(containerId: string, type?: NodeType) {
+function addInsideContainer(containerId: string, type?: StepKind) {
   const sheet = getActiveSheet();
   if (!sheet) return;
   const sizes = store().sizes;
@@ -661,7 +667,7 @@ export function quickAdd(nodeId: string, side: Side) {
  * A "+" dragged to empty canvas, once a type is picked: a step of that type after `fromId`.
  * On a Freeform sheet it goes where the drag ended; on a Tidy sheet the layout places it.
  */
-export function addConnectedAt(fromId: string, type: NodeType, at: { x: number; y: number }) {
+export function addConnectedAt(fromId: string, type: StepKind, at: { x: number; y: number }) {
   const sheet = getActiveSheet();
   if (!sheet || !findNode(sheet, fromId)) return;
   if (type === 'hubspot.trigger') {
@@ -678,7 +684,7 @@ export function addConnectedAt(fromId: string, type: NodeType, at: { x: number; 
 }
 
 /** A step in the middle of a connector, which opens for typing. */
-export function insertOnConnector(edgeId: string, type?: NodeType) {
+export function insertOnConnector(edgeId: string, type?: StepKind) {
   const sheet = getActiveSheet();
   const edge = sheet?.edges.find((e) => e.id === edgeId);
   if (!edge) return;
@@ -755,8 +761,9 @@ export function deleteUnconnected(branches: string[]) {
   store().editSheet((s) => void deleteElements(s, branches), { layout: true });
 }
 
-export function setTypeOfSelection(type: NodeType) {
+export function setTypeOfSelection(kind: StepKind) {
   const sheet = getActiveSheet();
+  const { type, symbol } = kindFields(kind);
   const chosen = store().selection.nodes;
   // A step that something leads to can't start a workflow.
   const ids = new Set(
@@ -769,7 +776,12 @@ export function setTypeOfSelection(type: NodeType) {
   store().editSheet(
     (s) => {
       // A group or lane in the selection stays one.
-      for (const n of s.nodes) if (ids.has(n.id) && !isContainer(n)) n.type = type;
+      for (const n of s.nodes) {
+        if (!ids.has(n.id) || isContainer(n)) continue;
+        n.type = type;
+        if (symbol) n.symbol = symbol;
+        else delete n.symbol;
+      }
     },
     { layout: true },
   );

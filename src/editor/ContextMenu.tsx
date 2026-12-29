@@ -148,9 +148,8 @@ export function CanvasContextMenu({ menu, zoom }: { menu: ContextMenuState; zoom
     const from = menu.from;
     content = (
       <>
-        {stepTypeGroups(sheet.kind).map((group, i) => (
-          <div key={group.name} role="group" aria-label={group.name}>
-            {i > 0 && <Separator />}
+        {stepTypeGroups(sheet.kind).map((group) => (
+          <div key={group.name} role="group" aria-label={group.name} data-group={group.name}>
             <div className="menu-heading" aria-hidden>
               {group.name}
             </div>
@@ -314,7 +313,7 @@ export function CanvasContextMenu({ menu, zoom }: { menu: ContextMenuState; zoom
   return (
     <div
       ref={ref}
-      className="context-menu"
+      className={`context-menu${menu.kind === 'add' ? ' step-types' : ''}`}
       role="menu"
       aria-label={menu.kind === 'add' ? name : `${name} actions`}
       style={{ left: menu.x, top: menu.y }}

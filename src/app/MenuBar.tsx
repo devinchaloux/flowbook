@@ -169,7 +169,7 @@ function MenuItems({ def, run }: { def: MenuDef; run: (action: () => unknown) =>
     const items = group.entries.map((entry, i) => <Entry key={i} entry={entry} run={run} />);
     if (!group.label) return items;
     return (
-      <div role="group" aria-label={group.label} key={`g${g}`}>
+      <div role="group" aria-label={group.label} data-group={group.label} key={`g${g}`}>
         <div className="menu-heading" aria-hidden>
           {group.label}
         </div>

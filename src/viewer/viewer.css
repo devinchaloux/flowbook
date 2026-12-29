@@ -174,11 +174,10 @@
     0 0 0 2px var(--panel),
     0 0 0 4px var(--accent);
 }
-.viewer .shape-diamond.selected,
-.viewer .shape-diamond.match {
+.viewer :is(.shape-diamond, .shape-symbol):is(.selected, .match) {
   box-shadow: none;
 }
-.viewer .shape-diamond.match .diamond-bg polygon {
+.viewer .shape.match .outline-bg > * {
   stroke: #f5c518;
   stroke-width: 4px;
 }

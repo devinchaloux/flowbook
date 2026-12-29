@@ -1,15 +1,42 @@
-import type { NodeType, PaletteColor } from '../format';
+import type { NodeType, PaletteColor, StepKind } from '../format';
+
+export type StepGroupName = 'Shapes' | 'Flowchart symbols' | 'HubSpot';
 
 /** Display names and short tags for node types. */
 export const nodeTypeInfo: Record<
-  NodeType,
-  { label: string; tag?: string; group: 'Shapes' | 'HubSpot' }
+  StepKind,
+  {
+    label: string;
+    tag?: string;
+    group: StepGroupName;
+    /** Other names people look for. */ also?: string;
+  }
 > = {
   process: { label: 'Process step', group: 'Shapes' },
   decision: { label: 'Decision', group: 'Shapes' },
   terminal: { label: 'Start / end', group: 'Shapes' },
   note: { label: 'Note', group: 'Shapes' },
   container: { label: 'Container', group: 'Shapes' },
+  'symbol.subprocess': {
+    label: 'Subprocess',
+    group: 'Flowchart symbols',
+    also: 'predefined process',
+  },
+  'symbol.data': { label: 'Input / output', group: 'Flowchart symbols', also: 'data' },
+  'symbol.document': { label: 'Document', group: 'Flowchart symbols' },
+  'symbol.documents': { label: 'Multiple documents', group: 'Flowchart symbols' },
+  'symbol.database': { label: 'Database', group: 'Flowchart symbols', also: 'stored data' },
+  'symbol.manual': { label: 'Manual step', group: 'Flowchart symbols', also: 'manual operation' },
+  'symbol.manualInput': { label: 'Manual input', group: 'Flowchart symbols' },
+  'symbol.preparation': { label: 'Preparation', group: 'Flowchart symbols', also: 'setup' },
+  // Not "Delay": that is HubSpot's step, on the same menus.
+  'symbol.wait': { label: 'Wait', group: 'Flowchart symbols', also: 'delay' },
+  'symbol.onPage': {
+    label: 'On-page reference',
+    group: 'Flowchart symbols',
+    also: 'connector circle',
+  },
+  'symbol.offPage': { label: 'Off-page reference', group: 'Flowchart symbols', also: 'connector' },
   'hubspot.trigger': { label: 'Enrollment trigger', tag: 'Trigger', group: 'HubSpot' },
   'hubspot.branch': { label: 'Branch', tag: 'Branch', group: 'HubSpot' },
   'hubspot.delay': { label: 'Delay', tag: 'Delay', group: 'HubSpot' },
