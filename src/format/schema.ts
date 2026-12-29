@@ -143,6 +143,8 @@ export const FlowEdge = z.object({
     .object({
       line: z.enum(['solid', 'dashed', 'dotted']).optional(),
       shape: z.enum(['orthogonal', 'straight', 'curved']).optional(),
+      /** Arrowheads (see arrowsOf). Any text, so that new ones can be added. */
+      arrows: z.string().max(40).optional(),
     })
     .optional(),
 });

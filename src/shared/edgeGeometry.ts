@@ -2,6 +2,7 @@ import {
   getBezierPath,
   getSmoothStepPath,
   getStraightPath,
+  MarkerType,
   Position,
   type EdgeProps,
 } from '@xyflow/react';
@@ -15,6 +16,26 @@ import {
 } from '../layout/edgeRoutes';
 
 export const dashFor = { solid: undefined, dashed: '8 6', dotted: '2 5' } as const;
+
+/** Where a connector has arrowheads: at the step it leads to, at both ends, or nowhere. */
+export type Arrows = 'end' | 'both' | 'none';
+
+export function arrowsOf(edge: FlowEdgeData | undefined): Arrows {
+  const arrows = edge?.style?.arrows;
+  return arrows === 'both' || arrows === 'none' ? arrows : 'end';
+}
+
+/** The color of the line itself (.edge-path in base.css). */
+const ARROW = { type: MarkerType.ArrowClosed, width: 18, height: 18, color: '#7a8599' };
+
+/** A connector's arrowheads, as React Flow draws them in the editor and the viewer. */
+export function markersOf(edge: FlowEdgeData) {
+  const arrows = arrowsOf(edge);
+  return {
+    markerStart: arrows === 'both' ? ARROW : undefined,
+    markerEnd: arrows === 'none' ? undefined : ARROW,
+  };
+}
 
 /** Steps this close to lined up (in pixels) get a straight connector, not one with a kink. */
 const ALIGNED = 4;
