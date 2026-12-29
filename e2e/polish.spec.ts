@@ -219,7 +219,7 @@ test.describe('Editor polish', () => {
     await expect(page.getByText('adds a step', { exact: false })).toBeVisible();
 
     // Turned off under View, and it stays off.
-    await menu(page, 'View', 'Quick keys');
+    await menu(page, 'View', 'Show quick keys');
     await expect(page.locator('.quick-keys .keys')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Separate workflow' })).toBeVisible();
   });

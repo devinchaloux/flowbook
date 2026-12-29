@@ -1,23 +1,78 @@
-import { SheetMeta } from '../shared/SheetMeta';
+import { Redo2, SlidersHorizontal, Undo2 } from 'lucide-react';
+import { statusLabels } from '../shared/theme';
+import { modKey } from '../shared/useCanvasZoom';
 import { useActiveSheet, useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
+import { byPointer, focusCanvas } from './canvasHandle';
 import { CanvasModes } from './CanvasModes';
 import { goBack } from './commands';
 
-/** The sheet's title and metadata, as readers will see it. Click the title for its settings. */
+/**
+ * The row above the canvas, for the sheet: its title, which opens its settings, and what changes
+ * the whole diagram. Its owner, summary and so on are for readers, and are in its settings.
+ */
 export function SheetHeader() {
   const sheet = useActiveSheet();
   const backTitle = useEditor((s) =>
     s.sheetBack ? s.doc?.file.sheets.find((x) => x.id === s.sheetBack!.sheetId)?.title : undefined,
   );
   if (!sheet) return null;
+  const { status } = sheet.metadata;
   return (
-    <SheetMeta
-      sheet={sheet}
-      back={backTitle !== undefined ? { title: backTitle, onClick: goBack } : undefined}
-      onEdit={() => useUi.getState().set({ settingsOpen: 'sheet' })}
-    >
-      <CanvasModes sheet={sheet} />
-    </SheetMeta>
+    <header className="sheet-header">
+      {backTitle !== undefined && (
+        <button className="back-link" onClick={goBack}>
+          ← Back to {backTitle}
+        </button>
+      )}
+      <h1>
+        <button
+          className="sheet-title-button"
+          onClick={() => useUi.getState().set({ settingsOpen: 'sheet' })}
+          title="Sheet settings: title, status, owner, summary and more"
+        >
+          <span>{sheet.title || 'Untitled sheet'}</span>
+          <SlidersHorizontal size={14} aria-hidden />
+        </button>
+      </h1>
+      {status && <span className={`status status-${status}`}>{statusLabels[status]}</span>}
+      <div className="sheet-tools">
+        <History />
+        <CanvasModes sheet={sheet} />
+      </div>
+    </header>
+  );
+}
+
+function History() {
+  const canUndo = useEditor((s) => s.past.length > 0);
+  const canRedo = useEditor((s) => s.future.length > 0);
+  return (
+    <div className="history" role="group" aria-label="History">
+      <button
+        className="icon-button"
+        onClick={(e) => {
+          useEditor.getState().undo();
+          if (byPointer(e)) focusCanvas();
+        }}
+        disabled={!canUndo}
+        title={`Undo (${modKey}+Z)`}
+        aria-label="Undo"
+      >
+        <Undo2 size={18} aria-hidden />
+      </button>
+      <button
+        className="icon-button"
+        onClick={(e) => {
+          useEditor.getState().redo();
+          if (byPointer(e)) focusCanvas();
+        }}
+        disabled={!canRedo}
+        title={`Redo (${modKey}+Shift+Z)`}
+        aria-label="Redo"
+      >
+        <Redo2 size={18} aria-hidden />
+      </button>
+    </div>
   );
 }

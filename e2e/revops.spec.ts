@@ -345,7 +345,7 @@ test.describe('RevOps kit and faster building', () => {
     const legend = page.getByRole('group', { name: 'Legend' });
     // Off while editing, until previewed from View.
     await expect(legend).toHaveCount(0);
-    await menu(page, 'View', 'Legend');
+    await menu(page, 'View', 'Preview color legend');
     await expect(legend).toContainText('Decision');
     await expect(legend).toContainText('Process step');
 

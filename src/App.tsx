@@ -3,6 +3,7 @@ import { Diagnostics } from './app/Diagnostics';
 import { DriveSaveDialog } from './app/DriveSaveDialog';
 import { LeaveDialog } from './app/LeaveDialog';
 import { StartScreen } from './app/StartScreen';
+import { Tips } from './app/Tips';
 import { TopBar } from './app/TopBar';
 import { useFileDrop } from './app/useFileDrop';
 import { VersionsDialog } from './app/VersionsDialog';
@@ -10,6 +11,7 @@ import { Canvas } from './editor/Canvas';
 import { goTo } from './editor/commands';
 import { DetailsPanel } from './editor/DetailsPanel';
 import { SheetHeader } from './editor/SheetHeader';
+import { StepBar } from './editor/StepBar';
 import { SheetTabs } from './editor/SheetTabs';
 import { ExportDialog } from './editor/ExportDialog';
 import { ShareDialog } from './editor/ShareDialog';
@@ -128,6 +130,7 @@ export function App() {
       {doc ? (
         <>
           <main className="workspace">
+            <StepBar />
             <div className="canvas-column">
               <SheetHeader />
               <Canvas />
@@ -142,6 +145,7 @@ export function App() {
         </main>
       )}
 
+      <Tips />
       {diagnosticsOpen && <Diagnostics />}
       {settingsOpen && <Settings />}
       {shortcutsOpen && <ShortcutsHelp />}

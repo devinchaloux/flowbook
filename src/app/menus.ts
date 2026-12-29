@@ -15,7 +15,6 @@ import { canvasHandle } from '../editor/canvasHandle';
 import {
   addBranchOfSelection,
   addChildOfSelection,
-  addFreeNode,
   separateFlowLabel,
   startSeparateFlow,
   alignSelection,
@@ -24,13 +23,13 @@ import {
   collapseAll,
   copySelectionText,
   deleteSelection,
+  directionNames,
   distributeSelection,
   duplicateSelection,
   expandAll,
   boxFlow,
   flowToBox,
   groupSelection,
-  insertOnConnector,
   openDetails,
   pasteFromClipboard,
   selectAll,
@@ -43,6 +42,7 @@ import {
   toggleBranches,
   ungroupSelection,
 } from '../editor/commands';
+import { insertStep } from '../editor/insertStep';
 import { openFind } from '../editor/find';
 import { copyPicture } from '../editor/copyPicture';
 import { collapsibleSteps } from '../model/branches';
@@ -67,6 +67,8 @@ export interface MenuCommand {
   disabled?: boolean;
   /** For on/off settings: shown with a check mark. */
   checked?: boolean;
+  /** One of a few choices, not a setting that is on or off. */
+  oneOf?: boolean;
   /** A step type's icon. */
   icon?: IconName | null;
 }
@@ -93,17 +95,6 @@ const cmd = (
 
 const editor = () => useEditor.getState();
 const ui = () => useUi.getState();
-
-/** Add a step of this type: after the selected step, on the selected connector, or in view. */
-function insert(type: StepKind) {
-  const { nodes, edges } = editor().selection;
-  if (nodes.length === 1) addChildOfSelection(type);
-  else if (nodes.length === 0 && edges.length === 1) insertOnConnector(edges[0]!, type);
-  else {
-    const at = canvasHandle()?.center() ?? { x: 0, y: 0 };
-    addFreeNode(at, type);
-  }
-}
 
 async function copyToClipboard(cut: boolean) {
   const text = copySelectionText();
@@ -221,7 +212,7 @@ export function appMenus(openFallback: () => void): MenuDef[] {
               one ? startEditingNode(selection.nodes[0]!) : startEditingEdge(selection.edges[0]!),
             { keys: 'F2', disabled: !one && !oneEdge },
           ),
-          cmd('Change type…', () => ui().set({ typeMenuOpen: true }), {
+          cmd('Change step type…', () => ui().set({ typeMenuOpen: true }), {
             keys: '/',
             disabled: !nodes,
           }),
@@ -262,15 +253,15 @@ export function appMenus(openFallback: () => void): MenuDef[] {
             disabled: !editor().doc,
           }),
           sep,
-          cmd('Overview map', () => ui().setView({ minimap: mapShown ? 'off' : 'on' }), {
+          cmd('Show overview map', () => ui().setView({ minimap: mapShown ? 'off' : 'on' }), {
             checked: mapShown,
             disabled: !zoom,
           }),
-          cmd('Legend', () => ui().setView({ editorLegend: !editorLegend }), {
+          cmd('Preview color legend', () => ui().setView({ editorLegend: !editorLegend }), {
             checked: editorLegend,
             disabled: !zoom,
           }),
-          cmd('Quick keys', () => ui().setView({ quickKeys: !quickKeys }), {
+          cmd('Show quick keys', () => ui().setView({ quickKeys: !quickKeys }), {
             checked: quickKeys,
             disabled: !zoom,
           }),
@@ -285,7 +276,7 @@ export function appMenus(openFallback: () => void): MenuDef[] {
         const one = nodes.length === 1;
         const onConnector = nodes.length === 0 && edges.length === 1;
         const type = (t: StepKind) =>
-          cmd(nodeTypeInfo[t].label, () => insert(t), { disabled: noDoc, icon: typeIcon(t) });
+          cmd(nodeTypeInfo[t].label, () => insertStep(t), { disabled: noDoc, icon: typeIcon(t) });
         return [
           ...(one
             ? [
@@ -330,18 +321,22 @@ export function appMenus(openFallback: () => void): MenuDef[] {
         return [
           cmd('Group', () => groupSelection(), { keys: `${modKey}+G`, disabled: !n }),
           cmd('Box the whole flow', boxFlow, { disabled: !canBox }),
-          cmd('Swimlane', () => groupSelection('lane'), { disabled: !n }),
+          cmd('Put in a swimlane', () => groupSelection('lane'), { disabled: !n }),
           cmd('Ungroup', ungroupSelection, { keys: `${modKey}+Shift+G`, disabled: !n }),
           sep,
           cmd('Auto-arrange', () => setAutoArrange(freeform), {
             checked: !!sheet && !freeform,
             disabled: !sheet,
           }),
-          cmd('Left to right', turnSheet, {
-            checked: sheet?.layoutDirection === 'right',
-            disabled: !sheet,
-          }),
-          cmd('Tidy up', tidyUp, { disabled: !sheet }),
+          cmd('Tidy up the whole sheet', tidyUp, { disabled: !sheet }),
+          { kind: 'heading', label: 'Direction' },
+          ...(['down', 'right'] as const).map((way) =>
+            cmd(directionNames[way], () => turnSheet(way), {
+              checked: sheet?.layoutDirection === way,
+              oneOf: true,
+              disabled: !sheet,
+            }),
+          ),
           // Tidy sheets place steps themselves.
           ...(freeform
             ? [

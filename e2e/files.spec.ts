@@ -78,7 +78,7 @@ test.describe('opening and saving files', () => {
   test('conflict: load theirs, or overwrite', async ({ page, files }) => {
     await openSample(page, files);
     const theirs = await files.json('Example.flowbook');
-    theirs.workbook.client = 'Teammate edit';
+    theirs.workbook.title = 'Teammate edit';
     await files.write('Example.flowbook', JSON.stringify(theirs));
     await node(page, 'Contact created from demo form').click();
     await page.keyboard.press('Tab');
@@ -88,7 +88,7 @@ test.describe('opening and saving files', () => {
     await expect(page.getByRole('button', { name: /Teammate edit/ })).toBeVisible();
     expect(await nodeLabels(page)).not.toContain('Mine');
 
-    theirs.workbook.client = 'Second teammate edit';
+    theirs.workbook.title = 'Second teammate edit';
     await files.write('Example.flowbook', JSON.stringify(theirs));
     await node(page, 'Contact created from demo form').click();
     await page.keyboard.press('Tab');

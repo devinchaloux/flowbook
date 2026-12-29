@@ -15,7 +15,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import { GitFork, LayoutTemplate, ListTree, Workflow, Zap } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import type { FlowEdgeData, FlowNodeData, SheetData } from '../format';
+import type { FlowEdgeData, FlowNodeData, SheetData, StepKind } from '../format';
 import { groupBoxes, routeEdges, sameRoute } from '../layout/edgeRoutes';
 import { preloadLayout } from '../layout/elkLayout';
 import { collapsibleSteps, positionsOf } from '../model/branches';
@@ -59,10 +59,12 @@ import { ShapeNode, type ShapeFlowNode } from './ShapeNode';
 import { ContainerNode, type ContainerFlowNode } from './ContainerNode';
 import { resizing } from './resizeState';
 import { OutlineDialog } from './OutlineDialog';
+import { DragChoice } from './DragChoice';
 import { DeletionNotice } from './DeletionNotice';
 import { FindBar } from './FindBar';
 import { AlignmentGuides } from './AlignmentGuides';
 import { snapDrag } from './snapDrag';
+import { STEP_DRAG, dropNewStep, type NewStepSpot } from './insertStep';
 import { QuickKeys } from './QuickKeys';
 import { StepToolbar } from './SelectionToolbar';
 import { TypeMenu } from './TypeMenu';
@@ -447,6 +449,22 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
       role="region"
       aria-label="Canvas"
       data-layout={laying ? 'busy' : 'idle'}
+      // A step type dragged from the step bar.
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes(STEP_DRAG)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        showDropTarget(newStepSpotOf({ x: e.clientX, y: e.clientY }));
+      }}
+      onDragLeave={() => showDropTarget(null)}
+      onDrop={(e) => {
+        const type = e.dataTransfer.getData(STEP_DRAG) as StepKind;
+        showDropTarget(null);
+        if (!type) return;
+        e.preventDefault();
+        const at = { x: e.clientX, y: e.clientY };
+        dropNewStep(type, newStepSpotOf(at), flow.screenToFlowPosition(at));
+      }}
       onPointerDownCapture={(e) => {
         pressed.current = isPane(e.target) ? pointOf(e.nativeEvent) : null;
         const area = e.currentTarget.getBoundingClientRect();
@@ -635,9 +653,10 @@ function SheetCanvas({ sheet }: { sheet: SheetData }) {
       >
         <Background gap={GRID} size={1} />
         <AlignmentGuides guides={guides} />
-        {minimapShown && <MiniMap pannable zoomable ariaLabel="Overview" position="bottom-left" />}
+        {minimapShown && <MiniMap pannable zoomable ariaLabel="Overview" position="bottom-right" />}
         <ZoomLevel canvas={wrapper} />
         <ZoomControl zoom={zoom} onClick={(e) => byPointer(e) && focusCanvas()} />
+        <DragChoice />
         <DeletionNotice />
         {freeform && multi && (
           <Panel position="top-center" className="canvas-toolbar align-toolbar" aria-label="Align">
@@ -747,17 +766,8 @@ function dropSpotOf(
     return canDrop(dragged, spot) ? spot : null;
   }
 
-  let best: DropSpot | null = null;
-  let nearest = NEAR_EDGE;
-  for (const el of document.querySelectorAll<SVGElement>('.react-flow__edge')) {
-    const spot: DropSpot = { kind: 'edge', id: el.dataset.id ?? '' };
-    const path = el.querySelector<SVGPathElement>('.edge-path');
-    const away = path ? distanceTo(path, at, nearest) : Infinity;
-    if (away >= nearest || !canDrop(dragged, spot)) continue;
-    best = spot;
-    nearest = away;
-  }
-  if (best) return best;
+  const edge = nearestEdge(at, (id) => canDrop(dragged, { kind: 'edge', id }));
+  if (edge) return { kind: 'edge', id: edge };
 
   // Just past the end of its run, or just before the start.
   for (const el of document.querySelectorAll<HTMLElement>('.react-flow__node-shape')) {
@@ -777,6 +787,31 @@ function dropSpotOf(
     if (canDrop(dragged, { kind, id })) return { kind, id };
   }
   return null;
+}
+
+/** The closest connector a step let go here would land on, if one is near enough. */
+function nearestEdge(at: { x: number; y: number }, takes: (id: string) => boolean): string | null {
+  let best: string | null = null;
+  let nearest = NEAR_EDGE;
+  for (const el of document.querySelectorAll<SVGElement>('.react-flow__edge')) {
+    const id = el.dataset.id ?? '';
+    const path = el.querySelector<SVGPathElement>('.edge-path');
+    const away = path ? distanceTo(path, at, nearest) : Infinity;
+    if (away >= nearest || !takes(id)) continue;
+    best = id;
+    nearest = away;
+  }
+  return best;
+}
+
+/** What a new step dragged from the step bar would land on if it were let go here. */
+function newStepSpotOf(at: { x: number; y: number }): NewStepSpot {
+  const onto = document
+    .elementFromPoint(at.x, at.y)
+    ?.closest<HTMLElement>('.react-flow__node-shape')?.dataset.id;
+  if (onto) return { kind: 'onto', id: onto };
+  const edge = nearestEdge(at, () => true);
+  return edge ? { kind: 'edge', id: edge } : null;
 }
 
 /** How far a point on screen is from a connector as drawn. Infinity when it isn't `within`. */
@@ -800,7 +835,7 @@ function distanceTo(path: SVGPathElement, at: { x: number; y: number }, within: 
  * Mark the step or connector a dragged step would land on. An attribute rather than a class:
  * React Flow writes a connector's classes again when the pointer reaches it.
  */
-function showDropTarget(spot: DropSpot | null) {
+function showDropTarget(spot: DropSpot | NewStepSpot) {
   const target = spot
     ? document.querySelector(
         `.react-flow__${spot.kind === 'edge' ? 'edge' : 'node'}[data-id="${CSS.escape(spot.id)}"]`,

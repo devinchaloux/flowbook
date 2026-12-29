@@ -1,4 +1,3 @@
-import { Plus } from 'lucide-react';
 import { Panel } from '@xyflow/react';
 import type { SheetData } from '../format';
 import { isContainer } from '../model/containers';
@@ -6,7 +5,7 @@ import { findNode } from '../model/graph';
 import { modKey } from '../shared/useCanvasZoom';
 import { useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
-import { branchingFrom, separateFlowLabel, startSeparateFlow } from './commands';
+import { branchingFrom } from './commands';
 import { focusCanvas } from './canvasHandle';
 
 /** A key and what it does right now, most useful first: narrow canvases drop the last ones. */
@@ -67,48 +66,30 @@ function useHints(sheet: SheetData): Hint[] {
   ];
 }
 
-/**
- * Along the bottom of the canvas: the keys that do something with what is selected, and the
- * button that starts another flow on the sheet.
- */
+/** Along the bottom of the canvas: the keys that do something with what is selected. */
 export function QuickKeys({ sheet }: { sheet: SheetData }) {
   const hints = useHints(sheet);
   const shown = useUi((s) => s.quickKeys);
-  const empty = sheet.nodes.length === 0;
-  if (empty && !shown) return null;
+  if (!shown) return null;
   return (
     <Panel position="bottom-center" className="quick-keys">
-      {!empty && (
+      <div className="keys">
+        {hints.map(([key, does]) => (
+          <span key={key}>
+            <kbd>{key}</kbd> {does}
+          </span>
+        ))}
         <button
-          // While a step is being named, keep the keyboard there until the click lands: ending
-          // that on the way down changes the keys, and the button slides from under the pointer.
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => startSeparateFlow()}
-          title="Start another flow on this sheet, not connected to the others"
+          className="all-keys"
+          onClick={() => {
+            useUi.getState().set({ shortcutsOpen: true });
+            focusCanvas();
+          }}
+          title="Show every shortcut (?)"
         >
-          <Plus size={15} aria-hidden />
-          {separateFlowLabel(sheet.kind)}
+          <kbd>?</kbd> all keys
         </button>
-      )}
-      {shown && (
-        <div className="keys">
-          {hints.map(([key, does]) => (
-            <span key={key}>
-              <kbd>{key}</kbd> {does}
-            </span>
-          ))}
-          <button
-            className="all-keys"
-            onClick={() => {
-              useUi.getState().set({ shortcutsOpen: true });
-              focusCanvas();
-            }}
-            title="Show every shortcut (?)"
-          >
-            <kbd>?</kbd> all keys
-          </button>
-        </div>
-      )}
+      </div>
     </Panel>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { focusCanvas } from '../editor/canvasHandle';
 import { Icon } from '../shared/icons';
 import { useEditor } from '../store/editorStore';
@@ -158,16 +158,17 @@ export function MenuBar({ onNeedFileInput }: { onNeedFileInput: () => void }) {
   );
 }
 
-/** A menu's entries; a heading starts a labelled group of the entries after it. */
+/** A menu's entries; a heading starts a labelled group, up to the next heading or separator. */
 function MenuItems({ def, run }: { def: MenuDef; run: (action: () => unknown) => void }) {
   const groups: { label?: string; entries: MenuEntry[] }[] = [{ entries: [] }];
   for (const entry of def.items()) {
     if (entry.kind === 'heading') groups.push({ label: entry.label, entries: [] });
+    else if (entry.kind === 'separator' && groups.at(-1)!.label) groups.push({ entries: [entry] });
     else groups.at(-1)!.entries.push(entry);
   }
-  return groups.map((group, g) => {
+  const drawn = groups.map((group, g) => {
     const items = group.entries.map((entry, i) => <Entry key={i} entry={entry} run={run} />);
-    if (!group.label) return items;
+    if (!group.label) return <Fragment key={`g${g}`}>{items}</Fragment>;
     return (
       <div role="group" aria-label={group.label} data-group={group.label} key={`g${g}`}>
         <div className="menu-heading" aria-hidden>
@@ -177,6 +178,18 @@ function MenuItems({ def, run }: { def: MenuDef; run: (action: () => unknown) =>
       </div>
     );
   });
+  // Several lists of step types sit side by side, so the menu fits a laptop's screen.
+  const lists = groups.flatMap(({ label, entries }, g) =>
+    label && entries.every((e) => e.kind === 'command' && e.icon) ? [g] : [],
+  );
+  if (lists.length < 2) return drawn;
+  return (
+    <>
+      {drawn.slice(0, lists[0])}
+      <div className="step-types">{drawn.slice(lists[0], lists.at(-1)! + 1)}</div>
+      {drawn.slice(lists.at(-1)! + 1)}
+    </>
+  );
 }
 
 function Entry({ entry, run }: { entry: MenuEntry; run: (action: () => unknown) => void }) {
@@ -198,7 +211,7 @@ function Entry({ entry, run }: { entry: MenuEntry; run: (action: () => unknown) 
   const checkable = entry.checked !== undefined;
   return (
     <button
-      role={checkable ? 'menuitemcheckbox' : 'menuitem'}
+      role={entry.oneOf ? 'menuitemradio' : checkable ? 'menuitemcheckbox' : 'menuitem'}
       aria-checked={checkable ? entry.checked : undefined}
       aria-keyshortcuts={entry.keys}
       disabled={entry.disabled}

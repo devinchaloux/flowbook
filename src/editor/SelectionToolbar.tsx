@@ -304,7 +304,8 @@ export function StepToolbar() {
         {steps.length > 0 && (
           <button
             aria-pressed={large}
-            title="Large text"
+            title={large ? 'Back to normal text' : 'Make the text larger'}
+            aria-label="Large text"
             tabIndex={-1}
             onClick={(e) => {
               setTextSizeOfSelection(!large);
@@ -313,7 +314,7 @@ export function StepToolbar() {
             }}
           >
             <ALargeSmall size={ICON} aria-hidden />
-            <span className="sr-only">Large text</span>
+            Large
           </button>
         )}
         {one && !isContainer(one) && (

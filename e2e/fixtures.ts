@@ -355,13 +355,14 @@ export async function openSettings(page: Page, tab: 'Workbook' | 'Sheet' | 'Bran
   return dialog;
 }
 
-/** Choose a command from the app bar's menus, e.g. menu(page, 'View', 'Legend'). */
+/** Choose a command from the app bar's menus, e.g. menu(page, 'View', 'Preview color legend'). */
 export async function menu(page: Page, name: string, item: string | RegExp) {
   await page.getByRole('menubar').getByRole('menuitem', { name, exact: true }).click();
   const list = page.getByRole('menu', { name });
   await list
     .getByRole('menuitem', { name: item, exact: true })
     .or(list.getByRole('menuitemcheckbox', { name: item, exact: true }))
+    .or(list.getByRole('menuitemradio', { name: item, exact: true }))
     .click();
 }
 

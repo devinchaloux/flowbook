@@ -254,10 +254,10 @@ test.describe('less on screen', () => {
     await expect(page.getByRole('button', { name: 'Untitled workbook' })).toBeVisible();
 
     await expect(page.locator('.react-flow__minimap')).toHaveCount(0);
-    await menu(page, 'View', 'Overview map');
+    await menu(page, 'View', 'Show overview map');
     await expect(page.locator('.react-flow__minimap')).toHaveCount(1);
     await page.getByRole('menubar').getByRole('menuitem', { name: 'View' }).click();
-    await expect(page.getByRole('menuitemcheckbox', { name: 'Overview map' })).toHaveAttribute(
+    await expect(page.getByRole('menuitemcheckbox', { name: 'Show overview map' })).toHaveAttribute(
       'aria-checked',
       'true',
     );
