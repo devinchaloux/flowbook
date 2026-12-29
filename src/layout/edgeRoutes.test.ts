@@ -188,7 +188,8 @@ describe.each(['down', 'right'] as const)('connectors on a sheet that runs %s', 
   });
 
   test('branches that rejoin evenly keep their plain connectors', async () => {
-    expect((await draw(even, direction)).routes.size).toBe(0);
+    const { routes } = await draw(even, direction);
+    expect([...routes.values()].filter((r) => r.bends || r.facing)).toEqual([]);
   });
 });
 
@@ -253,4 +254,73 @@ test('on a Freeform sheet, a connector uses the sides that face each other', () 
   expect(way(at(600, 0), { between: at(300, 0) })).toBeUndefined();
   // Tidy sheets always flow one way.
   expect(way(at(300, 0), {}, false)).toBeUndefined();
+});
+
+describe('labels sit in the middle', () => {
+  const step = (x: number, y: number): Box => ({ x, y, width: 100, height: 40 });
+  const labels = (
+    links: Link[],
+    boxes: Record<string, Box>,
+    direction: LayoutDirection = 'right',
+  ) => {
+    const edges = links.map(([source, target, label]) => ({
+      id: target,
+      source,
+      target,
+      ...(label ? { label } : {}),
+    }));
+    const map = new Map(Object.entries(boxes));
+    const drawing = {
+      edges,
+      boxes: map,
+      rects: new Map<string, Box>(),
+      routes: routeEdges(edges, map, direction),
+    };
+    return edges.map((e) => drawnPath(e, drawing, direction === 'down').label);
+  };
+
+  test('of a straight connector, however long', () => {
+    expect(labels([['a', 'b', 'Testing']], { a: step(0, 0), b: step(500, 0) })).toEqual([
+      [300, 20],
+    ]);
+    expect(labels([['a', 'b', 'Testing']], { a: step(0, 0), b: step(0, 340) }, 'down')).toEqual([
+      [50, 190],
+    ]);
+  });
+
+  test('of a connector with corners that shares no line', () => {
+    expect(labels([['a', 'b', 'Testing']], { a: step(0, 0), b: step(500, 200) })).toEqual([
+      [300, 120],
+    ]);
+  });
+
+  test('of the last stretch, when it would hide a small sidestep', () => {
+    expect(labels([['a', 'b', 'Testing']], { a: step(0, 0), b: step(500, 10) })).toEqual([
+      [400, 30],
+    ]);
+  });
+
+  test('of each branch, from where they part, in line with each other', () => {
+    const links: Link[] = [
+      ['q', 'a', 'Yes'],
+      ['q', 'b', 'Maybe'],
+      ['q', 'c', 'No'],
+    ];
+    const boxes = { q: step(0, 100), a: step(300, 0), b: step(300, 100), c: step(300, 200) };
+    // They part at 200, and reach their steps at 300.
+    expect(labels(links, boxes)).toEqual([
+      [250, 20],
+      [250, 120],
+      [250, 220],
+    ]);
+  });
+
+  test('but never over the arrowhead', () => {
+    const links: Link[] = [
+      ['q', 'a', 'Yes'],
+      ['q', 'b', 'No'],
+    ];
+    const boxes = { q: step(100, 0), a: step(0, 100), b: step(200, 100) };
+    expect(labels(links, boxes, 'down').map(([, y]) => y)).toEqual([74, 74]);
+  });
 });
