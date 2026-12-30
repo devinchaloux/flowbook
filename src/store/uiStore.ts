@@ -99,6 +99,8 @@ interface UiState extends ViewPrefs {
   contextMenu: ContextMenuState | null;
   diagnosticsOpen: boolean;
   shortcutsOpen: boolean;
+  /** The menus and bars are out of the way, for sharing the screen. Not remembered. */
+  barsHidden: boolean;
   /** The Settings dialog, open on this tab. */
   settingsOpen: false | SettingsTab;
   shareOpen: boolean;
@@ -147,6 +149,7 @@ export const useUi = create<UiState>()((set, get) => ({
   diagnosticsOpen: false,
   ...readView(),
   shortcutsOpen: false,
+  barsHidden: false,
   settingsOpen: false,
   shareOpen: false,
   exportOpen: false,

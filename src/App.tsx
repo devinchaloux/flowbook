@@ -8,7 +8,8 @@ import { TopBar } from './app/TopBar';
 import { useFileDrop } from './app/useFileDrop';
 import { VersionsDialog } from './app/VersionsDialog';
 import { Canvas } from './editor/Canvas';
-import { goTo } from './editor/commands';
+import { commitEditing, goTo } from './editor/commands';
+import { toggleBars } from './editor/hideBars';
 import { DetailsPanel } from './editor/DetailsPanel';
 import { SheetHeader } from './editor/SheetHeader';
 import { StepBar } from './editor/StepBar';
@@ -51,12 +52,16 @@ export function App() {
     leaving,
     driveSave,
     autosave,
+    barsHidden,
   } = useUi();
   const fileInput = useRef<HTMLInputElement>(null);
 
   useFileShortcuts(() => fileInput.current?.click());
   useAutosaveAndRecovery();
   const dropping = useFileDrop();
+
+  // The start screen always has its menus.
+  const bars = !doc || !barsHidden;
 
   // Warn before closing the tab with unsaved changes.
   const dirty = isDirty(doc);
@@ -81,8 +86,8 @@ export function App() {
           <p>Drop a workbook or Xmind file to open it</p>
         </div>
       )}
-      <TopBar onNeedFileInput={() => fileInput.current?.click()} />
-      {!supportsSaveInPlace && (
+      {bars && <TopBar onNeedFileInput={() => fileInput.current?.click()} />}
+      {bars && !supportsSaveInPlace && (
         <div className="banner warn">
           This browser can’t save back to a file on your computer, so Save downloads a copy instead.{' '}
           {driveAvailable
@@ -90,7 +95,7 @@ export function App() {
             : 'Use Chrome or Edge to save straight to the file on your computer.'}
         </div>
       )}
-      {updateReady && (
+      {bars && updateReady && (
         <div className="banner info" role="status">
           <p>A new version of Flowbook is ready.</p>
           <button onClick={() => void loadUpdate()}>Reload to update</button>
@@ -124,9 +129,9 @@ export function App() {
       {doc ? (
         <>
           <main className="workspace">
-            <StepBar />
+            {bars && <StepBar />}
             <div className="canvas-column">
-              <SheetHeader />
+              {bars && <SheetHeader />}
               <Canvas />
             </div>
             <DetailsPanel />
@@ -173,7 +178,10 @@ export function App() {
   );
 }
 
-/** Ctrl/Cmd+S to save (Shift for Save as), Ctrl/Cmd+O to open. Work even while typing. */
+/**
+ * Ctrl/Cmd+S to save (Shift for Save as), Ctrl/Cmd+O to open, Ctrl/Cmd+\ to hide the menus and
+ * bars. Work even while typing.
+ */
 function useFileShortcuts(openFallback: () => void) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -181,15 +189,21 @@ function useFileShortcuts(openFallback: () => void) {
       const key = event.key.toLowerCase();
       if (key === 's') {
         event.preventDefault();
+        // A label being typed is saved too.
+        commitEditing();
         if (event.shiftKey) void saveAs();
         else void save();
       } else if (key === 'o') {
         event.preventDefault();
         void openAny(openFallback);
+      } else if (key === '\\' && !document.querySelector('dialog[open]')) {
+        event.preventDefault();
+        toggleBars();
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    // Before the label editor, which keeps its keys to itself.
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [openFallback]);
 }
 
