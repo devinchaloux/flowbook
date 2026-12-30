@@ -96,6 +96,8 @@ interface UiState extends ViewPrefs {
   findOpen: boolean;
   /** The find bar's second row, for replacing. */
   replaceOpen: boolean;
+  /** The list of every sheet, by the tabs (Ctrl/⌘+K). */
+  sheetListOpen: boolean;
   contextMenu: ContextMenuState | null;
   diagnosticsOpen: boolean;
   shortcutsOpen: boolean;
@@ -141,6 +143,7 @@ export const useUi = create<UiState>()((set, get) => ({
   typeMenuOpen: false,
   detailsOpen: false,
   findOpen: false,
+  sheetListOpen: false,
   replaceOpen: false,
   contextMenu: null,
   diagnosticsOpen: false,
