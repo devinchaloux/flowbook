@@ -1046,6 +1046,11 @@ export function goToNextSheet(by: 1 | -1) {
   if (next) store().setActiveSheet(next.id);
 }
 
+/** Open the list of every sheet, when there is more than the one on screen. */
+export function openSheetList() {
+  if ((store().doc?.file.sheets.length ?? 0) > 1) useUi.getState().set({ sheetListOpen: true });
+}
+
 /** Open the sheet a step links to, remembering where to come back to. */
 export function openLinkedSheet(nodeId: string) {
   const sheet = getActiveSheet();

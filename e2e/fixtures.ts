@@ -368,3 +368,68 @@ export async function menu(page: Page, name: string, item: string | RegExp) {
 
 /** The switch above the canvas: whether steps arrange themselves. */
 export const autoArrange = (page: Page) => page.getByRole('switch', { name: 'Auto-arrange' });
+
+/** A made-up workbook with many sheets, each a short flow with one step named after it. */
+export function manySheets(titles = manyTitles): string {
+  const at = '2026-12-01T12:00:00.000Z';
+  return JSON.stringify({
+    format: 'flowbook',
+    version: 1,
+    workbook: {
+      id: 'wb-many',
+      title: 'Northwind operations',
+      client: 'Northwind Traders',
+      description: '',
+      createdAt: at,
+      updatedAt: at,
+    },
+    sheets: titles.map((title, i) => ({
+      id: `sheet-${i}`,
+      title,
+      kind: 'flowchart',
+      metadata: { status: 'draft' },
+      layoutMode: 'tidy',
+      layoutDirection: 'down',
+      nodes: ['Start', `Work on ${title.toLowerCase()}`, 'Tell the account owner'].map(
+        (label, n) => ({
+          id: `s${i}-${n}`,
+          type: 'process',
+          label,
+          position: { x: 0, y: n * 140 },
+        }),
+      ),
+      edges: [0, 1].map((n) => ({
+        id: `e${i}-${n}`,
+        source: `s${i}-${n}`,
+        target: `s${i}-${n + 1}`,
+      })),
+    })),
+  });
+}
+
+export const manyTitles = [
+  'Lead capture',
+  'Lead routing',
+  'Lead scoring',
+  'Contact import',
+  'Company merge',
+  'Deal stages',
+  'Deal hand-off to onboarding, with approvals',
+  'Quote approval',
+  'Renewal reminders',
+  'Renewal routing (old)',
+  'Ticket triage',
+  'Ticket escalation',
+  'Customer health score',
+  'Partner referrals',
+  'Partner payouts',
+  'Event follow-up',
+  'Newsletter sign-up',
+  'Webinar attendance',
+  'Territory changes',
+  'New user setup',
+  'Saved views',
+  'Lists to keep',
+  'Reporting audit',
+  'Quarterly review',
+];

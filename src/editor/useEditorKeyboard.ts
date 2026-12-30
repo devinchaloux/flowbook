@@ -17,6 +17,7 @@ import {
   navigate,
   nudgeSelection,
   openDetails,
+  openSheetList,
   pasteLink,
   pasteText,
   quickAdd,
@@ -122,6 +123,7 @@ export function useEditorKeyboard(
         else if (k === '.') toggleBranches();
         else if (k === 'c' && e.shiftKey) void copyPicture();
         else if (k === 'f') openFind();
+        else if (k === 'k') openSheetList();
         // Ctrl+H on Windows. On a Mac ⌘+H hides the app, so there it takes Shift.
         else if (k === 'h' && (e.ctrlKey || e.shiftKey)) openFind({ replace: true });
         else return;

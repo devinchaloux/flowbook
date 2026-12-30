@@ -1,40 +1,12 @@
 import { ChevronDown, ChevronUp, Replace, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { SheetData } from '../format';
-import { canReplaceIn, replaceEverywhere, replaceInStep, type Replaced } from '../model/replace';
-import { searchSheet } from '../model/visibility';
+import { replaceEverywhere, replaceInStep, type Replaced } from '../model/replace';
 import { useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
 import { replaceKeys } from '../shared/useCanvasZoom';
-import { closeFind, openFind, useFind, type FindScope, type Match } from './find';
+import { closeFind, matchesIn, openFind, showMatch, useFind, type Match } from './find';
 
 const same = (a: Match | null, b: Match) => a?.sheetId === b.sheetId && a.nodeId === b.nodeId;
-
-/** Every match: those on the sheet the search started on, then the others in tab order. */
-function matchesIn(
-  sheets: SheetData[],
-  query: string,
-  from: string | null,
-  { replacing, scope }: { replacing: boolean; scope: FindScope | null },
-): Match[] {
-  const first = sheets.find((s) => s.id === from) ?? sheets[0];
-  const ordered = first ? [first, ...sheets.filter((s) => s !== first)] : sheets;
-  return ordered
-    .filter((sheet) => !scope || sheet.id === scope.sheetId)
-    .flatMap((sheet) =>
-      searchSheet(sheet, query, replacing ? canReplaceIn : undefined)
-        .filter((id) => !scope || scope.nodes.has(id))
-        .map((nodeId) => ({ sheetId: sheet.id, nodeId })),
-    );
-}
-
-/** Go to a match: its sheet, then the step itself, selected and in view. */
-function show(match: Match) {
-  useFind.setState({ current: match });
-  const store = useEditor.getState();
-  if (store.activeSheetId !== match.sheetId) store.setActiveSheet(match.sheetId);
-  useEditor.getState().select({ nodes: [match.nodeId], edges: [] });
-}
 
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -81,7 +53,7 @@ export function FindBar() {
   const go = (step: number) => {
     if (!matches.length) return;
     setResult(null);
-    show(matches[(at + step + matches.length) % matches.length]!);
+    showMatch(matches[(at + step + matches.length) % matches.length]!);
   };
   /** Replace in the match being shown, then go on to the next one. */
   const replaceOne = () => {
@@ -95,7 +67,7 @@ export function FindBar() {
       });
     setResult(changed ? null : 'Nothing to replace here');
     const next = matches[(at + 1) % matches.length]!;
-    if (!same(current, next)) show(next);
+    if (!same(current, next)) showMatch(next);
   };
   const replaceAll = () => {
     let done: Replaced = { steps: 0, connectors: 0 };
@@ -150,7 +122,7 @@ export function FindBar() {
               replacing,
               scope,
             });
-            if (first) show(first);
+            if (first) showMatch(first);
           }}
           onKeyDown={(e) => {
             if (e.key !== 'Enter') return;

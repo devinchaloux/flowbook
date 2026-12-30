@@ -5,7 +5,9 @@ import { downloadBlob, exportFileName, sheetImage } from '../export/imageExport'
 import { stepNumbers } from '../model/stepNumbers';
 import { defaultCollapsed, searchSheet } from '../model/visibility';
 import { brandStyle } from '../shared/brand';
+import { AllSheets } from '../shared/AllSheets';
 import { SheetMeta } from '../shared/SheetMeta';
+import { TabStrip } from '../shared/TabStrip';
 import { hubspotEntries, hubspotFieldLabel } from '../shared/hubspot';
 import { showsLegend } from '../shared/legendEntries';
 import { SummaryDialog } from '../shared/SummaryDialog';
@@ -56,7 +58,9 @@ function SheetTabs() {
   const file = useViewer((s) => s.file)!;
   const current = useViewer((s) => activeSheet(s)?.id);
   const showSheet = useViewer((s) => s.showSheet);
+  const [listOpen, setListOpen] = useState(false);
   if (file.sheets.length < 2) return null;
+  const focusTab = (id: string) => document.getElementById(`tab-${id}`)?.focus();
   const onKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
     const at = file.sheets.findIndex((s) => s.id === current);
     const last = file.sheets.length - 1;
@@ -70,25 +74,37 @@ function SheetTabs() {
     e.preventDefault();
     const id = file.sheets[to]!.id;
     showSheet(id);
-    e.currentTarget.querySelector<HTMLElement>(`#${CSS.escape(`tab-${id}`)}`)?.focus();
+    focusTab(id);
   };
   return (
-    <nav className="viewer-tabs" role="tablist" aria-label="Sheets" onKeyDown={onKeyDown}>
-      {file.sheets.map((sheet) => (
-        <button
-          key={sheet.id}
-          id={`tab-${sheet.id}`}
-          role="tab"
-          aria-selected={sheet.id === current}
-          aria-controls="sheet-panel"
-          // One tab stop for the row; arrow keys move between sheets.
-          tabIndex={sheet.id === current ? 0 : -1}
-          className={sheet.id === current ? 'active' : ''}
-          onClick={() => showSheet(sheet.id)}
-        >
-          {sheet.title}
-        </button>
-      ))}
+    <nav className="viewer-tabs" aria-label="Sheets">
+      <AllSheets
+        sheets={file.sheets}
+        currentId={current}
+        open={listOpen}
+        setOpen={setListOpen}
+        onPick={(id) => {
+          showSheet(id);
+          focusTab(id);
+        }}
+      />
+      <TabStrip activeKey={current ?? ''} role="tablist" aria-label="Sheets" onKeyDown={onKeyDown}>
+        {file.sheets.map((sheet) => (
+          <button
+            key={sheet.id}
+            id={`tab-${sheet.id}`}
+            role="tab"
+            aria-selected={sheet.id === current}
+            aria-controls="sheet-panel"
+            // One tab stop for the row; arrow keys move between sheets.
+            tabIndex={sheet.id === current ? 0 : -1}
+            className={sheet.id === current ? 'active' : ''}
+            onClick={() => showSheet(sheet.id)}
+          >
+            {sheet.title}
+          </button>
+        ))}
+      </TabStrip>
     </nav>
   );
 }

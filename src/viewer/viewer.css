@@ -65,19 +65,21 @@
   padding: 0 12px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
-  overflow-x: auto;
   flex-shrink: 0;
 }
-.viewer-tabs button {
+.viewer-tabs [role='tab'] {
   border: none;
   border-bottom: 3px solid transparent;
   border-radius: 0;
   background: none;
   padding: 9px 12px 6px;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--muted);
 }
-.viewer-tabs button.active {
+.viewer-tabs [role='tab'].active {
   color: var(--ink);
   font-weight: 600;
   border-bottom-color: var(--accent);
