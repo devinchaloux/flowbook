@@ -108,7 +108,8 @@ class UnsavableError extends Error {
   }
 }
 
-async function run(action: () => Promise<void>) {
+/** Do one thing at a time with files, and show what goes wrong. */
+export async function run(action: () => Promise<void>) {
   if (ui().busy) return; // a second click while a file dialog is open
   ui().set({ busy: true, error: null });
   await attempt(action);
@@ -244,13 +245,17 @@ async function startNew() {
   editor().note('Created a new workbook');
 }
 
-/** Returns false when the browser needs the plain file input instead of the picker. */
-export async function openFile(): Promise<boolean> {
+/**
+ * Choose a file and open it: a workbook, or a file from another app, which goes to `importFile`.
+ * Returns false when the browser needs the plain file input instead of the picker.
+ */
+export async function openFile(importFile: (file: File) => Promise<void>): Promise<boolean> {
   if (!supportsSaveInPlace) return false;
   await run(async () => {
     const startedAt = performance.now();
     const opened = await openWithPicker();
-    if (opened) await load(opened, startedAt);
+    if (opened instanceof File) await importFile(opened);
+    else if (opened) await load(opened, startedAt);
   });
   return true;
 }
@@ -273,7 +278,7 @@ export async function openLaunchedFile(handle: FileSystemFileHandle) {
 /** Open a workbook dropped on the window. */
 export async function openDroppedFile(dropped: File, handle: Promise<FileSystemHandle | null>) {
   if (!/\.(flowbook|json)$/i.test(dropped.name)) {
-    ui().set({ error: `“${dropped.name}” isn’t a Flowbook workbook. Drop a .flowbook file.` });
+    ui().set({ error: `“${dropped.name}” isn’t a Flowbook workbook or an Xmind file.` });
     return;
   }
   await run(async () => {

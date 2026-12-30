@@ -18,6 +18,19 @@ const pickerTypes: FilePickerAcceptType[] = [
   { description: 'Flowbook workbook', accept: { 'application/json': [FILE_EXTENSION] } },
 ];
 
+/** Files from other apps that can be opened as a new workbook. */
+export const IMPORT_EXTENSION = '.xmind';
+
+const openTypes: FilePickerAcceptType[] = [
+  {
+    description: 'Flowbook workbook or Xmind file',
+    accept: {
+      'application/json': [FILE_EXTENSION],
+      'application/vnd.xmind.workbook': [IMPORT_EXTENSION],
+    },
+  },
+];
+
 export interface OpenedFile {
   name: string;
   text: string;
@@ -65,11 +78,15 @@ export async function readHandle(handle: FileSystemFileHandle): Promise<OpenedFi
   };
 }
 
-/** Show the open dialog. Returns null if the user cancels. */
-export async function openWithPicker(): Promise<OpenedFile | null> {
+/**
+ * Show the open dialog. Returns null if the user cancels. A file from another app comes back as
+ * it is: it is only read, never saved back or added to recent files.
+ */
+export async function openWithPicker(): Promise<OpenedFile | File | null> {
   try {
-    const [handle] = await window.showOpenFilePicker({ types: pickerTypes, multiple: false });
+    const [handle] = await window.showOpenFilePicker({ types: openTypes, multiple: false });
     if (!handle) return null;
+    if (handle.name.toLowerCase().endsWith(IMPORT_EXTENSION)) return await handle.getFile();
     // Ask to edit the file now, while the person is clicking, so autosave can write later.
     try {
       await handle.requestPermission({ mode: 'readwrite' });

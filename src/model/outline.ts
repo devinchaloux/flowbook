@@ -254,7 +254,7 @@ export function countSteps(items: OutlineItem[]): { steps: number; decisions: nu
 }
 
 /** Fill in what a HubSpot step's label already says: its action type, or how long to wait. */
-function prefillHubspot(node: FlowNodeData) {
+export function prefillHubspot(node: FlowNodeData) {
   const delay = delayFromLabel(node);
   if (delay) {
     node.type = 'hubspot.delay';
