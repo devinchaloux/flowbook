@@ -30,6 +30,7 @@ function findInSteps(query: string) {
 /** Excel-style sheet tabs: click to switch, double-click to rename, drag to reorder, ⋯ for more. */
 export function SheetTabs() {
   const sheets = useEditor((s) => s.doc?.file.sheets ?? []);
+  const barsHidden = useUi((s) => s.barsHidden);
   const activeId = useEditor((s) => s.activeSheetId ?? s.doc?.file.sheets[0]?.id);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
@@ -226,7 +227,7 @@ export function SheetTabs() {
                   {sheet.title}
                 </button>
               )}
-              {active && renaming !== sheet.id && (
+              {active && !barsHidden && renaming !== sheet.id && (
                 <button
                   className="tab-more"
                   aria-haspopup="menu"
@@ -273,20 +274,24 @@ export function SheetTabs() {
           ))}
         </ul>
       )}
-      <button
-        className="tab add"
-        aria-label="Add sheet"
-        title="Add a blank sheet"
-        onClick={addSheet}
-      >
-        <Plus size={15} aria-hidden />
-      </button>
-      <button
-        className="tab from-template"
-        onClick={() => useUi.getState().set({ templatesOpen: 'sheet' })}
-      >
-        New from template…
-      </button>
+      {!barsHidden && (
+        <>
+          <button
+            className="tab add"
+            aria-label="Add sheet"
+            title="Add a blank sheet"
+            onClick={addSheet}
+          >
+            <Plus size={15} aria-hidden />
+          </button>
+          <button
+            className="tab from-template"
+            onClick={() => useUi.getState().set({ templatesOpen: 'sheet' })}
+          >
+            New from template…
+          </button>
+        </>
+      )}
     </nav>
   );
 }

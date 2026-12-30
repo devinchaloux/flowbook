@@ -101,6 +101,8 @@ interface UiState extends ViewPrefs {
   contextMenu: ContextMenuState | null;
   diagnosticsOpen: boolean;
   shortcutsOpen: boolean;
+  /** The menus and bars are out of the way, for sharing the screen. Not remembered. */
+  barsHidden: boolean;
   /** The Settings dialog, open on this tab. */
   settingsOpen: false | SettingsTab;
   shareOpen: boolean;
@@ -130,7 +132,8 @@ interface UiState extends ViewPrefs {
   /** The browser offers to install Flowbook as an app. */
   installable: boolean;
   set(patch: Partial<Omit<UiState, 'set' | 'notify' | 'setAutosave' | 'setView'>>): void;
-  notify(notice: string): void;
+  /** Show a short message, for as long as it takes to read. */
+  notify(notice: string, ms?: number): void;
   setAutosave(on: boolean): void;
   setView(patch: Partial<ViewPrefs>): void;
 }
@@ -149,6 +152,7 @@ export const useUi = create<UiState>()((set, get) => ({
   diagnosticsOpen: false,
   ...readView(),
   shortcutsOpen: false,
+  barsHidden: false,
   settingsOpen: false,
   shareOpen: false,
   exportOpen: false,
@@ -167,10 +171,10 @@ export const useUi = create<UiState>()((set, get) => ({
   installable: false,
   autosave: readAutosave(),
   set: (patch) => set(patch),
-  notify(notice) {
+  notify(notice, ms = NOTICE_MS) {
     clearTimeout(noticeTimer);
     set({ notice });
-    noticeTimer = setTimeout(() => set({ notice: null }), NOTICE_MS);
+    noticeTimer = setTimeout(() => set({ notice: null }), ms);
   },
   setAutosave(on) {
     try {

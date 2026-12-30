@@ -77,6 +77,7 @@ const groups: { name: string; shortcuts: [string, string][] }[] = [
       [`${mod}+S / ${mod}+Shift+S`, 'Save / save as'],
       [`${mod}+O`, 'Open a workbook (or drop its file on the window)'],
       ['Right-click', 'Actions for a step, connector or the canvas'],
+      [`${mod}+\\`, 'Hide the menus and bars while sharing your screen, or show them'],
       ['F10', 'Go to the menu bar (File, Edit, View…)'],
       ['Esc (in a menu)', 'Back to the canvas'],
       ['?', 'Show or hide this list'],

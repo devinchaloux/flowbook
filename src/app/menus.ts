@@ -4,13 +4,13 @@ import { driveAccount, prepareDrive } from '../files/driveAuth';
 import { driveAvailable } from '../files/driveConfig';
 import {
   newWorkbook,
-  openFile,
   openFromDrive,
   save,
   saveAs,
   saveToDrive,
   switchDriveAccount,
 } from '../files/fileActions';
+import { openAny } from '../import/importActions';
 import { canvasHandle } from '../editor/canvasHandle';
 import {
   addBranchOfSelection,
@@ -46,6 +46,7 @@ import {
 } from '../editor/commands';
 import { insertStep } from '../editor/insertStep';
 import { openFind } from '../editor/find';
+import { toggleBars } from '../editor/hideBars';
 import { copyPicture } from '../editor/copyPicture';
 import { collapsibleSteps } from '../model/branches';
 import { getActiveSheet, getCollapsed, useEditor } from '../store/editorStore';
@@ -124,10 +125,11 @@ export function appMenus(openFallback: () => void): MenuDef[] {
           cmd('New from a template…', () => ui().set({ templatesOpen: 'workbook' }), {
             disabled: busy,
           }),
-          cmd('Open…', () => openFile().then((ok) => ok || openFallback()), {
+          cmd('Open…', () => openAny(openFallback), {
             keys: `${modKey}+O`,
             disabled: busy,
           }),
+          cmd('Import from Xmind…', () => openAny(openFallback), { disabled: busy }),
           ...(driveAvailable
             ? [
                 cmd('Open from Google Drive…', openFromDrive, {
@@ -274,6 +276,11 @@ export function appMenus(openFallback: () => void): MenuDef[] {
           cmd('Show quick keys', () => ui().setView({ quickKeys: !quickKeys }), {
             checked: quickKeys,
             disabled: !zoom,
+          }),
+          sep,
+          cmd('Hide menus while sharing your screen', toggleBars, {
+            keys: `${modKey}+\\`,
+            disabled: !editor().doc,
           }),
         ];
       },

@@ -106,6 +106,17 @@ test.describe('many sheets', () => {
     await expect(activeTab(page)).toHaveText('Ticket escalation');
   });
 
+  test('the list still works with the menus hidden for a call', async ({ page, files }) => {
+    await open(page, files);
+    await page.keyboard.press('ControlOrMeta+\\');
+    await expect(page.getByRole('button', { name: 'Add sheet' })).toHaveCount(0);
+    await page.keyboard.press('ControlOrMeta+k');
+    await page.keyboard.type('partner pay');
+    await page.keyboard.press('Enter');
+    await expect(activeTab(page)).toHaveText('Partner payouts');
+    await expect(activeTab(page)).toBeInViewport({ ratio: 0.98 });
+  });
+
   test('clients get the same row and list', async ({ page, files, browser }) => {
     await open(page, files);
     const client = await browser.newPage({ viewport: { width: 390, height: 800 } });

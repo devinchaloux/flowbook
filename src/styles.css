@@ -1961,3 +1961,9 @@ dialog.settings[aria-label='Settings'] .tab-panel {
 .canvas .legend {
   font-family: var(--brand-font);
 }
+/* The way back while the menus and bars are hidden. */
+.show-menus [role='status'] {
+  padding: 0 8px;
+  color: #b42318;
+  font-weight: 600;
+}
