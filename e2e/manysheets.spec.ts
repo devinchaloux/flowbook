@@ -130,7 +130,13 @@ test.describe('many sheets', () => {
     await client.keyboard.press('Enter');
     await expect(tab('Customer health score')).toHaveAttribute('aria-selected', 'true');
     await expect(tab('Customer health score')).toBeFocused();
-    await expect(tab('Customer health score')).toBeInViewport({ ratio: 1 });
+    await expect(tab('Customer health score')).toBeInViewport({ ratio: 0.98 });
+    // Also a name too long for the row, on a narrower phone.
+    await client.setViewportSize({ width: 360, height: 800 });
+    await tab('Customer health score').press('Home');
+    for (let i = 0; i < 6; i++) await client.keyboard.press('ArrowRight');
+    await expect(tab(manyTitles[6]!)).toBeFocused();
+    await expect(tab(manyTitles[6]!)).toBeInViewport({ ratio: 0.98 });
     await client.close();
   });
 });

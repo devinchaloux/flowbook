@@ -44,9 +44,15 @@ export function TabStrip({
 
   // Again once the arrows are there, as they take some of the room.
   useEffect(() => {
-    strip.current
-      ?.querySelector('.active')
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const el = strip.current;
+    const tab = el?.querySelector('.active');
+    if (!el || !tab) return;
+    const row = el.getBoundingClientRect();
+    const at = tab.getBoundingClientRect();
+    // Less room beside it on a phone, where a long name can take most of the row.
+    const peek = Math.max(0, Math.min(PEEK, (row.width - at.width) / 2));
+    if (at.left < row.left + peek) el.scrollLeft += at.left - row.left - peek;
+    else if (at.right > row.right - peek) el.scrollLeft += at.right - row.right + peek;
   }, [activeKey, overflows]);
 
   const page = (way: 1 | -1) => {
@@ -81,7 +87,6 @@ export function TabStrip({
         {...rest}
         ref={strip}
         className={`tab-strip ${className}${more?.left ? ' more-left' : ''}${more?.right ? ' more-right' : ''}`}
-        style={{ scrollPaddingInline: PEEK }}
         onScroll={measure}
         onWheel={(e) => {
           // A plain mouse wheel only turns up and down.

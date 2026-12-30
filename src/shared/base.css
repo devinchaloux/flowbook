@@ -909,6 +909,7 @@ kbd {
 }
 .tab-strip > * {
   flex-shrink: 0;
+  max-width: 100%;
 }
 .tab-scroll,
 .all-sheets-button {
@@ -921,6 +922,12 @@ kbd {
 }
 .tab-scroll:disabled {
   opacity: 0.25;
+}
+/* On a phone people swipe the row, and the names need the room. */
+@media (max-width: 700px) {
+  .tab-scroll {
+    display: none;
+  }
 }
 .all-sheets {
   position: relative;
