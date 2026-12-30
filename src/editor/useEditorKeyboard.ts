@@ -8,7 +8,6 @@ import {
   addOutlineText,
   addFreeNode,
   bufferTypeAhead,
-  closeDetails,
   copySelectionText,
   deleteSelection,
   duplicateSelection,
@@ -18,6 +17,7 @@ import {
   navigate,
   nudgeSelection,
   openDetails,
+  openSheetList,
   pasteLink,
   pasteText,
   quickAdd,
@@ -123,6 +123,7 @@ export function useEditorKeyboard(
         else if (k === '.') toggleBranches();
         else if (k === 'c' && e.shiftKey) void copyPicture();
         else if (k === 'f') openFind();
+        else if (k === 'k') openSheetList();
         // Ctrl+H on Windows. On a Mac ⌘+H hides the app, so there it takes Shift.
         else if (k === 'h' && (e.ctrlKey || e.shiftKey)) openFind({ replace: true });
         else return;
@@ -178,9 +179,7 @@ export function useEditorKeyboard(
         if (free && nodes.length && !e.shiftKey) nudgeSelection(direction);
         else navigate(direction);
       } else if (key === 'Escape') {
-        // Close the details panel first, then let go of the selection.
-        if (ui.detailsOpen) closeDetails();
-        else store.select({ nodes: [], edges: [] });
+        store.select({ nodes: [], edges: [] });
       } else if (key === '/') {
         e.preventDefault();
         if (nodes.length > 0) ui.set({ typeMenuOpen: true });

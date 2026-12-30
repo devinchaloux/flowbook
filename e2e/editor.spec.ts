@@ -299,7 +299,8 @@ test.describe('sheets and details', () => {
       .fill('Only for contacts from paid ads.');
     await details.getByLabel('Property').fill('lifecyclestage');
     await expect(step.getByText('Notes')).toBeVisible();
-    await page.keyboard.press('Escape');
+    // From inside the panel, Alt+Enter closes it.
+    await page.keyboard.press('Alt+Enter');
     await expect(details).toHaveCount(0);
 
     await page.keyboard.press('Escape'); // nothing selected

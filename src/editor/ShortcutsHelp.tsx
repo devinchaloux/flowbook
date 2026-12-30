@@ -33,7 +33,7 @@ const groups: { name: string; shortcuts: [string, string][] }[] = [
     name: 'Change',
     shortcuts: [
       ['/', 'Change the type of the selected steps'],
-      ['Alt+Enter', 'Notes and details of the selected step'],
+      ['Alt+Enter', 'Write the selected step’s notes; again to close the panel'],
       ['Arrow keys', 'Move the selected steps, with Auto-arrange off'],
       ['Delete', 'Delete the selection'],
       [`${mod}+D, or ${isMac ? '⌥' : 'Alt'}+drag`, 'Duplicate'],
@@ -53,7 +53,7 @@ const groups: { name: string; shortcuts: [string, string][] }[] = [
       ['Shift+drag on empty space', 'Select an area (a plain drag does while “Select” is on)'],
       [`${mod}+A`, 'Select everything'],
       ['Right-click a step', 'Select its whole workflow, to copy or rename it'],
-      ['Esc', 'Close the details, then clear the selection'],
+      ['Esc', 'Go from the notes back to the canvas, then clear the selection'],
     ],
   },
   {
@@ -65,6 +65,7 @@ const groups: { name: string; shortcuts: [string, string][] }[] = [
       [`${mod}+0`, 'Zoom to 100%'],
       ['Shift+1 / Shift+2', 'Fit the whole sheet / the selection'],
       [`${isMac ? '⌥' : 'Alt'}+↓ / ${isMac ? '⌥' : 'Alt'}+↑`, 'Next / previous sheet'],
+      [`${mod}+K`, 'Go to a sheet by name'],
       [`${mod}+.`, 'Collapse or expand the branch after the selected step'],
       [`${mod}+F`, 'Find steps on every sheet'],
       [replaceKeys, 'Find and replace in the selected steps, or on every sheet'],

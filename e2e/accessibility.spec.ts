@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import {
   expect,
+  manySheets,
   node,
   nodes,
   openDetails,
@@ -26,6 +27,20 @@ async function expectAccessible(page: Page, where: string) {
 const focused = (page: Page) => page.locator(':focus');
 
 test.describe('Accessibility', () => {
+  test('many sheets and their list pass an automated check', async ({ page, files, browser }) => {
+    await openSample(page, files, 'Many.flowbook', manySheets(), 'Lead capture');
+    await page.getByRole('button', { name: '24 sheets' }).click();
+    await page.keyboard.type('lead');
+    await expectAccessible(page, 'list of sheets');
+    await page.keyboard.press('Escape');
+    const context = await browser.newContext();
+    const client = await context.newPage();
+    await client.goto(await shareLink(page));
+    await client.getByRole('button', { name: '24 sheets' }).click();
+    await expectAccessible(client, 'client’s list of sheets');
+    await context.close();
+  });
+
   test('collapsed branches in the editor pass an automated check', async ({ page, files }) => {
     await openSample(page, files, 'Routing.flowbook', routingWorkbook(), 'Lead routing');
     await node(page, 'EMEA queue').click();
