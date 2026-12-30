@@ -31,6 +31,7 @@ import {
   flowToBox,
   groupSelection,
   openDetails,
+  openSheetList,
   pasteFromClipboard,
   selectAll,
   selectWorkflow,
@@ -252,6 +253,10 @@ export function appMenus(openFallback: () => void): MenuDef[] {
           cmd('Collapse all branches', collapseAll, { disabled: !canCollapse }),
           cmd('Expand all branches', expandAll, { disabled: !collapsed }),
           sep,
+          cmd('Go to sheet…', openSheetList, {
+            keys: `${modKey}+K`,
+            disabled: (editor().doc?.file.sheets.length ?? 0) < 2,
+          }),
           cmd('Workbook summary…', () => ui().set({ summaryOpen: true }), {
             disabled: !editor().doc,
           }),

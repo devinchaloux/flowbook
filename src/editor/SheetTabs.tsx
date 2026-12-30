@@ -1,10 +1,31 @@
 import { Ellipsis, Plus } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createSheet, LIMITS, newId, type SheetData } from '../format';
 import { useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
+import { AllSheets } from '../shared/AllSheets';
+import { TabStrip } from '../shared/TabStrip';
+import { modKey } from '../shared/useCanvasZoom';
 import { canvasHandle, focusCanvas } from './canvasHandle';
 import { addOutlineText } from './commands';
+import { findText, matchesIn } from './find';
+
+/** Names longer than about this are cut short on the tab, so its tip starts with the whole name. */
+const LONG_NAME = 26;
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const setListOpen = (sheetListOpen: boolean) => useUi.getState().set({ sheetListOpen });
+
+/** What the list of sheets offers beside their names: finding the text in the steps. */
+function findInSteps(query: string) {
+  const sheets = useEditor.getState().doc?.file.sheets ?? [];
+  const matches = matchesIn(sheets, query, null, { replacing: false, scope: null });
+  if (!matches.length) return null;
+  const on = new Set(matches.map((m) => m.sheetId)).size;
+  return {
+    label: `Find “${query}” in ${count(matches.length, 'step')} on ${count(on, 'sheet')}`,
+    run: () => findText(query),
+  };
+}
 
 /** Excel-style sheet tabs: click to switch, double-click to rename, drag to reorder, ⋯ for more. */
 export function SheetTabs() {
@@ -29,13 +50,28 @@ export function SheetTabs() {
     return () => document.removeEventListener('pointerdown', outside, true);
   }, [menuFor]);
 
-  // With more sheets than fit, the one on screen keeps its tab in sight.
   const bar = useRef<HTMLElement>(null);
-  useEffect(() => {
-    bar.current
-      ?.querySelector('.tab.active')
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [activeId]);
+  const listOpen = useUi((s) => s.sheetListOpen);
+
+  // The menu is outside the scrolling row, which would cut it off, and follows its tab.
+  const placeMenu = useCallback(() => {
+    const el = menu.current;
+    const tab = bar.current?.querySelector('.tab.active');
+    if (!el || !tab) return;
+    const right = Math.min(tab.getBoundingClientRect().right, window.innerWidth - 4);
+    el.style.left = `${Math.max(4, right - el.offsetWidth)}px`;
+  }, []);
+  useLayoutEffect(() => {
+    if (!menuFor) return;
+    placeMenu();
+    const nav = bar.current!;
+    nav.addEventListener('scroll', placeMenu, true);
+    window.addEventListener('resize', placeMenu);
+    return () => {
+      nav.removeEventListener('scroll', placeMenu, true);
+      window.removeEventListener('resize', placeMenu);
+    };
+  }, [menuFor, placeMenu]);
 
   function onMenuKey(e: React.KeyboardEvent) {
     const items = [
@@ -48,7 +84,7 @@ export function SheetTabs() {
     else if (e.key === 'Home') focus(0);
     else if (e.key === 'End') focus(-1);
     else if (e.key === 'Escape' || e.key === 'Tab') {
-      const more = menu.current?.closest('.tab')?.querySelector<HTMLElement>('.tab-more');
+      const more = bar.current?.querySelector<HTMLElement>('.tab-more');
       setMenuFor(null);
       more?.focus();
     } else return;
@@ -99,122 +135,145 @@ export function SheetTabs() {
     });
   }
 
+  const menuIndex = sheets.findIndex((s) => s.id === menuFor);
+  const menuSheet = sheets[menuIndex];
+
   return (
     <nav ref={bar} className="sheet-tabs" aria-label="Sheets">
-      {sheets.map((sheet, index) => {
-        const active = sheet.id === activeId;
-        return (
-          <div
-            key={sheet.id}
-            className={`tab${active ? ' active' : ''}${dragging === sheet.id ? ' dragging' : ''}`}
-            onContextMenu={(e) => {
-              if (renaming) return;
-              e.preventDefault();
-              store().setActiveSheet(sheet.id);
-              setMenuFor(sheet.id);
-            }}
-            draggable={renaming !== sheet.id}
-            onDragStart={(e) => {
-              setDragging(sheet.id);
-              e.dataTransfer.effectAllowed = 'move';
-            }}
-            onDragEnd={() => setDragging(null)}
-            onDragOver={(e) => dragging && e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              if (dragging) move(dragging, index);
-              setDragging(null);
-            }}
-          >
-            {renaming === sheet.id ? (
-              <input
-                className="tab-rename"
-                aria-label="Sheet name"
-                autoFocus
-                defaultValue={sheet.title}
-                maxLength={LIMITS.sheetTitle}
-                onFocus={(e) => e.target.select()}
-                onPaste={(e) => {
-                  // A new sheet opens on its name, but a list is meant for the sheet.
-                  const text = e.clipboardData.getData('text/plain').trim();
-                  if (!text.includes('\n') || sheet.nodes.length > 0) return;
-                  e.preventDefault();
-                  e.currentTarget.blur();
-                  addOutlineText(text, canvasHandle()?.center() ?? { x: 0, y: 0 });
-                  focusCanvas();
-                }}
-                onBlur={(e) => {
-                  const title = e.target.value.trim();
-                  if (title && title !== sheet.title)
-                    store().edit((f) => void (f.sheets[index]!.title = title));
-                  setRenaming(null);
-                }}
-                onKeyDown={(e) => {
-                  e.stopPropagation();
-                  if (e.key === 'Enter') e.currentTarget.blur();
-                  if (e.key === 'Escape') {
-                    e.currentTarget.value = sheet.title;
+      {sheets.length > 1 && (
+        <AllSheets
+          sheets={sheets}
+          currentId={activeId}
+          open={listOpen}
+          setOpen={setListOpen}
+          keys={`${modKey}+K`}
+          note={(id) => count(sheets.find((s) => s.id === id)?.nodes.length ?? 0, 'step')}
+          extra={findInSteps}
+          onPick={(id) => {
+            store().setActiveSheet(id);
+            focusCanvas();
+          }}
+        />
+      )}
+      <TabStrip activeKey={`${activeId}:${sheets.findIndex((s) => s.id === activeId)}`}>
+        {sheets.map((sheet, index) => {
+          const active = sheet.id === activeId;
+          return (
+            <div
+              key={sheet.id}
+              className={`tab${active ? ' active' : ''}${dragging === sheet.id ? ' dragging' : ''}`}
+              onContextMenu={(e) => {
+                if (renaming) return;
+                e.preventDefault();
+                store().setActiveSheet(sheet.id);
+                setMenuFor(sheet.id);
+              }}
+              draggable={renaming !== sheet.id}
+              onDragStart={(e) => {
+                setDragging(sheet.id);
+                e.dataTransfer.effectAllowed = 'move';
+              }}
+              onDragEnd={() => setDragging(null)}
+              onDragOver={(e) => dragging && e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (dragging) move(dragging, index);
+                setDragging(null);
+              }}
+            >
+              {renaming === sheet.id ? (
+                <input
+                  className="tab-rename"
+                  aria-label="Sheet name"
+                  autoFocus
+                  defaultValue={sheet.title}
+                  maxLength={LIMITS.sheetTitle}
+                  onFocus={(e) => e.target.select()}
+                  onPaste={(e) => {
+                    // A new sheet opens on its name, but a list is meant for the sheet.
+                    const text = e.clipboardData.getData('text/plain').trim();
+                    if (!text.includes('\n') || sheet.nodes.length > 0) return;
+                    e.preventDefault();
                     e.currentTarget.blur();
+                    addOutlineText(text, canvasHandle()?.center() ?? { x: 0, y: 0 });
+                    focusCanvas();
+                  }}
+                  onBlur={(e) => {
+                    const title = e.target.value.trim();
+                    if (title && title !== sheet.title)
+                      store().edit((f) => void (f.sheets[index]!.title = title));
+                    setRenaming(null);
+                  }}
+                  onKeyDown={(e) => {
+                    e.stopPropagation();
+                    if (e.key === 'Enter') e.currentTarget.blur();
+                    if (e.key === 'Escape') {
+                      e.currentTarget.value = sheet.title;
+                      e.currentTarget.blur();
+                    }
+                  }}
+                />
+              ) : (
+                <button
+                  className="tab-name"
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => store().setActiveSheet(sheet.id)}
+                  onDoubleClick={() => setRenaming(sheet.id)}
+                  title={
+                    (sheet.title.length > LONG_NAME ? `${sheet.title}\n` : '') +
+                    'Double-click to rename, drag to reorder'
                   }
+                >
+                  {sheet.title}
+                </button>
+              )}
+              {active && !barsHidden && renaming !== sheet.id && (
+                <button
+                  className="tab-more"
+                  aria-haspopup="menu"
+                  aria-expanded={menuFor === sheet.id}
+                  aria-label={`More actions for ${sheet.title}`}
+                  onClick={() => setMenuFor(menuFor ? null : sheet.id)}
+                >
+                  <Ellipsis size={14} aria-hidden />
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </TabStrip>
+      {menuSheet && (
+        <ul
+          className="tab-menu"
+          role="menu"
+          aria-label={`Actions for ${menuSheet.title}`}
+          ref={menu}
+          onKeyDown={onMenuKey}
+        >
+          {[
+            ['Rename', () => setRenaming(menuSheet.id)],
+            ['Sheet settings…', () => useUi.getState().set({ settingsOpen: 'sheet' })],
+            ['Duplicate', () => duplicate(menuSheet)],
+            ['Move left', () => move(menuSheet.id, Math.max(0, menuIndex - 1))],
+            ['Move right', () => move(menuSheet.id, Math.min(sheets.length - 1, menuIndex + 1))],
+            ['Delete', () => remove(menuSheet)],
+          ].map(([label, action]) => (
+            <li key={label as string} role="none">
+              <button
+                role="menuitem"
+                tabIndex={-1}
+                disabled={label === 'Delete' && sheets.length <= 1}
+                onClick={() => {
+                  setMenuFor(null);
+                  (action as () => void)();
                 }}
-              />
-            ) : (
-              <button
-                className="tab-name"
-                aria-current={active ? 'page' : undefined}
-                onClick={() => store().setActiveSheet(sheet.id)}
-                onDoubleClick={() => setRenaming(sheet.id)}
-                title="Double-click to rename, drag to reorder"
               >
-                {sheet.title}
+                {label as string}
               </button>
-            )}
-            {active && !barsHidden && renaming !== sheet.id && (
-              <button
-                className="tab-more"
-                aria-haspopup="menu"
-                aria-expanded={menuFor === sheet.id}
-                aria-label={`More actions for ${sheet.title}`}
-                onClick={() => setMenuFor(menuFor ? null : sheet.id)}
-              >
-                <Ellipsis size={14} aria-hidden />
-              </button>
-            )}
-            {menuFor === sheet.id && (
-              <ul
-                className="tab-menu"
-                role="menu"
-                aria-label={`Actions for ${sheet.title}`}
-                ref={menu}
-                onKeyDown={onMenuKey}
-              >
-                {[
-                  ['Rename', () => setRenaming(sheet.id)],
-                  ['Sheet settings…', () => useUi.getState().set({ settingsOpen: 'sheet' })],
-                  ['Duplicate', () => duplicate(sheet)],
-                  ['Move left', () => move(sheet.id, Math.max(0, index - 1))],
-                  ['Move right', () => move(sheet.id, Math.min(sheets.length - 1, index + 1))],
-                  ['Delete', () => remove(sheet)],
-                ].map(([label, action]) => (
-                  <li key={label as string} role="none">
-                    <button
-                      role="menuitem"
-                      tabIndex={-1}
-                      disabled={label === 'Delete' && sheets.length <= 1}
-                      onClick={() => {
-                        setMenuFor(null);
-                        (action as () => void)();
-                      }}
-                    >
-                      {label as string}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        );
-      })}
+            </li>
+          ))}
+        </ul>
+      )}
       {!barsHidden && (
         <>
           <button

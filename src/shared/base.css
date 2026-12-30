@@ -879,3 +879,156 @@ kbd {
   border-color: var(--accent);
   color: var(--accent-ink);
 }
+
+/* Sheet tabs: one row that scrolls, with a list of every sheet beside it. */
+.tab-strip {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+/* Tabs fade out where there are more of them. */
+.tab-strip.more-left,
+.tab-strip.more-right {
+  --left: 0px;
+  --right: 0px;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--left),
+    #000 calc(100% - var(--right)),
+    transparent
+  );
+}
+.tab-strip.more-left {
+  --left: 28px;
+}
+.tab-strip.more-right {
+  --right: 28px;
+}
+.tab-strip > * {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+.tab-scroll,
+.all-sheets-button {
+  border: none;
+  background: none;
+  border-radius: 6px;
+  padding: 4px 6px;
+  align-self: center;
+  flex-shrink: 0;
+}
+.tab-scroll:disabled {
+  opacity: 0.25;
+}
+/* On a phone people swipe the row, and the names need the room. */
+@media (max-width: 700px) {
+  .tab-scroll {
+    display: none;
+  }
+}
+.all-sheets {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  margin-right: 6px;
+  padding-right: 6px;
+  border-right: 1px solid var(--line);
+}
+.all-sheets-button {
+  gap: 6px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+:is(.tab-scroll, .all-sheets-button):hover:not(:disabled),
+.all-sheets-button[aria-expanded='true'] {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.sheet-list {
+  position: absolute;
+  left: 0;
+  z-index: 20;
+  width: min(420px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  max-height: min(520px, 70vh);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgb(16 24 40 / 16%);
+}
+/* The editor's tabs are at the bottom of the window, and the viewer's near the top. */
+.sheet-tabs .sheet-list {
+  bottom: calc(100% + 6px);
+}
+.viewer-tabs .sheet-list {
+  top: calc(100% + 6px);
+}
+.sheet-list-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+}
+.sheet-list-search input {
+  border: none;
+  outline: none;
+  padding: 4px 0;
+}
+.sheet-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+}
+.sheet-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.sheet-list li[aria-selected='true'] {
+  background: var(--accent-soft);
+}
+.sheet-list li.current .name {
+  font-weight: 600;
+}
+.sheet-list .mark {
+  width: 16px;
+  flex-shrink: 0;
+  align-self: center;
+  display: flex;
+  color: var(--accent-text);
+}
+.sheet-list .name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sheet-list mark {
+  background: none;
+  color: var(--accent-text);
+  font-weight: 700;
+}
+.sheet-list .note {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.sheet-list li.extra:not(:first-child) {
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 6px 6px;
+  margin-top: 4px;
+}
+.sheet-list-none {
+  margin: 0;
+  padding: 12px 12px 8px;
+  color: var(--muted);
+}

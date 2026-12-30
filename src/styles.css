@@ -581,6 +581,7 @@ label.check {
   font-size: 12px;
   line-height: 1.35;
   pointer-events: none;
+  white-space: pre-line;
 }
 .canvas-toolbar {
   display: flex;
@@ -870,7 +871,18 @@ fieldset legend {
   background: #eceff3;
   border-top: 1px solid var(--line);
   align-items: stretch;
-  flex-wrap: wrap;
+  position: relative;
+}
+/* Over the line above the tabs, which the row would cut off if each tab did it. */
+.sheet-tabs .tab-strip {
+  margin-top: -1px;
+}
+.sheet-tabs .tab-strip > .tab {
+  margin-top: 0;
+}
+.sheet-tabs > .tab {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .tab {
   position: relative;
@@ -894,6 +906,13 @@ fieldset legend {
   border-radius: 0 0 6px 6px;
   padding: 6px 12px;
 }
+.tab-name {
+  display: block;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .tab.active .tab-name {
   font-weight: 600;
 }
@@ -913,7 +932,6 @@ fieldset legend {
 .tab-menu {
   position: absolute;
   bottom: 100%;
-  right: 0;
   list-style: none;
   margin: 0 0 4px;
   padding: 4px;

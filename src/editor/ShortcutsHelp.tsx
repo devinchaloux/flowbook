@@ -65,6 +65,7 @@ const groups: { name: string; shortcuts: [string, string][] }[] = [
       [`${mod}+0`, 'Zoom to 100%'],
       ['Shift+1 / Shift+2', 'Fit the whole sheet / the selection'],
       [`${isMac ? '⌥' : 'Alt'}+↓ / ${isMac ? '⌥' : 'Alt'}+↑`, 'Next / previous sheet'],
+      [`${mod}+K`, 'Go to a sheet by name'],
       [`${mod}+.`, 'Collapse or expand the branch after the selected step'],
       [`${mod}+F`, 'Find steps on every sheet'],
       [replaceKeys, 'Find and replace in the selected steps, or on every sheet'],
