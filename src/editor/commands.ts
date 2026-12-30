@@ -78,6 +78,7 @@ import {
 } from '../shared/hubspot';
 import { arrowsOf, type Arrows } from '../shared/edgeGeometry';
 import { webLink } from '../shared/webLink';
+import { focusCanvas } from './canvasHandle';
 
 type LineStyle = 'solid' | 'dashed' | 'dotted';
 type EdgeShape = 'orthogonal' | 'straight' | 'curved';
@@ -1448,20 +1449,30 @@ export function startDragCopy(ids: string[], merge: string): () => StandIns {
 // ---------------------------------------------------------------------------
 // The details panel
 
-/** Open the details panel (notes, HubSpot fields, links) for the one selected step. */
+/** Whether anyone has written something about a step, for clients or for the team. */
+export const hasNotes = (node: FlowNodeData) =>
+  !!(node.details.trim() || node.openQuestion || node.internalNotes);
+
+/** Open the details panel (notes, HubSpot fields, links) and start writing the step's notes. */
 export function openDetails() {
-  const { nodes, edges } = store().selection;
-  if (nodes.length === 1 && edges.length === 0) useUi.getState().set({ detailsOpen: true });
+  showDetails();
+  useUi.getState().set({ detailsAsked: useUi.getState().detailsAsked + 1 });
+}
+
+/** Open the details panel beside the canvas, and leave the keyboard where it is. */
+export function showDetails() {
+  const ui = useUi.getState();
+  if (ui.detailsOpen) return;
+  ui.setView({ detailsOpen: true });
+  // The canvas got narrower: the selected steps may be behind its new edge.
+  const { nodes } = store().selection;
+  if (nodes.length) store().showSteps(nodes);
 }
 
 /** Close the details panel and put the keyboard back on the canvas. */
 export function closeDetails() {
-  useUi.getState().set({ detailsOpen: false });
-  const id = store().selection.nodes[0];
-  const step = id
-    ? document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"]`)
-    : null;
-  (step ?? document.querySelector<HTMLElement>('.react-flow'))?.focus();
+  useUi.getState().setView({ detailsOpen: false });
+  focusCanvas();
 }
 
 // ---------------------------------------------------------------------------

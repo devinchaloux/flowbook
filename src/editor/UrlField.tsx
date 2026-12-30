@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { webLink } from '../shared/webLink';
 
 /** A box for a web link. Text that isn't a full link yet is kept in the box but not saved. */
@@ -11,7 +11,7 @@ export function UrlField({
 }: {
   label: string;
   /** Who gets to see it. */
-  hint?: string;
+  hint?: ReactNode;
   value: string | undefined;
   placeholder: string;
   onChange: (url: string | undefined) => void;
@@ -23,7 +23,7 @@ export function UrlField({
     <label>
       {hint ? (
         <span className="label-row">
-          {label} <span>{hint}</span>
+          {label} {hint}
         </span>
       ) : (
         label

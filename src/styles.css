@@ -457,7 +457,18 @@ label.check {
   background: var(--accent-soft);
   color: var(--accent-text);
 }
-@container sheet-header (max-width: 640px) {
+/* What the panel beside the canvas shows, apart from what changes the sheet. */
+.details-toggle {
+  margin-left: 4px;
+  padding: 3px 9px;
+  font-size: 13px;
+}
+.details-toggle[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+@container sheet-header (max-width: 760px) {
+  .details-toggle > span,
   .mode-pair button > span {
     position: absolute;
     clip-path: inset(50%);
@@ -820,6 +831,63 @@ label.check {
   display: flex;
   justify-content: space-between;
   gap: 8px;
+}
+/* Who reads a field: clients, or only the team. */
+.details .who {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.details .team-only {
+  margin: 0 -7px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+.details .team-only .who {
+  color: var(--ink);
+  font-weight: 600;
+}
+.notes-list ul {
+  list-style: none;
+  margin: 6px -8px 0;
+  padding: 0;
+}
+.notes-list button {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  width: 100%;
+  padding: 7px 8px;
+  border-color: transparent;
+  background: none;
+  text-align: left;
+  font-size: 13px;
+}
+.notes-list button:hover {
+  background: var(--accent-soft);
+}
+.notes-list strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.notes-list button > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.notes-list button svg {
+  flex: none;
+}
+.notes-list button > span > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .details .hint {
   margin: 0;
@@ -1603,7 +1671,11 @@ dialog.settings[aria-label='Settings'] .tab-panel {
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
-  padding: 12px 10px 0 14px;
+  padding: 12px 10px 6px 14px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
 }
 .details-label {
   margin: 2px 0 0;

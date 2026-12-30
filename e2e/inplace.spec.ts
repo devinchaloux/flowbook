@@ -47,16 +47,17 @@ test.describe('Edit in place', () => {
     await expect(details(page)).toHaveCount(0);
     expect(await canvasShare(page)).toBeGreaterThan(0.94);
 
-    // Alt+Enter opens the details for notes; Esc closes them and returns to the step.
+    // Alt+Enter opens the details for notes; Esc returns to the step, and they stay.
     await page.keyboard.press('Alt+Enter');
     await expect(details(page).getByRole('textbox', { name: 'Notes', exact: true })).toBeFocused();
     expect(await canvasShare(page)).toBeLessThan(0.9);
     await page.keyboard.press('Escape');
-    await expect(details(page)).toHaveCount(0);
+    await expect(details(page)).toBeVisible();
     await expect(step.locator('xpath=..')).toBeFocused();
     // Esc again lets go of the step, and the toolbar goes with it.
     await page.keyboard.press('Escape');
     await expect(stepToolbar(page)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Close notes and details' }).click();
     expect(await canvasShare(page)).toBeGreaterThan(0.94);
 
     // Undo takes back one change at a time.

@@ -24,7 +24,7 @@ const details = (page: Page) => page.getByRole('complementary', { name: 'Details
 
 /**
  * Select a group by its header and open its details. The selected step's toolbar can float
- * over the header, so clear the selection first (Esc closes the details, Esc again deselects).
+ * over the header, so clear the selection first (Esc leaves the details, Esc again deselects).
  */
 async function selectGroup(group: Locator) {
   const page = group.page();
@@ -112,8 +112,7 @@ test.describe('RevOps kit and faster building', () => {
       'Rotate owner',
     );
 
-    // Two more and it's a 25-step workflow. (Esc closes the details and returns to the step.)
-    await page.keyboard.press('Escape');
+    // Two more and it's a 25-step workflow. The details stay open, and the keys go to the step.
     await page.keyboard.press('Tab');
     await typeLabel(page, 'Create task: Call within 4 hours', 'Tab');
     await typeLabel(page, 'Send email: Intro from the new owner');
@@ -290,7 +289,7 @@ test.describe('RevOps kit and faster building', () => {
     await (await ensureDetails(page)).getByLabel('Style').selectOption('lane');
     await expect(page.locator('.container-lane')).toHaveCount(1);
     const count = await nodes(page).count();
-    await page.keyboard.press('Escape'); // close the details, back to the group
+    await group.locator('.container-header').click();
     await page.keyboard.press('ControlOrMeta+Shift+g');
     await expect(page.getByTestId('container')).toHaveCount(0);
     await expect(nodes(page)).toHaveCount(count);

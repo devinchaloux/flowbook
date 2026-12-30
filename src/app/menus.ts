@@ -28,6 +28,7 @@ import {
   duplicateSelection,
   expandAll,
   boxFlow,
+  closeDetails,
   flowToBox,
   groupSelection,
   openDetails,
@@ -35,6 +36,7 @@ import {
   pasteFromClipboard,
   selectAll,
   selectWorkflow,
+  showDetails,
   startEditingEdge,
   startEditingNode,
   setAutoArrange,
@@ -228,7 +230,7 @@ export function appMenus(openFallback: () => void): MenuDef[] {
       name: 'View',
       items: () => {
         const zoom = canvasHandle()?.zoom;
-        const { minimap, editorLegend, quickKeys } = ui();
+        const { minimap, editorLegend, quickKeys, detailsOpen } = ui();
         const sheet = getActiveSheet();
         const steps = sheet?.nodes.length ?? 0;
         const branch = branchAction();
@@ -261,6 +263,10 @@ export function appMenus(openFallback: () => void): MenuDef[] {
             disabled: !editor().doc,
           }),
           sep,
+          cmd('Show notes and details', detailsOpen ? closeDetails : showDetails, {
+            checked: detailsOpen,
+            disabled: !zoom,
+          }),
           cmd('Show overview map', () => ui().setView({ minimap: mapShown ? 'off' : 'on' }), {
             checked: mapShown,
             disabled: !zoom,

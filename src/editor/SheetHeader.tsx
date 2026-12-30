@@ -1,11 +1,11 @@
-import { Redo2, SlidersHorizontal, Undo2 } from 'lucide-react';
+import { NotebookPen, Redo2, SlidersHorizontal, Undo2 } from 'lucide-react';
 import { statusLabels } from '../shared/theme';
 import { modKey } from '../shared/useCanvasZoom';
 import { useActiveSheet, useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
 import { byPointer, focusCanvas } from './canvasHandle';
 import { CanvasModes } from './CanvasModes';
-import { goBack } from './commands';
+import { closeDetails, goBack, showDetails } from './commands';
 
 /**
  * The row above the canvas, for the sheet: its title, which opens its settings, and what changes
@@ -39,8 +39,31 @@ export function SheetHeader() {
       <div className="sheet-tools">
         <History />
         <CanvasModes sheet={sheet} />
+        <DetailsToggle />
       </div>
     </header>
+  );
+}
+
+/** Next to where the panel opens. The canvas keeps the keyboard, so building goes on. */
+function DetailsToggle() {
+  const open = useUi((s) => s.detailsOpen);
+  return (
+    <button
+      className="details-toggle"
+      aria-pressed={open}
+      onClick={(e) => {
+        if (open) closeDetails();
+        else showDetails();
+        if (byPointer(e)) focusCanvas();
+      }}
+      title={
+        open ? 'Close the notes panel' : 'Open a panel with the notes and details of each step'
+      }
+    >
+      <NotebookPen size={15} aria-hidden />
+      <span>Notes and details</span>
+    </button>
   );
 }
 

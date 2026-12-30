@@ -14,6 +14,8 @@ export interface ViewPrefs {
   editorLegend: boolean;
   /** The keys along the bottom of the canvas. */
   quickKeys: boolean;
+  /** The panel with the selected step's notes, HubSpot fields and links. */
+  detailsOpen: boolean;
   /** Dragging on empty canvas draws a selection box instead of moving the view. */
   dragSelects: boolean;
 }
@@ -21,6 +23,7 @@ const defaultView: ViewPrefs = {
   minimap: 'auto',
   editorLegend: false,
   quickKeys: true,
+  detailsOpen: false,
   dragSelects: false,
 };
 
@@ -41,6 +44,7 @@ function readView(): ViewPrefs {
         : defaultView.minimap,
       editorLegend: saved.editorLegend === true,
       quickKeys: saved.quickKeys !== false,
+      detailsOpen: saved.detailsOpen === true,
       dragSelects: saved.dragSelects === true,
     };
   } catch {
@@ -90,8 +94,8 @@ export type LeaveChoice = 'save' | 'computer' | 'drive' | 'discard' | 'cancel';
 /** Transient UI state that is not part of the workbook. */
 interface UiState extends ViewPrefs {
   typeMenuOpen: boolean;
-  /** The details panel (notes, HubSpot fields, links) for the selected step. */
-  detailsOpen: boolean;
+  /** Counts each time someone asked to write in the details panel, which moves the keyboard. */
+  detailsAsked: number;
   /** The find bar (Ctrl/⌘+F). */
   findOpen: boolean;
   /** The find bar's second row, for replacing. */
@@ -144,7 +148,7 @@ let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
 export const useUi = create<UiState>()((set, get) => ({
   typeMenuOpen: false,
-  detailsOpen: false,
+  detailsAsked: 0,
   findOpen: false,
   sheetListOpen: false,
   replaceOpen: false,
@@ -186,11 +190,11 @@ export const useUi = create<UiState>()((set, get) => ({
   },
   setView(patch) {
     set(patch);
-    const { minimap, editorLegend, quickKeys, dragSelects } = get();
+    const { minimap, editorLegend, quickKeys, detailsOpen, dragSelects } = get();
     try {
       localStorage.setItem(
         VIEW_KEY,
-        JSON.stringify({ minimap, editorLegend, quickKeys, dragSelects }),
+        JSON.stringify({ minimap, editorLegend, quickKeys, detailsOpen, dragSelects }),
       );
     } catch {
       // Private browsing: keep the setting for this tab only.

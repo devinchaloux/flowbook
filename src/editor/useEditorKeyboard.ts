@@ -8,7 +8,6 @@ import {
   addOutlineText,
   addFreeNode,
   bufferTypeAhead,
-  closeDetails,
   copySelectionText,
   deleteSelection,
   duplicateSelection,
@@ -180,9 +179,7 @@ export function useEditorKeyboard(
         if (free && nodes.length && !e.shiftKey) nudgeSelection(direction);
         else navigate(direction);
       } else if (key === 'Escape') {
-        // Close the details panel first, then let go of the selection.
-        if (ui.detailsOpen) closeDetails();
-        else store.select({ nodes: [], edges: [] });
+        store.select({ nodes: [], edges: [] });
       } else if (key === '/') {
         e.preventDefault();
         if (nodes.length > 0) ui.set({ typeMenuOpen: true });

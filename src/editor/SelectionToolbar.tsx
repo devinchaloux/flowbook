@@ -40,6 +40,7 @@ import {
   deleteSelection,
   flipConnector,
   groupSelection,
+  hasNotes,
   insertOnConnector,
   linkTitleFor,
   linkToNewSheet,
@@ -380,12 +381,13 @@ export function StepToolbar() {
         {one && (
           <button
             title="Notes and details (Alt+Enter)"
-            aria-label="Details"
+            aria-label="Notes and details"
             tabIndex={-1}
-            className={one.details || one.hubspot ? 'on' : undefined}
+            className={hasNotes(one) ? 'on' : undefined}
             onClick={openDetails}
           >
             <NotebookPen size={ICON} aria-hidden />
+            Notes
           </button>
         )}
         {hasContainer ? (
