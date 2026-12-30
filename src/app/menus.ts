@@ -45,6 +45,7 @@ import {
 } from '../editor/commands';
 import { insertStep } from '../editor/insertStep';
 import { openFind } from '../editor/find';
+import { toggleBars } from '../editor/hideBars';
 import { copyPicture } from '../editor/copyPicture';
 import { collapsibleSteps } from '../model/branches';
 import { getActiveSheet, getCollapsed, useEditor } from '../store/editorStore';
@@ -269,6 +270,11 @@ export function appMenus(openFallback: () => void): MenuDef[] {
           cmd('Show quick keys', () => ui().setView({ quickKeys: !quickKeys }), {
             checked: quickKeys,
             disabled: !zoom,
+          }),
+          sep,
+          cmd('Hide menus while sharing your screen', toggleBars, {
+            keys: `${modKey}+\\`,
+            disabled: !editor().doc,
           }),
         ];
       },

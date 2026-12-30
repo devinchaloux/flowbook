@@ -5,6 +5,8 @@ export interface CanvasHandle {
   zoom: CanvasZoom;
   /** The middle of the visible canvas, in flow coordinates. */
   center: () => { x: number; y: number };
+  /** Move the view by this many pixels on screen. */
+  moveBy: (dx: number, dy: number) => void;
 }
 
 let current: CanvasHandle | null = null;

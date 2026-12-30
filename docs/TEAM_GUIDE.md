@@ -97,6 +97,7 @@ Clients don't need an account, Box access to the working file, or Flowbook insta
 - **Selecting several steps.** Hold **Shift** and drag on empty canvas to draw a box (or choose **Select** at the bottom left and just drag), or **Shift+click** (or **Ctrl/Cmd+click**) to add steps one at a time. For everything in one workflow, right-click a step and choose **Select whole workflow**.
 - **Where the keys go.** The building keys work while the canvas or a step has focus. In a menu or the toolbar, **Esc** takes you back to the canvas; with nothing selected, **Tab** moves on to the rest of the page.
 - **Menus.** Every command is in the menus along the top (**File, Edit, View, Insert, Arrange, Help**), with its shortcut beside it. **F10** moves to the menus from the keyboard.
+- **Sharing your screen.** **View → Hide menus while sharing your screen** (`Ctrl+\` on Windows, `Cmd+\` on a Mac) leaves only the diagram, the sheet tabs and the zoom bar. You can go on adding and changing steps. **Show menus** at the bottom left, or the same keys, brings everything back.
 - **Keyboard.** The keys for what you have selected show along the bottom of the canvas (turn them off with **View → Show quick keys**). Press **?** for all of them.
 
 ## For clients who use the keyboard or a screen reader
