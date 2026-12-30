@@ -1,17 +1,17 @@
-import { X } from 'lucide-react';
-import { useEffect, useMemo, useRef, type ComponentProps } from 'react';
+import { Eye, LockKeyhole, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, type ComponentProps, type ReactNode } from 'react';
 import {
   BranchKind,
   DelayKind,
   HUBSPOT_LIMITS,
   LIMITS,
-  stepKind,
   type FlowNodeData,
   type SheetData,
 } from '../format';
 import { findNode } from '../model/graph';
 import { useActiveSheet, useEditor } from '../store/editorStore';
 import { useUi } from '../store/uiStore';
+import { focusCanvas } from './canvasHandle';
 import {
   closeDetails,
   linkTitleFor,
@@ -20,6 +20,7 @@ import {
   openLinkedSheet,
   ungroupSelection,
 } from './commands';
+import { NotesList } from './NotesList';
 import { UrlField } from './UrlField';
 import { containerIdOf, isContainer } from '../model/containers';
 import {
@@ -31,15 +32,15 @@ import {
   hubspotPlaceholder,
   type HubspotKey,
 } from '../shared/hubspot';
-import { nodeTypeInfo } from '../shared/theme';
+import { stepTypeName } from '../shared/stepLabel';
 import { usedElsewhere } from '../shared/workbookSummary';
 
 const NEW_SHEET = '__new__';
 
 /**
- * The details of one step: notes, HubSpot fields, links and what clients see. Opens only when
- * asked for (the selection toolbar, the right-click menu or Alt+Enter); type, color and text
- * size are in the selection toolbar, and labels are edited on the canvas.
+ * Beside the canvas, the notes and details of whichever step is selected. It stays open until
+ * it is closed, and is there again next time. Type, color and text size are in the selection
+ * toolbar, and labels are edited on the canvas.
  */
 export function DetailsPanel() {
   const sheet = useActiveSheet();
@@ -49,25 +50,35 @@ export function DetailsPanel() {
     sheet && ids.nodes.length === 1 && ids.edges.length === 0
       ? findNode(sheet, ids.nodes[0]!)
       : undefined;
+  const forTeam = useUi((s) => !s.barsHidden);
+  const asked = useUi((s) => s.detailsAsked);
   const panel = useRef<HTMLElement>(null);
 
-  // Nothing (or several things) selected: the canvas gets the whole width back.
+  // Asked for a step's notes: the keyboard goes there. Following the selection leaves it alone.
   useEffect(() => {
-    if (open && !node) useUi.getState().set({ detailsOpen: false });
-  }, [open, node]);
-  // Opening it moves the keyboard to its first field.
-  useEffect(() => {
-    if (open) panel.current?.querySelector<HTMLElement>('textarea, input, select')?.focus();
-  }, [open]);
+    if (asked) panel.current?.querySelector<HTMLElement>('textarea')?.focus();
+  }, [asked]);
 
-  if (!open || !sheet || !node) return null;
+  if (!open || !sheet) return null;
+  const { nodes, edges } = ids;
+  const title = node
+    ? stepTypeName(node)
+    : nodes.length + edges.length > 1
+      ? `${nodes.length + edges.length} selected`
+      : edges.length
+        ? 'Connector'
+        : 'Notes and details';
   return (
     <aside
       ref={panel}
       className="details"
-      aria-label="Details"
+      aria-label="Notes and details"
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          focusCanvas();
+        } else if (e.key === 'Enter' && e.altKey) {
           e.preventDefault();
           e.stopPropagation();
           closeDetails();
@@ -76,25 +87,24 @@ export function DetailsPanel() {
     >
       <header className="details-head">
         <div>
-          <h2>
-            {isContainer(node)
-              ? node.containerStyle === 'lane'
-                ? 'Swimlane'
-                : 'Group'
-              : nodeTypeInfo[stepKind(node)].label}
-          </h2>
-          <p className="details-label">{node.label || 'Untitled'}</p>
+          <h2>{title}</h2>
+          {node && <p className="details-label">{node.label || 'Untitled'}</p>}
         </div>
         <button
           className="icon-button"
           onClick={closeDetails}
-          title="Close (Esc)"
-          aria-label="Close details"
+          title="Close (Alt+Enter)"
+          aria-label="Close notes and details"
         >
           <X size={16} aria-hidden />
         </button>
       </header>
-      {isContainer(node) ? (
+      {!node ? (
+        <div className="details-body">
+          <p className="hint">Select one step to see or write its notes.</p>
+          <NotesList sheet={sheet} forTeam={forTeam} />
+        </div>
+      ) : isContainer(node) ? (
         <ContainerDetails key={node.id} node={node} sheet={sheet} edit={nodeEditor(node.id)} />
       ) : (
         <NodeDetails key={node.id} node={node} sheet={sheet} />
@@ -117,13 +127,70 @@ function nodeEditor(id: string): NodeEdit {
     );
 }
 
-const internalNotes = {
-  label: 'Internal notes',
-  hint: 'Never shared',
-  field: 'internalNotes',
-  rows: 3,
-  placeholder: 'For your team only',
-} as const;
+/** Who gets to read a field: the same mark on every one that clients see. */
+function ClientsSee() {
+  return (
+    <span className="who">
+      <Eye size={12} aria-hidden /> Clients see this
+    </span>
+  );
+}
+
+/** What clients read about a step. */
+function Notes({
+  node,
+  edit,
+  rows,
+  placeholder,
+}: {
+  node: FlowNodeData;
+  edit: NodeEdit;
+  rows: number;
+  placeholder: string;
+}) {
+  return (
+    <label>
+      <span className="label-row">
+        Notes <ClientsSee />
+      </span>
+      <textarea
+        aria-label="Notes"
+        aria-description="Clients see this"
+        rows={rows}
+        value={node.details}
+        maxLength={LIMITS.details}
+        placeholder={placeholder}
+        onChange={(e) => edit('details', (n) => (n.details = e.target.value), true)}
+      />
+    </label>
+  );
+}
+
+/** Set apart from what clients see, and kept off the screen while it is being shared. */
+function InternalNotes({ node, edit }: { node: FlowNodeData; edit: NodeEdit }) {
+  const sharing = useUi((s) => s.barsHidden);
+  if (sharing)
+    return node.internalNotes ? (
+      <p className="hint">Internal notes are hidden until you show the menus again.</p>
+    ) : null;
+  return (
+    <div className="team-only">
+      <OptionalNote
+        label="Internal notes"
+        hint={
+          <span className="who">
+            <LockKeyhole size={12} aria-hidden /> Only your team
+          </span>
+        }
+        field="internalNotes"
+        rows={3}
+        placeholder="Clients never get this"
+        node={node}
+        edit={edit}
+      />
+    </div>
+  );
+}
 
 /** A text box for something most steps don't have. Emptied, it leaves the file. */
 function OptionalNote({
@@ -137,7 +204,7 @@ function OptionalNote({
 }: {
   label: string;
   /** Who gets to read it, shown whether or not it is filled in. */
-  hint: string;
+  hint: ReactNode;
   field: 'internalNotes' | 'openQuestion';
   rows: number;
   placeholder: string;
@@ -147,7 +214,7 @@ function OptionalNote({
   return (
     <label>
       <span className="label-row">
-        {label} <span>{hint}</span>
+        {label} {hint}
       </span>
       <textarea
         rows={rows}
@@ -177,34 +244,21 @@ function NodeDetails({ node, sheet }: { node: FlowNodeData; sheet: SheetData }) 
 
   return (
     <div className="details-body">
-      <label>
-        <span className="label-row">
-          Notes <span>Clients see this</span>
-        </span>
-        <textarea
-          aria-label="Notes"
-          aria-description="Clients see this"
-          rows={6}
-          value={node.details}
-          maxLength={LIMITS.details}
-          placeholder="Details shown when someone clicks this step"
-          onChange={(e) => edit('details', (n) => (n.details = e.target.value), true)}
-        />
-      </label>
+      <Notes node={node} edit={edit} rows={6} placeholder="Shown when someone clicks this step" />
       <OptionalNote
         label="Open question"
-        hint="Clients see this"
+        hint={<ClientsSee />}
         field="openQuestion"
         rows={2}
         placeholder="What still needs an answer?"
         node={node}
         edit={edit}
       />
-      <OptionalNote {...internalNotes} node={node} edit={edit} />
+      <InternalNotes node={node} edit={edit} />
       {isHubspot && <HubspotFields node={node} edit={edit} />}
       <UrlField
         label="Web link"
-        hint="Clients see this"
+        hint={<ClientsSee />}
         value={node.url}
         placeholder="https://app.hubspot.com/…"
         onChange={(url) =>
@@ -305,17 +359,13 @@ function ContainerDetails({
           ? 'Empty. Drag steps in, or press Enter to add one.'
           : `${count} step${count === 1 ? '' : 's'} inside. Press Enter to add another.`}
       </p>
-      <label>
-        Notes
-        <textarea
-          rows={4}
-          value={node.details}
-          maxLength={LIMITS.details}
-          placeholder={`Details shown when someone clicks this ${lane ? 'lane' : 'group'}`}
-          onChange={(e) => edit('details', (n) => (n.details = e.target.value))}
-        />
-      </label>
-      <OptionalNote {...internalNotes} node={node} edit={edit} />
+      <Notes
+        node={node}
+        edit={edit}
+        rows={4}
+        placeholder={`Shown when someone clicks this ${lane ? 'lane' : 'group'}`}
+      />
+      <InternalNotes node={node} edit={edit} />
       <label>
         Style
         <select
@@ -404,7 +454,9 @@ function HubspotFields({ node, edit }: { node: FlowNodeData; edit: NodeEdit }) {
   if (keys.length === 0) return null;
   return (
     <fieldset className="hubspot-fields">
-      <legend>HubSpot</legend>
+      <legend className="label-row">
+        HubSpot <ClientsSee />
+      </legend>
       {keys.map((key) => {
         switch (key) {
           case 'reenrollment':
