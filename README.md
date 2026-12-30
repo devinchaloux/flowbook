@@ -49,6 +49,7 @@ Every pull request runs these checks. Each push to `main` deploys to GitHub Page
 | `src/share/`     | Client deliverables: choosing sheets, view-only links, the HTML export          |
 | `src/shared/`    | Shapes, connectors and styles used by both the editor and the viewer            |
 | `src/export/`    | PDF, PNG and SVG: drawing sheets offscreen and writing them out                 |
+| `src/import/`    | Turning Xmind files into workbooks                                              |
 | `src/templates/` | Built-in templates and starting from a team template                            |
 | `e2e/`           | Playwright browser tests                                                        |
 | `samples/`       | Made-up example workbooks (the only `.flowbook` files allowed in the repo)      |

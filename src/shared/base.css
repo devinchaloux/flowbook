@@ -241,7 +241,8 @@ kbd {
   font-style: italic;
 }
 .shape-pill {
-  border-radius: 999px;
+  /* Round ends, but corners once it holds many lines, so the words stay inside. */
+  border-radius: 40px;
   padding: 10px 20px;
 }
 .shape-note {

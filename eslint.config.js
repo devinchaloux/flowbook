@@ -8,7 +8,7 @@ import tseslint from 'typescript-eslint';
  * Which folders each part of src/ may not import. Lower layers stay free of the interface, so
  * they can be tested alone, and the client viewer stays free of the editor and its state.
  */
-const interfaceFolders = ['app', 'editor', 'templates', 'viewer'];
+const interfaceFolders = ['app', 'editor', 'templates', 'viewer', 'import'];
 const stateFolders = ['store', 'files', ...interfaceFolders];
 const offLimits = {
   format: ['model', 'layout', 'shared', 'share', 'export', ...stateFolders],
@@ -19,9 +19,10 @@ const offLimits = {
   export: stateFolders,
   store: ['share', 'export', ...interfaceFolders],
   files: ['share', 'export', ...interfaceFolders],
-  viewer: ['store', 'files', 'app', 'editor', 'templates'],
-  editor: ['app', 'viewer'],
-  templates: ['app', 'editor', 'viewer'],
+  viewer: ['store', 'files', 'app', 'editor', 'templates', 'import'],
+  editor: ['app', 'viewer', 'import'],
+  templates: ['app', 'editor', 'viewer', 'import'],
+  import: ['app', 'editor', 'viewer'],
 };
 const layers = Object.entries(offLimits).map(([folder, others]) => ({
   files: [`src/${folder}/**/*.{ts,tsx}`],

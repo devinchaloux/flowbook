@@ -240,6 +240,8 @@ export function inferActionType(label: string): ActionType | undefined {
   const text = label.trim().toLowerCase();
   // A sequence isn't a workflow, though the label starts the same way.
   if (/^enroll in (?:an? |the )?sequence\b/.test(text)) return undefined;
+  // Nor is an association a record.
+  if (/^create (?:an? )?association\b/.test(text)) return undefined;
   return (
     actionTypes.find((a) => text.startsWith(a.toLowerCase())) ??
     actionTypes.find((a) => fieldsFromLabel(a, label) !== null)
