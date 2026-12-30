@@ -57,9 +57,7 @@ describe('topics', () => {
   it('become HubSpot steps after a trigger, with answers on the connectors', () => {
     const sheet = convertXmind(exampleMaps()).sheets[1]!;
     expect(sheet.nodes.map((n) => [n.label, n.type])).toEqual([
-      ['Route new leads', 'process'], // nobody had named the central topic
-      ['Type: Contact', 'process'],
-      ['Re-enrollment: On', 'process'],
+      ['Route new leads', 'container'], // the sheet's name: nobody had named the central topic
       ['Form is submitted', 'hubspot.trigger'],
       ['Delay for 7 days', 'hubspot.delay'],
       ['If/Then Region = East', 'hubspot.branch'],
@@ -72,7 +70,7 @@ describe('topics', () => {
       objectType: 'Contact',
       reenrollment: true,
     });
-    expect(lines(sheet).slice(5)).toEqual([
+    expect(lines(sheet).slice(2)).toEqual([
       'If/Then Region = East - Yes -> Set owner to: the territory rep',
       'If/Then Region = East - No -> If/Then Region = West',
       'If/Then Region = West - Yes -> Rotate owner among West reps',
@@ -80,6 +78,68 @@ describe('topics', () => {
       'Set owner to: the territory rep - then -> If/Then Region = West',
     ]);
     expect(sheet.edges.at(-1)!.style).toEqual({ line: 'dashed' });
+  });
+
+  it('that lead up to a trigger go on it, and name the box around the workflow', () => {
+    const { sheets } = one(
+      topic('Lead handling', [
+        topic('Properties', [topic('Region')]),
+        topic('Automation', [
+          topic('Title: Assign owner', [
+            topic('Description: Picks a rep', [
+              topic('Type: Contact', [
+                topic('Trigger: Region is known', [
+                  topic('Re-enrollment: Off', [topic('Rotate owner among reps')]),
+                ]),
+              ]),
+            ]),
+          ]),
+          topic(
+            'Clear owner',
+            [topic('Trigger: Region is unknown', [topic('Edit record: clear the owner')])],
+            { notes: { plain: { content: 'Asked for by sales' } } },
+          ),
+        ]),
+      ]),
+    );
+    const sheet = sheets[0]!;
+    const box = (label: string) =>
+      sheet.nodes
+        .filter((n) => n.parentId === named(sheet, label).id)
+        .map((n) => [n.label, n.type]);
+    expect(box('Assign owner')).toEqual([
+      ['Region is known', 'hubspot.trigger'],
+      ['Rotate owner among reps', 'hubspot.action'],
+    ]);
+    expect(box('Clear owner')).toHaveLength(2);
+    expect(named(sheet, 'Region is known')).toMatchObject({
+      hubspot: { objectType: 'Contact', reenrollment: false },
+      details: 'Picks a rep',
+    });
+    expect(named(sheet, 'Region is unknown').details).toBe('Asked for by sales');
+    expect(lines(sheet)).toEqual([
+      'Lead handling -> Properties',
+      'Properties -> Region',
+      'Region is known -> Rotate owner among reps',
+      'Region is unknown -> Edit record: clear the owner',
+    ]);
+  });
+
+  it('above nothing but workflows are said at the top of the sheet', () => {
+    const flow = (name: string) => topic(name, [topic(`Trigger: ${name}`, [topic('Send email')])]);
+    const { sheets } = one(
+      topic('Company clean-up', [topic('Automation', [flow('A'), flow('B')])]),
+    );
+    expect(sheets[0]!.metadata.summary).toBe('Company clean-up');
+    expect(sheets[0]!.nodes.filter((n) => n.type === 'process')).toEqual([]);
+  });
+
+  it('that a line leads to, or that hold more than words, stay steps', () => {
+    const type = topic('Type: Deal', [topic('Trigger: Won', [topic('Send email')])]);
+    const { sheets } = one(topic('Root', [type, topic('Other')]), {
+      relationships: [{ end1Id: 'x', end2Id: type.id }],
+    });
+    expect(named(sheets[0]!, 'Type: Deal').type).toBe('process');
   });
 
   it('that state a condition are not actions', () => {

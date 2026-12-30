@@ -21,7 +21,9 @@ import { readZipText } from './zip';
  * map a sheet. Topics keep their words and their order; what they say decides the kind of step,
  * the way it does in a pasted list:
  *
- *   - From "Trigger: …" or "Enrollment criteria: …" on, topics are HubSpot steps.
+ *   - From "Trigger: …" or "Enrollment criteria: …" on, topics are HubSpot steps, in a box of
+ *     their own. The topics that only lead up to the trigger, such as "Title: …" and "Type: …",
+ *     name the box and fill in the trigger (see workflowAt).
  *   - "If/then …", or a topic with a "Yes" or "No" under it, is a question.
  *   - A "Yes" or "No" with more under it becomes the label on the connector.
  *
@@ -133,11 +135,17 @@ const WORKFLOW_BRANCH = /^(?:if|branch)\b/i;
 const ANSWER = /^(yes|no|otherwise|else)[.:]?$/i;
 const OBJECT_TYPE = /^(?:object\s+)?type\s*:\s*(\S.*)$/i;
 const REENROLL = /^re-?\s?enrol?lment\s*:\s*(on|off|yes|no)\b/i;
+const REENROLL_ONLY = /^re-?\s?enrol?lment\s*:\s*(?:on|off|yes|no)\.?$/i;
 /** Topics that describe a workflow rather than being one of its steps. */
 const ABOUT = /^(?:title|name|description|note)\s*:/i;
 /** "Contact owner is unknown": what has to be true, not something the workflow does. */
 const CONDITION =
   /^[^:=]*?\b(?:is|are)\s+(?:not\s+)?(?:(?:un)?known|any of|none of|empty|equal)\b/i;
+
+/** Says a workflow follows, not which one. */
+const GENERIC = /^(?:automations?|workflows?)$/i;
+const TITLE = /^(?:title|name)\s*:\s*/i;
+const DESCRIPTION = /^(?:description|note)\s*:\s*/i;
 
 const DIAMOND = /\.(?:diamond|rhombus)\b/;
 
@@ -146,6 +154,12 @@ const SYMBOLS: [RegExp, SymbolKind][] = [
   [/\.parallelogram\b/, 'symbol.data'],
   [/\.cylinder\b/, 'symbol.database'],
 ];
+
+/** A workflow, and the topics that only lead up to it. */
+interface Workflow {
+  trigger: Topic;
+  lead: Topic[];
+}
 
 /** Where a topic is: what it hangs from, and what was said above it. */
 interface Place {
@@ -188,15 +202,93 @@ function fillSheet(sheet: SheetData, map: XmindSheet, sheetOf: Map<string, strin
   };
 
   const addGroup = (title: string): string => {
-    const box = makeNode('container', title.slice(0, LIMITS.label), { x: 0, y: 0 });
+    const box = makeNode('container', title.replace(/\s+/g, ' ').slice(0, LIMITS.label), {
+      x: 0,
+      y: 0,
+    });
     groups.push(box);
     return box.id;
+  };
+
+  const titleOf = (t: Topic) =>
+    t === root && t.titleUnedited ? sheet.title : clean(t.title).replace(TITLE, '');
+  /** Says nothing that can't go on the trigger, and no line leads to it. */
+  const canFold = (t: Topic) => isPlain(t, { notes: true }) && !related.has(t.id);
+
+  /** The workflow this topic leads to and nothing else, if there is one. */
+  const workflowAt = (topic: Topic): Workflow | null => {
+    const lead: Topic[] = [];
+    for (let at = topic; ;) {
+      const under = list(at.children?.attached);
+      if (TRIGGER.test(clean(at.title)) && under.length) return { trigger: at, lead };
+      if (under.length !== 1 || !canFold(at)) return null;
+      lead.push(at);
+      at = under[0]!;
+    }
+  };
+
+  /** Whether there is nothing but workflows under a topic. */
+  const onlyWorkflows = (topic: Topic): boolean => {
+    if (workflowAt(topic)) return true;
+    const under = list(topic.children?.attached);
+    return under.length > 0 && canFold(topic) && under.every(onlyWorkflows);
+  };
+
+  /** What was said above the workflows, and has no step to say it. */
+  const above: string[] = [];
+
+  /** Add a workflow that starts at its trigger, in a box with its name. */
+  const addWorkflow = ({ trigger, lead }: Workflow, place: Place): string[] => {
+    const titled = lead.findLast((t) => TITLE.test(clean(t.title)));
+    const isName = (t: Topic) => {
+      const text = clean(t.title);
+      return (
+        !!text && ![GENERIC, OBJECT_TYPE, REENROLL, DESCRIPTION].some((other) => other.test(text))
+      );
+    };
+    const generic = lead.findLast((t) => GENERIC.test(clean(t.title)));
+    const named = titled ?? lead.findLast(isName) ?? generic;
+    const name = named ? titleOf(named) : '';
+    let about: HubspotFieldsData = {};
+    const notes: string[] = [];
+    for (const t of lead) {
+      const text = clean(t.title);
+      about = { ...about, ...aboutWorkflow(text) };
+      if (DESCRIPTION.test(text)) notes.push(text.replace(DESCRIPTION, ''));
+      else if (t === root) above.push(titleOf(t));
+      else if (t !== named && isName(t)) notes.push(titleOf(t));
+      // "Re-enrollment: On, when the owner changes" says more than on or off.
+      else if (REENROLL.test(text) && !REENROLL_ONLY.test(text)) notes.push(text);
+      notes.push(...notesOf(t));
+    }
+    // Groups don't nest: inside a box from the map, the trigger's notes have the name.
+    const group = place.group ?? addGroup(name);
+    if (place.group && name) notes.unshift(name);
+    const [id] = add(trigger, { ...place, from: undefined, about, group });
+    const node = sheet.nodes.find((n) => n.id === id)!;
+    node.details = [...notes, node.details].filter(Boolean).join('\n\n').slice(0, LIMITS.details);
+    if (lead.some((t) => t.branch === 'folded')) node.defaultCollapsed = true;
+    return [];
   };
 
   /** Add a topic and all that hangs from it. Returns the steps that stand for it. */
   const add = (topic: Topic, place: Place): string[] => {
     const title = clean(topic.title);
     const under = list(topic.children?.attached);
+    if (!place.workflow) {
+      const found = workflowAt(topic);
+      if (found && (found.lead.length || !place.group)) return addWorkflow(found, place);
+      if (!found && onlyWorkflows(topic)) {
+        if (!GENERIC.test(title)) above.push(titleOf(topic));
+        above.push(...notesOf(topic));
+        return under.flatMap((t) => add(t, place));
+      }
+    }
+    // "Re-enrollment: On" just after the trigger is on the trigger instead.
+    if (place.trigger && REENROLL_ONLY.test(title) && isPlain(topic) && !related.has(topic.id)) {
+      place.trigger.hubspot = { ...place.trigger.hubspot, ...aboutWorkflow(title) };
+      return under.flatMap((t) => add(t, place));
+    }
     const answer = ANSWER.exec(title);
     if (answer && place.branch && under.length && isPlain(topic) && !related.has(topic.id)) {
       const word = answer[1]!;
@@ -265,13 +357,18 @@ function fillSheet(sheet: SheetData, map: XmindSheet, sheetOf: Map<string, strin
     if (from && to) connect(from, to, clean(r.title), { line: 'dashed' });
     else lose('line to a box');
   }
+  // The map's own name goes at the top of the sheet, unless the sheet or a box says it already.
+  const same = (text: string) => text.toLowerCase().replace(/\W+/g, ' ').trim();
+  const said = new Set([sheet.title, ...groups.map((g) => g.label)].map(same));
+  const summary = above.filter((text) => text && !said.has(same(text))).join('\n');
+  if (summary) sheet.metadata.summary = summary.slice(0, LIMITS.summary);
   sheet.nodes.unshift(...groups);
   if (sheet.nodes.some((n) => n.type === 'hubspot.trigger')) sheet.kind = 'hubspotWorkflow';
 }
 
-/** Nothing on it but its title, so a label on a connector says it all. */
-const isPlain = (t: Topic) =>
-  !clean(t.notes?.plain?.content) &&
+/** Nothing on it but its title (and `notes`, if allowed), so no step is needed to hold more. */
+const isPlain = (t: Topic, { notes = false } = {}) =>
+  (notes || !clean(t.notes?.plain?.content)) &&
   !t.href &&
   !t.image &&
   !t.labels?.length &&
@@ -333,6 +430,23 @@ function stepFor(topic: Topic, title: string, under: Topic[], place: Place) {
   return { node: step(symbol ?? 'process'), workflow };
 }
 
+/** A topic's notes, and what was crossed out on it. */
+function notesOf(topic: Topic): string[] {
+  const parts = [clean(topic.notes?.plain?.content)];
+  // Crossing out changes what a topic says, so it is kept in words.
+  const struck = list(topic.attributedTitle).filter(
+    (run) => run['fo:text-decoration'] === 'line-through' && clean(run.text),
+  );
+  const whole = clean(struck.map((run) => run.text).join('')) === clean(topic.title);
+  if (
+    topic.style?.properties?.['fo:text-decoration'] === 'line-through' ||
+    (struck.length && whole)
+  )
+    parts.push('Crossed out');
+  else for (const run of struck) parts.push(`Crossed out: “${clean(run.text)}”`);
+  return parts.filter(Boolean);
+}
+
 /** A topic's color, notes and other text, on its step. */
 function decorate(node: FlowNodeData, topic: Topic, lose: (what: string) => void) {
   const style = topic.style?.properties ?? {};
@@ -342,19 +456,11 @@ function decorate(node: FlowNodeData, topic: Topic, lose: (what: string) => void
     colorFrom(style['fo:color']);
   if (color) node.style = { color };
 
-  const parts = [clean(topic.notes?.plain?.content)];
+  const parts = notesOf(topic);
   if (node.label.length > LIMITS.label) {
     parts.unshift(node.label);
     node.label = `${node.label.slice(0, LIMITS.label - 1).trimEnd()}…`;
   }
-  // Crossing out changes what a topic says, so it is kept in words.
-  const struck = list(topic.attributedTitle).filter(
-    (run) => run['fo:text-decoration'] === 'line-through' && clean(run.text),
-  );
-  const whole = clean(struck.map((run) => run.text).join('')) === clean(topic.title);
-  if (style['fo:text-decoration'] === 'line-through' || (struck.length && whole))
-    parts.push('Crossed out');
-  else for (const run of struck) parts.push(`Crossed out: “${clean(run.text)}”`);
   if (Array.isArray(topic.labels) && topic.labels.length)
     parts.push(`Labels: ${topic.labels.join(', ')}`);
   for (const callout of list(topic.children?.callout))
